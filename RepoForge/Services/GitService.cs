@@ -5,17 +5,38 @@ namespace RepoForge.Services
 {
     public static class GitService
     {
-        public static bool IsGitRepo(string path) => Repository.IsValid(path);
-
-        public static GitInfo GetGitInfo(string path)
+        public static bool IsGitRepo(string path)
         {
-            using var repo = new Repository(path);
-            return new GitInfo
+            try
             {
-                CurrentBranch = repo.Head.FriendlyName,
-                LastCommit = repo.Head.Tip.MessageShort,
-                Tags = repo.Tags.Select(t => t.FriendlyName).ToList()
-            };
+                return Repository.IsValid(path) || Repository.IsValid(System.IO.Path.Combine(path, ".git"));
+            }
+            catch { return false; }
+        }
+
+        public static GitInfo GetGitInfo(string repoPath)
+        {
+            try
+            {
+                // Repository will accept a working directory path
+                using var repo = new Repository(repoPath);
+                var info = new GitInfo
+                {
+                    CurrentBranch = repo.Head?.FriendlyName ?? "(no head)",
+                    LastCommit = repo.Head?.Tip?.MessageShort ?? "(no commits)",
+                    Tags = repo.Tags.Select(t => t.FriendlyName).ToList()
+                };
+                return info;
+            }
+            catch (Exception ex)
+            {
+                return new GitInfo
+                {
+                    CurrentBranch = "(error)",
+                    LastCommit = ex.Message,
+                    Tags = new System.Collections.Generic.List<string>()
+                };
+            }
         }
     }
 }

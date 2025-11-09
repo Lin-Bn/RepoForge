@@ -1,5 +1,4 @@
 ﻿using RepoForge.Models;
-using System.Configuration;
 using System.IO;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
@@ -8,27 +7,24 @@ namespace RepoForge.Services
 {
     public static class ConfigService
     {
-        private static string configFile = "config.yaml";
+        private static string ConfigFile = "config.yaml";
 
-        public static void SaveConfig(Config config)
+        public static void SaveConfig(ConfigModel cfg)
         {
             var serializer = new SerializerBuilder()
                 .WithNamingConvention(CamelCaseNamingConvention.Instance)
                 .Build();
-            File.WriteAllText(configFile, serializer.Serialize(config));
+            File.WriteAllText(ConfigFile, serializer.Serialize(cfg));
         }
 
-        public static Config LoadConfig()
+        public static ConfigModel LoadConfig()
         {
-            if (!File.Exists(configFile))
-            {
-                return new Config();
-            }
-
+            if (!File.Exists(ConfigFile)) return new ConfigModel();
             var deserializer = new DeserializerBuilder()
                 .WithNamingConvention(CamelCaseNamingConvention.Instance)
+                .IgnoreUnmatchedProperties()
                 .Build();
-            return deserializer.Deserialize<Config>(File.ReadAllText(configFile));
+            return deserializer.Deserialize<ConfigModel>(File.ReadAllText(ConfigFile)) ?? new ConfigModel();
         }
     }
 }

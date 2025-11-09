@@ -1,118 +1,129 @@
 ﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Ookii.Dialogs.Wpf;
 using RepoForge.Models;
 using RepoForge.Services;
+using System;
 using System.Collections.ObjectModel;
-using System.IO;
+using System.Linq;
+using System.Windows;
+using Microsoft.Win32;
 
 namespace RepoForge.ViewModels
 {
     public class MainViewModel : ObservableObject
     {
-        private string repoPath;
-        private string slnPath;
-        private GitInfo gitInfo;
-        private SolutionInfo slnInfo;
+        public ObservableCollection<RepoModel> Repositories { get; set; } = new ObservableCollection<RepoModel>();
 
-        public string RepoPath
+        private RepoModel _selectedRepository;
+
+        public RepoModel SelectedRepository
         {
-            get => repoPath;
-            set => SetProperty(ref repoPath, value);
+            get => _selectedRepository;
+            set => SetProperty(ref _selectedRepository, value);
         }
 
-        public string SlnPath
-        {
-            get => slnPath;
-            set => SetProperty(ref slnPath, value);
-        }
-
-        public GitInfo GitInfo
-        {
-            get => gitInfo;
-            set => SetProperty(ref gitInfo, value);
-        }
-
-        public SolutionInfo SlnInfo
-        {
-            get => slnInfo;
-            set => SetProperty(ref slnInfo, value);
-        }
-
-        public ObservableCollection<string> SelectedProjects { get; set; } = new ObservableCollection<string>();
-
-        public IRelayCommand SelectRepoCommand => new RelayCommand(SelectRepo);
-        public IRelayCommand SelectSlnCommand => new RelayCommand(SelectSln);
+        public IRelayCommand AddRepoCommand => new RelayCommand(AddRepository);
+        public IRelayCommand RemoveRepoCommand => new RelayCommand(RemoveSelectedRepository, () => SelectedRepository != null);
+        public IRelayCommand ScanSolutionsCommand => new RelayCommand(ScanSolutionsForSelectedRepo, () => SelectedRepository != null);
+        public IRelayCommand AddSolutionToRepoCommand => new RelayCommand(AddSolutionToSelectedRepo, () => SelectedRepository != null);
+        public IRelayCommand SaveConfigCommand => new RelayCommand(SaveConfig);
+        public IRelayCommand ExitCommand => new RelayCommand(() => Application.Current.Shutdown());
 
         public MainViewModel()
         {
-            var config = ConfigService.LoadConfig();
-            if (!string.IsNullOrEmpty(config.SelectedRepository))
+            // load config
+            var cfg = ConfigService.LoadConfig();
+            foreach (var p in cfg.RepoPaths)
             {
-                LoadRepo(config.SelectedRepository);
-            }
-
-            if (!string.IsNullOrEmpty(config.SelectedSolution))
-            {
-                LoadSln(config.SelectedSolution);
+                AddRepoFromPath(p, autoLoad: true);
             }
         }
 
-        private void SelectRepo()
+        private void AddRepository()
         {
-            var dlg = new System.Windows.Forms.FolderBrowserDialog();
-            if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+            var dialog = new VistaFolderBrowserDialog();
+            dialog.Description = "Select repository folder";
+            if (dialog.ShowDialog() == true)
             {
-                LoadRepo(dlg.SelectedPath);
-                SaveConfig();
+                AddRepoFromPath(dialog.SelectedPath, autoLoad: true);
             }
         }
 
-        private void SelectSln()
+        private void AddRepoFromPath(string path, bool autoLoad)
         {
-            var dlg = new System.Windows.Forms.OpenFileDialog
+            if (Repositories.Any(r => string.Equals(r.Path, path, StringComparison.OrdinalIgnoreCase)))
             {
-                Filter = "Solution files (*.sln)|*.sln"
-            };
-
-            if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
-            {
-                LoadSln(dlg.FileName);
-                SaveConfig();
-            }
-        }
-
-        private void LoadRepo(string path)
-        {
-            if (!GitService.IsGitRepo(path))
-            {
-                System.Windows.MessageBox.Show("Not valid git repo");
+                SelectedRepository = Repositories.First(r => string.Equals(r.Path, path, StringComparison.OrdinalIgnoreCase));
                 return;
             }
 
-            RepoPath = path;
-            GitInfo = GitService.GetGitInfo(path);
+            var repo = new RepoModel { Path = path };
+
+            // load git info if possible
+            if (GitService.IsGitRepo(path))
+            {
+                repo.GitInfo = GitService.GetGitInfo(path);
+            }
+            else
+            {
+                repo.GitInfo = new GitInfo { CurrentBranch = "(not a git repo)" };
+            }
+
+            // auto scan sln
+            if (autoLoad)
+            {
+                var slns = SolutionService.FindSolutionsInRepo(path, recursive: true);
+                foreach (var s in slns)
+                {
+                    repo.Solutions.Add(new SolutionModel { FullPath = s });
+                }
+            }
+
+            Repositories.Add(repo);
+            SelectedRepository = repo;
         }
 
-        private void LoadSln(string path)
+        private void RemoveSelectedRepository()
         {
-            SlnPath = path;
-            SlnInfo = SolutionServices.ParseSolution(path);
-            SelectedProjects.Clear();
-            foreach (var p in SlnInfo.Projects)
+            if (SelectedRepository != null)
             {
-                SelectedProjects.Add(p);
+                Repositories.Remove(SelectedRepository);
+                SelectedRepository = Repositories.FirstOrDefault();
+            }
+        }
+
+        private void ScanSolutionsForSelectedRepo()
+        {
+            if (SelectedRepository == null) return;
+            SelectedRepository.Solutions.Clear();
+            var slns = SolutionService.FindSolutionsInRepo(SelectedRepository.Path, recursive: true);
+            foreach (var s in slns)
+                SelectedRepository.Solutions.Add(new SolutionModel { FullPath = s });
+        }
+
+        private void AddSolutionToSelectedRepo()
+        {
+            if (SelectedRepository == null) return;
+            var dlg = new OpenFileDialog();
+            dlg.Filter = "Solution files (*.sln)|*.sln";
+            if (dlg.ShowDialog() == true)
+            {
+                if (!SelectedRepository.Solutions.Any(x => x.FullPath.Equals(dlg.FileName, StringComparison.OrdinalIgnoreCase)))
+                {
+                    SelectedRepository.Solutions.Add(new SolutionModel { FullPath = dlg.FileName });
+                }
             }
         }
 
         private void SaveConfig()
         {
-            var config = new Config
+            var cfg = new ConfigModel
             {
-                SelectedRepository = RepoPath,
-                SelectedSolution = SlnPath,
-                SelectedProjects = SelectedProjects.ToList()
+                RepoPaths = Repositories.Select(r => r.Path).ToList()
             };
-            ConfigService.SaveConfig(config);
+            ConfigService.SaveConfig(cfg);
+            MessageBox.Show("Config saved to config.yaml");
         }
     }
 }
