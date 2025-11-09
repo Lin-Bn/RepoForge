@@ -1,0 +1,39 @@
+# Build results
+bin/
+obj/
+out/
+[Bb]uild/
+[Ll]og/
+artifacts/
+
+# Visual Studio files
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.csproj.Backup.tmp
+
+# NuGet
+*.nupkg
+.nuget/
+packages/
+**/packages/*
+
+# Rider / JetBrains
+.idea/
+*.sln.iml
+
+# Generated files
+*.dll
+*.exe
+*.pdb
+
+# Publish output
+publish/
+
+# ASP.NET Scaffolding
+ScaffoldingReadMe.txt
+
+# Azure
+*.publishsettings
