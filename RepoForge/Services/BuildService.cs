@@ -6,6 +6,16 @@ using System.Text;
 
 namespace RepoForge.Services
 {
+    // 构建冗长度类型（映射到 msbuild /verbosity 和 dotnet -v）
+    public enum BuildVerbosity
+    {
+        Quiet,
+        Minimal,
+        Normal,
+        Detailed,
+        Diagnostic
+    }
+
     public static class BuildService
     {
         public static List<SolutionModel> SortSolutionsByDependencies(IEnumerable<SolutionModel> selected)
@@ -34,6 +44,29 @@ namespace RepoForge.Services
                     Visit(k);
 
             return result;
+        }
+
+        private static string MapVerbosityToMsBuild(BuildVerbosity v)
+        {
+            return v switch
+            {
+                BuildVerbosity.Quiet => "quiet",
+                BuildVerbosity.Minimal => "minimal",
+                BuildVerbosity.Normal => "normal",
+                BuildVerbosity.Detailed => "detailed",
+                BuildVerbosity.Diagnostic => "diagnostic",
+                _ => "minimal"
+            };
+        }
+
+        private static string MapVerbosityToDotNet(BuildVerbosity v)
+        {
+            // dotnet build accepts minimal, normal, detailed, diagnostic
+            return MapVerbosityToMsBuild(v) switch
+            {
+                "quiet" => "minimal", // dotnet 不支持 quiet，使用 minimal 替代
+                var s => s
+            };
         }
 
         private static string? TryLocateMSBuild()
@@ -96,22 +129,24 @@ namespace RepoForge.Services
             return null;
         }
 
-        public static async Task<bool> BuildSolutionAsync(SolutionModel sln, string configuration = "Debug")
+        public static async Task<bool> BuildSolutionAsync(SolutionModel sln, string configuration = "Debug", BuildVerbosity verbosity = BuildVerbosity.Minimal)
         {
             if (sln.IsThirdParty) return true;
             var workingDir = Path.GetDirectoryName(sln.FullPath) ?? Directory.GetCurrentDirectory();
 
             var msbuildPath = TryLocateMSBuild();
+            var msbuildVerb = MapVerbosityToMsBuild(verbosity);
             if (!string.IsNullOrEmpty(msbuildPath) && File.Exists(msbuildPath))
             {
-                LogService.Log(LogLevel.Info, $"Using MSBuild at: {msbuildPath} to build {sln.FileName}");
-                var args = $"\"{sln.FullPath}\" /m /p:Configuration={configuration} /consoleloggerparameters:Encoding=UTF-8";
+                LogService.Log(LogLevel.Info, $"Using MSBuild at: {msbuildPath} to build {sln.FileName} (Configuration={configuration}, Verbosity={msbuildVerb})");
+                var args = $"\"{sln.FullPath}\" /nologo /m /p:Configuration={configuration} /verbosity:{msbuildVerb}";
                 return await RunProcessAndLogAsync(msbuildPath, args, workingDir);
             }
             else
             {
-                LogService.Log(LogLevel.Info, $"MSBuild not located, falling back to dotnet build for {sln.FileName}");
-                var args = $"build \"{sln.FullPath}\" -c {configuration}";
+                var dotnetVerb = MapVerbosityToDotNet(verbosity);
+                LogService.Log(LogLevel.Info, $"MSBuild not located, falling back to dotnet build for {sln.FileName} (Configuration={configuration}, Verbosity={dotnetVerb})");
+                var args = $"build \"{sln.FullPath}\" -c {configuration} -v {dotnetVerb}";
                 return await RunProcessAndLogAsync("dotnet", args, workingDir);
             }
         }

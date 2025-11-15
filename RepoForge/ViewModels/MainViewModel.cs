@@ -26,6 +26,28 @@ namespace RepoForge.ViewModels
             set => SetProperty(ref _selectedRepository, value);
         }
 
+        // 构建配置列表（可编辑）
+        public ObservableCollection<string> BuildConfigurations { get; } = new ObservableCollection<string> { "Debug", "Release" };
+
+        private string _selectedBuildConfiguration = "Debug";
+
+        public string SelectedBuildConfiguration
+        {
+            get => _selectedBuildConfiguration;
+            set => SetProperty(ref _selectedBuildConfiguration, value);
+        }
+
+        // 冗长度选项
+        public ObservableCollection<BuildVerbosity> VerbosityOptions { get; } = new ObservableCollection<BuildVerbosity>(Enum.GetValues(typeof(BuildVerbosity)).Cast<BuildVerbosity>());
+
+        private BuildVerbosity _selectedVerbosity = BuildVerbosity.Minimal;
+
+        public BuildVerbosity SelectedVerbosity
+        {
+            get => _selectedVerbosity;
+            set => SetProperty(ref _selectedVerbosity, value);
+        }
+
         // 原始日志条目全部保留
         private readonly List<LogEntry> _allLogEntries = new List<LogEntry>();
 
