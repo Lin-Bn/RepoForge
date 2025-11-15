@@ -1,7 +1,7 @@
 ﻿<Window x:Class="RepoForge.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="RepoForge - Multi Repo Manager" Height="600" Width="1000">
+        Title="RepoForge - Multi Repo Manager" Height="700" Width="1100">
     <Grid Margin="12">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="320" />
@@ -22,6 +22,7 @@
                 <StackPanel>
                     <Button Content="Scan Solutions in Selected Repo" Command="{Binding ScanSolutionsCommand}" Margin="0,4,0,4" />
                     <Button Content="Add Solution to Selected Repo" Command="{Binding AddSolutionToRepoCommand}" Margin="0,4,0,4" />
+                    <Button Content="Edit Dependencies" Command="{Binding EditDependenciesCommand}" Margin="0,4,0,4" />
                     <Button Content="Save Config" Command="{Binding SaveConfigCommand}" Margin="0,4,0,4" />
                 </StackPanel>
             </GroupBox>
@@ -56,18 +57,29 @@
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                             <TextBlock Text="Solutions found in repo:" VerticalAlignment="Center" Margin="0,0,8,0" />
                             <Button Content="Refresh" Command="{Binding ScanSolutionsCommand}" Width="80" />
                         </StackPanel>
 
-                        <DataGrid Grid.Row="1" ItemsSource="{Binding SelectedRepository.Solutions}" AutoGenerateColumns="False" CanUserAddRows="False">
+                        <DataGrid Grid.Row="1" ItemsSource="{Binding SelectedRepository.Solutions}" AutoGenerateColumns="False" CanUserAddRows="False" SelectionMode="Extended">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Solution" Binding="{Binding FileName}" Width="*" />
                                 <DataGridCheckBoxColumn Header="Selected" Binding="{Binding Selected}" Width="80" />
+                                <DataGridTextColumn Header="Deps" Binding="{Binding Dependencies.Count}" Width="60" />
+                                <DataGridCheckBoxColumn Header="3rdParty" Binding="{Binding IsThirdParty}" Width="80" />
                             </DataGrid.Columns>
                         </DataGrid>
+
+                        <!-- 操作按钮：构建/版本/分支/Tag -->
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0" Grid.ColumnSpan="8" Grid.RowSpan="8">
+                            <Button Content="Build Selected" Command="{Binding BuildSelectedCommand}" Width="120" />
+                            <Button Content="Apply Version" Command="{Binding ApplyVersionCommand}" Width="120" />
+                            <Button Content="Create Tag" Command="{Binding CreateTagCommand}" Width="110" />
+                            <Button Content="Create Branch" Command="{Binding CreateBranchCommand}" Width="110" />
+                        </StackPanel>
                     </Grid>
                 </GroupBox>
             </Grid>

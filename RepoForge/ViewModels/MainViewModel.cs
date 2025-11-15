@@ -8,6 +8,8 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.Windows;
 using Microsoft.Win32;
+using System.IO;
+using RepoForge.Views;
 
 namespace RepoForge.ViewModels
 {
@@ -23,12 +25,19 @@ namespace RepoForge.ViewModels
             set => SetProperty(ref _selectedRepository, value);
         }
 
+        // Commands
         public IRelayCommand AddRepoCommand => new RelayCommand(AddRepository);
+
         public IRelayCommand RemoveRepoCommand => new RelayCommand(RemoveSelectedRepository, () => SelectedRepository != null);
         public IRelayCommand ScanSolutionsCommand => new RelayCommand(ScanSolutionsForSelectedRepo, () => SelectedRepository != null);
         public IRelayCommand AddSolutionToRepoCommand => new RelayCommand(AddSolutionToSelectedRepo, () => SelectedRepository != null);
         public IRelayCommand SaveConfigCommand => new RelayCommand(SaveConfig);
         public IRelayCommand ExitCommand => new RelayCommand(() => Application.Current.Shutdown());
+        public IRelayCommand EditDependenciesCommand => new RelayCommand(EditDependencies);
+        public IAsyncRelayCommand BuildSelectedCommand => new AsyncRelayCommand(BuildSelectedAsync);
+        public IRelayCommand ApplyVersionCommand => new RelayCommand(ApplyVersionToSelected);
+        public IRelayCommand CreateTagCommand => new RelayCommand(CreateTagForSelected);
+        public IRelayCommand CreateBranchCommand => new RelayCommand(CreateBranchForSelected);
 
         public MainViewModel()
         {
@@ -37,6 +46,50 @@ namespace RepoForge.ViewModels
             foreach (var p in cfg.RepoPaths)
             {
                 AddRepoFromPath(p, autoLoad: true);
+            }
+
+            // apply dependencies from config if present
+            if (cfg.Dependencies != null && cfg.Dependencies.Count > 0)
+            {
+                foreach (var kv in cfg.Dependencies)
+                {
+                    var target = Repositories.SelectMany(r => r.Solutions).FirstOrDefault(s => string.Equals(s.FullPath, kv.Key, StringComparison.OrdinalIgnoreCase));
+                    if (target != null)
+                    {
+                        target.Dependencies = kv.Value ?? new System.Collections.Generic.List<string>();
+                    }
+                }
+            }
+
+            // third party mark
+            if (cfg.ThirdParty != null)
+            {
+                foreach (var t in cfg.ThirdParty)
+                {
+                    var s = Repositories.SelectMany(r => r.Solutions).FirstOrDefault(x => string.Equals(x.FullPath, t, StringComparison.OrdinalIgnoreCase));
+                    if (s != null) s.IsThirdParty = true;
+                }
+            }
+
+            // version templates (apply to matching repo or solution by full path)
+            if (cfg.VersionTemplates != null)
+            {
+                foreach (var kv in cfg.VersionTemplates)
+                {
+                    // apply if matches solution or repo
+                    var sol = Repositories.SelectMany(r => r.Solutions).FirstOrDefault(s => string.Equals(s.FullPath, kv.Key, StringComparison.OrdinalIgnoreCase));
+                    if (sol != null) sol.VersionTemplatePath = kv.Value;
+                    else
+                    {
+                        // repo-level template
+                        var repo = Repositories.FirstOrDefault(r => string.Equals(r.Path, kv.Key, StringComparison.OrdinalIgnoreCase));
+                        if (repo != null)
+                        {
+                            foreach (var s2 in repo.Solutions)
+                                s2.VersionTemplatePath = kv.Value;
+                        }
+                    }
+                }
             }
         }
 
@@ -120,10 +173,125 @@ namespace RepoForge.ViewModels
         {
             var cfg = new ConfigModel
             {
-                RepoPaths = Repositories.Select(r => r.Path).ToList()
+                RepoPaths = Repositories.Select(r => r.Path).ToList(),
+                Dependencies = Repositories.SelectMany(r => r.Solutions).ToDictionary(s => s.FullPath, s => s.Dependencies),
+                VersionTemplates = Repositories.SelectMany(r => r.Solutions)
+                    .Where(s => !string.IsNullOrEmpty(s.VersionTemplatePath))
+                    .ToDictionary(s => s.FullPath, s => s.VersionTemplatePath),
+                ThirdParty = Repositories.SelectMany(r => r.Solutions).Where(s => s.IsThirdParty).Select(s => s.FullPath).ToList()
             };
             ConfigService.SaveConfig(cfg);
             MessageBox.Show("Config saved to config.yaml");
+        }
+
+        private void EditDependencies()
+        {
+            var all = Repositories.SelectMany(r => r.Solutions).ToList();
+            var dlg = new DependencyEditorWindow(all);
+            dlg.Owner = Application.Current.MainWindow;
+            if (dlg.ShowDialog() == true)
+            {
+                // changed in-place
+                MessageBox.Show("Dependencies updated");
+            }
+        }
+
+        private async Task BuildSelectedAsync()
+        {
+            var selected = Repositories.SelectMany(r => r.Solutions).Where(s => s.Selected).ToList();
+            if (!selected.Any())
+            {
+                MessageBox.Show("No solutions selected");
+                return;
+            }
+            try
+            {
+                var ok = await BuildService.BuildSolutionsInOrderAsync(selected);
+                MessageBox.Show(ok ? "Build succeeded" : "Build failed");
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Build error: " + ex.Message);
+            }
+        }
+
+        private void ApplyVersionToSelected()
+        {
+            var selected = Repositories.SelectMany(r => r.Solutions).Where(s => s.Selected).ToList();
+            if (!selected.Any())
+            {
+                MessageBox.Show("No solutions selected");
+                return;
+            }
+            var input = Microsoft.VisualBasic.Interaction.InputBox("Enter version (e.g. 1.2.3):", "Apply Version", "1.0.0");
+            if (string.IsNullOrWhiteSpace(input)) return;
+
+            foreach (var s in selected)
+            {
+                try
+                {
+                    // repoPath 为包含 sln 的 repo 根目录（查找关联 repo）
+                    var repo = Repositories.FirstOrDefault(r => s.FullPath.StartsWith(r.Path, StringComparison.OrdinalIgnoreCase));
+                    var repoPath = repo?.Path ?? Path.GetDirectoryName(s.FullPath);
+                    VersionService.ApplyVersionTemplate(s, repoPath, input);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show("Apply version failed for " + s.FileName + ": " + ex.Message);
+                }
+            }
+            MessageBox.Show("Version applied for selected solutions (if templates provided).");
+        }
+
+        private void CreateTagForSelected()
+        {
+            var selected = Repositories.SelectMany(r => r.Solutions).Where(s => s.Selected).ToList();
+            if (!selected.Any())
+            {
+                MessageBox.Show("No solutions selected");
+                return;
+            }
+            var tag = Microsoft.VisualBasic.Interaction.InputBox("Enter tag name (e.g. v1.0.0):", "Create Tag", "v1.0.0");
+            if (string.IsNullOrWhiteSpace(tag)) return;
+
+            foreach (var s in selected)
+            {
+                try
+                {
+                    var repo = Repositories.FirstOrDefault(r => s.FullPath.StartsWith(r.Path, StringComparison.OrdinalIgnoreCase));
+                    var repoPath = repo?.Path ?? Path.GetDirectoryName(s.FullPath);
+                    GitServiceExtensions.CreateAndPushTag(repoPath, tag, $"tag {tag}");
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show("Create tag failed for " + s.FileName + ": " + ex.Message);
+                }
+            }
+            MessageBox.Show("Tag creation attempted for selected repositories.");
+        }
+
+        private void CreateBranchForSelected()
+        {
+            var branch = Microsoft.VisualBasic.Interaction.InputBox("Enter branch name:", "Create Branch", "feature/new-branch");
+            if (string.IsNullOrWhiteSpace(branch)) return;
+            var selectedRepos = Repositories.Where(r => r.Solutions.Any(s => s.Selected)).ToList();
+            if (!selectedRepos.Any())
+            {
+                MessageBox.Show("Please select solution(s) in repository to create branch.");
+                return;
+            }
+            foreach (var repo in selectedRepos)
+            {
+                try
+                {
+                    GitServiceExtensions.CreateAndCheckoutBranch(repo.Path, branch);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show("Create branch failed for repo " + repo.Path + ": " + ex.Message);
+                }
+            }
+            MessageBox.Show("Branch created/checked out for selected repositories.");
         }
     }
 }
