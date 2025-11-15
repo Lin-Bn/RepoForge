@@ -10,6 +10,7 @@ using System.Windows;
 using Microsoft.Win32;
 using System.IO;
 using RepoForge.Views;
+using CredentialDialog = RepoForge.Views.CredentialDialog;
 
 namespace RepoForge.ViewModels
 {
@@ -25,6 +26,24 @@ namespace RepoForge.ViewModels
             set => SetProperty(ref _selectedRepository, value);
         }
 
+        // 原始日志条目全部保留
+        private readonly List<LogEntry> _allLogEntries = new List<LogEntry>();
+
+        // 展示在 UI 的文本日志（受过滤）
+        public ObservableCollection<string> Logs { get; } = new ObservableCollection<string>();
+
+        private LogLevel _selectedLogLevel = LogLevel.Info;
+
+        public LogLevel SelectedLogLevel
+        {
+            get => _selectedLogLevel;
+            set
+            {
+                if (SetProperty(ref _selectedLogLevel, value))
+                    RefreshLogFilter();
+            }
+        }
+
         // Commands
         public IRelayCommand AddRepoCommand => new RelayCommand(AddRepository);
 
@@ -38,9 +57,15 @@ namespace RepoForge.ViewModels
         public IRelayCommand ApplyVersionCommand => new RelayCommand(ApplyVersionToSelected);
         public IRelayCommand CreateTagCommand => new RelayCommand(CreateTagForSelected);
         public IRelayCommand CreateBranchCommand => new RelayCommand(CreateBranchForSelected);
+        public IRelayCommand ManageCredentialsCommand => new RelayCommand(ManageCredentials);
+        public IRelayCommand ClearLogsCommand => new RelayCommand(() => Logs.Clear());
+        public IRelayCommand SaveLogsCommand => new RelayCommand(SaveLogsToFile);
 
         public MainViewModel()
         {
+            // 订阅日志服务
+            LogService.LogAdded += OnLogAdded;
+
             // load config
             var cfg = ConfigService.LoadConfig();
             foreach (var p in cfg.RepoPaths)
@@ -90,6 +115,62 @@ namespace RepoForge.ViewModels
                         }
                     }
                 }
+            }
+        }
+
+        private void OnLogAdded(LogEntry entry)
+        {
+            Application.Current.Dispatcher.Invoke(() =>
+            {
+                _allLogEntries.Add(entry);
+                if (entry.Level >= SelectedLogLevel)
+                {
+                    Logs.Add(entry.ToString());
+                    if (Logs.Count > 1000) Logs.RemoveAt(0);
+                }
+            });
+        }
+
+        private void RefreshLogFilter()
+        {
+            Application.Current.Dispatcher.Invoke(() =>
+            {
+                Logs.Clear();
+                foreach (var e in _allLogEntries.Where(x => x.Level >= SelectedLogLevel))
+                    Logs.Add(e.ToString());
+            });
+        }
+
+        private void SaveLogsToFile()
+        {
+            var dlg = new SaveFileDialog
+            {
+                Filter = "Log files (*.log;*.txt)|*.log;*.txt|All files|*.*",
+                FileName = $"repoforge_{DateTime.Now:yyyyMMdd_HHmmss}.log"
+            };
+            if (dlg.ShowDialog() == true)
+            {
+                try
+                {
+                    // 使用 UTF-8 写文件
+                    File.WriteAllLines(dlg.FileName, _allLogEntries.Select(x => x.ToString()), System.Text.Encoding.UTF8);
+                    MessageBox.Show("Logs saved: " + dlg.FileName);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show("Save logs failed: " + ex.Message);
+                }
+            }
+        }
+
+        private void ManageCredentials()
+        {
+            var repoPaths = Repositories.Select(r => r.Path).ToList();
+            var dlg = new CredentialDialog(repoPaths);
+            dlg.Owner = Application.Current.MainWindow;
+            if (dlg.ShowDialog() == true)
+            {
+                MessageBox.Show("Credentials saved for selected repository.");
             }
         }
 
