@@ -1,217 +1,108 @@
-using Microsoft.Build.Locator;
-using RepoForge.Models;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using RepoForge.Models;
 
-namespace RepoForge.Services
+namespace RepoForge.Services;
+
+public class BuildService
 {
-    // 构建冗长度类型（映射到 msbuild /verbosity 和 dotnet -v）
-    public enum BuildVerbosity
+    private static readonly Lazy<string> _msBuildExe = new(ResolveMsBuild);
+
+    private static string ResolveMsBuild()
     {
-        Quiet,
-        Minimal,
-        Normal,
-        Detailed,
-        Diagnostic
-    }
+        var vswhere = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            "Microsoft Visual Studio", "Installer", "vswhere.exe");
 
-    public static class BuildService
-    {
-        public static List<SolutionModel> SortSolutionsByDependencies(IEnumerable<SolutionModel> selected)
-        {
-            var map = selected.ToDictionary(s => s.FullPath, s => s);
-            var visited = new Dictionary<string, int>();
-            var result = new List<SolutionModel>();
-
-            void Visit(string key)
-            {
-                if (!map.ContainsKey(key)) return;
-                if (visited.TryGetValue(key, out var state))
-                {
-                    if (state == 1) throw new Exception("Cycle detected in dependencies involving " + key);
-                    if (state == 2) return;
-                }
-                visited[key] = 1;
-                foreach (var dep in map[key].Dependencies ?? Enumerable.Empty<string>())
-                    Visit(dep);
-                visited[key] = 2;
-                result.Add(map[key]);
-            }
-
-            foreach (var k in map.Keys)
-                if (!visited.ContainsKey(k))
-                    Visit(k);
-
-            return result;
-        }
-
-        private static string MapVerbosityToMsBuild(BuildVerbosity v)
-        {
-            return v switch
-            {
-                BuildVerbosity.Quiet => "quiet",
-                BuildVerbosity.Minimal => "minimal",
-                BuildVerbosity.Normal => "normal",
-                BuildVerbosity.Detailed => "detailed",
-                BuildVerbosity.Diagnostic => "diagnostic",
-                _ => "minimal"
-            };
-        }
-
-        private static string MapVerbosityToDotNet(BuildVerbosity v)
-        {
-            // dotnet build accepts minimal, normal, detailed, diagnostic
-            return MapVerbosityToMsBuild(v) switch
-            {
-                "quiet" => "minimal", // dotnet 不支持 quiet，使用 minimal 替代
-                var s => s
-            };
-        }
-
-        private static string? TryLocateMSBuild()
+        if (File.Exists(vswhere))
         {
             try
             {
-                // 1) 优先读取进程环境变量（App 注册或手动设置）
-                var env = Environment.GetEnvironmentVariable("MSBUILD_EXE_PATH");
-                if (!string.IsNullOrEmpty(env) && File.Exists(env))
+                using var proc = Process.Start(new ProcessStartInfo(
+                    vswhere,
+                    "-latest -requires Microsoft.Component.MSBuild -find MSBuild\\**\\Bin\\MSBuild.exe")
                 {
-                    LogService.Log(LogLevel.Info, $"Using MSBUILD_EXE_PATH env: {env}");
-                    return env;
-                }
-
-                // 2) 如果 MSBuildLocator 已注册，尝试列举实例
-                try
-                {
-                    if (!MSBuildLocator.IsRegistered)
-                    {
-                        try { MSBuildLocator.RegisterDefaults(); }
-                        catch (Exception regEx) { LogService.Log(LogLevel.Warn, $"MSBuildLocator.RegisterDefaults() failed: {regEx.Message}"); }
-                    }
-
-                    var instances = MSBuildLocator.QueryVisualStudioInstances().ToArray();
-                    if (instances.Length > 0)
-                    {
-                        var instance = instances.OrderByDescending(i => i.Version).First();
-                        var candidate = Path.Combine(instance.MSBuildPath ?? string.Empty, "MSBuild.exe");
-                        if (File.Exists(candidate)) return candidate;
-                        // 递归查找
-                        var found = Directory.EnumerateFiles(instance.MSBuildPath ?? string.Empty, "MSBuild.exe", SearchOption.AllDirectories).FirstOrDefault();
-                        if (!string.IsNullOrEmpty(found)) return found;
-                    }
-                    else
-                    {
-                        LogService.Log(LogLevel.Debug, "MSBuildLocator.QueryVisualStudioInstances returned no instances.");
-                    }
-                }
-                catch (Exception ex)
-                {
-                    LogService.Log(LogLevel.Debug, "QueryVisualStudioInstances failed: " + ex.Message);
-                }
-
-                // 3) 回退查找常见路径（不会依赖 MSBuildLocator）
-                var commonCandidates = new[]
-                {
-                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft Visual Studio", "2022", "BuildTools", "MSBuild", "Current", "Bin", "MSBuild.exe"),
-                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft Visual Studio", "2022", "Community", "MSBuild", "Current", "Bin", "MSBuild.exe"),
-                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft Visual Studio", "2019", "BuildTools", "MSBuild", "Current", "Bin", "MSBuild.exe")
-                };
-                foreach (var c in commonCandidates)
-                {
-                    if (File.Exists(c)) return c;
-                }
-            }
-            catch (Exception ex)
-            {
-                LogService.LogException("TryLocateMSBuild failed", ex);
-            }
-            return null;
-        }
-
-        public static async Task<bool> BuildSolutionAsync(SolutionModel sln, string configuration = "Debug", BuildVerbosity verbosity = BuildVerbosity.Minimal)
-        {
-            if (sln.IsThirdParty) return true;
-            var workingDir = Path.GetDirectoryName(sln.FullPath) ?? Directory.GetCurrentDirectory();
-
-            var msbuildPath = TryLocateMSBuild();
-            var msbuildVerb = MapVerbosityToMsBuild(verbosity);
-            if (!string.IsNullOrEmpty(msbuildPath) && File.Exists(msbuildPath))
-            {
-                LogService.Log(LogLevel.Info, $"Using MSBuild at: {msbuildPath} to build {sln.FileName} (Configuration={configuration}, Verbosity={msbuildVerb})");
-                var args = $"\"{sln.FullPath}\" /nologo /m /p:Configuration={configuration} /verbosity:{msbuildVerb}";
-                return await RunProcessAndLogAsync(msbuildPath, args, workingDir);
-            }
-            else
-            {
-                var dotnetVerb = MapVerbosityToDotNet(verbosity);
-                LogService.Log(LogLevel.Info, $"MSBuild not located, falling back to dotnet build for {sln.FileName} (Configuration={configuration}, Verbosity={dotnetVerb})");
-                var args = $"build \"{sln.FullPath}\" -c {configuration} -v {dotnetVerb}";
-                return await RunProcessAndLogAsync("dotnet", args, workingDir);
-            }
-        }
-
-        private static Task<bool> RunProcessAndLogAsync(string fileName, string args, string workingDir)
-        {
-            var tcs = new TaskCompletionSource<bool>();
-            try
-            {
-                var psi = new ProcessStartInfo
-                {
-                    FileName = fileName,
-                    Arguments = args,
                     RedirectStandardOutput = true,
-                    RedirectStandardError = true,
                     UseShellExecute = false,
                     CreateNoWindow = true,
-                    WorkingDirectory = workingDir
-                };
-
-                // 关键：指定 UTF-8 编码，避免控制台默认编码导致的乱码
-                psi.StandardOutputEncoding = Encoding.UTF8;
-                psi.StandardErrorEncoding = Encoding.UTF8;
-
-                var p = new Process { StartInfo = psi, EnableRaisingEvents = true };
-
-                p.OutputDataReceived += (s, e) => { if (!string.IsNullOrEmpty(e.Data)) LogService.Log(LogLevel.Info, e.Data); };
-                p.ErrorDataReceived += (s, e) => { if (!string.IsNullOrEmpty(e.Data)) LogService.Log(LogLevel.Error, e.Data); };
-
-                p.Exited += (s, e) =>
-                {
-                    var success = p.ExitCode == 0;
-                    LogService.Log(LogLevel.Info, $"Process exited ({fileName}) exitCode={p.ExitCode} for arg: {args}");
-                    try { p.Dispose(); } catch { }
-                    tcs.TrySetResult(success);
-                };
-
-                if (!p.Start())
-                {
-                    LogService.Log(LogLevel.Error, $"Failed to start process {fileName}");
-                    tcs.TrySetResult(false);
-                }
-                else
-                {
-                    p.BeginOutputReadLine();
-                    p.BeginErrorReadLine();
-                }
+                    StandardOutputEncoding = Encoding.UTF8
+                })!;
+                var output = proc.StandardOutput.ReadToEnd();
+                proc.WaitForExit();
+                var path = output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+                                 .FirstOrDefault();
+                if (!string.IsNullOrEmpty(path) && File.Exists(path))
+                    return path;
             }
-            catch (Exception ex)
-            {
-                LogService.LogException("RunProcessAndLogAsync failed", ex);
-                tcs.TrySetResult(false);
-            }
-            return tcs.Task;
+            catch { }
         }
 
-        public static async Task<bool> BuildSolutionsInOrderAsync(IEnumerable<SolutionModel> selected, string configuration = "Debug")
+        return "msbuild"; // fallback: 已在 PATH 中（如 Developer Command Prompt）
+    }
+    public async Task BuildAsync(IEnumerable<ProjectItem> orderedProjects,
+        Action<string> onOutput, CancellationToken cancellationToken = default, bool rebuild = false)
+    {
+        foreach (var project in orderedProjects)
         {
-            var ordered = SortSolutionsByDependencies(selected);
-            foreach (var s in ordered)
+            if (cancellationToken.IsCancellationRequested)
             {
-                var ok = await BuildSolutionAsync(s, configuration);
-                if (!ok) return false;
+                project.BuildStatus = BuildStatus.Skipped;
+                onOutput($"⏭  {project.Name} — skipped.");
+                continue;
             }
-            return true;
+
+            project.BuildStatus = BuildStatus.Building;
+            onOutput($"▶  Building: {project.Name}");
+
+            bool success = await BuildProjectAsync(project.FilePath, project.SelectedConfiguration, onOutput, cancellationToken, rebuild);
+            project.BuildStatus = success ? BuildStatus.Success : BuildStatus.Failed;
+            onOutput(success
+                ? $"✔  {project.Name} — succeeded."
+                : $"✘  {project.Name} — FAILED.");
+            onOutput(string.Empty);
+
+            if (!success) break;
+        }
+    }
+
+    private static async Task<bool> BuildProjectAsync(string filePath, string configuration,
+        Action<string> onOutput, CancellationToken cancellationToken, bool rebuild = false)
+    {
+        var parts = configuration.Split('|');
+        string config   = parts[0].Trim();
+        string platform = parts.Length > 1 ? parts[1].Trim() : "Any CPU";
+        string target   = rebuild ? "/t:Rebuild" : string.Empty;
+        string args = $"\"{filePath}\" /p:Configuration=\"{config}\" /p:Platform=\"{platform}\" {target} /nologo /verbosity:minimal".Trim();
+
+        var psi = new ProcessStartInfo(_msBuildExe.Value, args)
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8
+        };
+
+        try
+        {
+            using var process = Process.Start(psi)!;
+            process.OutputDataReceived += (_, e) => { if (e.Data != null) onOutput(e.Data); };
+            process.ErrorDataReceived += (_, e) => { if (e.Data != null) onOutput($"[ERR] {e.Data}"); };
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+            await process.WaitForExitAsync(cancellationToken);
+            return process.ExitCode == 0;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+        catch (Exception ex)
+        {
+            onOutput($"[ERR] Failed to start build: {ex.Message}");
+            return false;
         }
     }
 }

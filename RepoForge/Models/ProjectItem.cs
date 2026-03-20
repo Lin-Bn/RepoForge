@@ -1,0 +1,53 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+
+namespace RepoForge.Models;
+
+public class ProjectItem : INotifyPropertyChanged
+{
+    private string _name = string.Empty;
+    private string _filePath = string.Empty;
+    private bool _isSelected = true;
+    private BuildStatus _buildStatus = BuildStatus.Idle;
+    private string _selectedConfiguration = "Debug|Any CPU";
+
+    public string Name
+    {
+        get => _name;
+        set { _name = value; OnPropertyChanged(); }
+    }
+
+    public string FilePath
+    {
+        get => _filePath;
+        set { _filePath = value; OnPropertyChanged(); }
+    }
+
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set { _isSelected = value; OnPropertyChanged(); }
+    }
+
+    public BuildStatus BuildStatus
+    {
+        get => _buildStatus;
+        set { _buildStatus = value; OnPropertyChanged(); }
+    }
+
+    public string SelectedConfiguration
+    {
+        get => _selectedConfiguration;
+        set { _selectedConfiguration = value; OnPropertyChanged(); }
+    }
+
+    public ObservableCollection<string> AvailableConfigurations { get; } = ["Debug|Any CPU", "Release|Any CPU"];
+    public ObservableCollection<string> DependencyNames { get; } = [];
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    protected void OnPropertyChanged([CallerMemberName] string? name = null)
+        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+}
+
+public enum BuildStatus { Idle, Pending, Building, Success, Failed, Skipped }

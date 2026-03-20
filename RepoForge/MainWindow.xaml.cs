@@ -1,4 +1,7 @@
-﻿using System.Windows;
+using System.Collections.Specialized;
+using System.Windows;
+using RepoForge.ViewModels;
+using System.Diagnostics;
 
 namespace RepoForge
 {
@@ -7,7 +10,20 @@ namespace RepoForge
         public MainWindow()
         {
             InitializeComponent();
-            DataContext = new ViewModels.MainViewModel();
+            var vm = new MainViewModel();
+            DataContext = vm;
+            vm.OutputLines.CollectionChanged += OnOutputLinesChanged;
+        }
+
+        private void OnOutputLinesChanged(object? sender, NotifyCollectionChangedEventArgs e)
+        {
+            if (!Dispatcher.CheckAccess())
+            {
+                Dispatcher.BeginInvoke(() => OnOutputLinesChanged(sender, e));
+                return;
+            }
+            if (OutputListBox.Items.Count > 0)
+                OutputListBox.ScrollIntoView(OutputListBox.Items[^1]);
         }
     }
 }
