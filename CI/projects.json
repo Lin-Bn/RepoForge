@@ -1,0 +1,14 @@
+[
+  {
+    "name": "bmSmartVision",
+    "repo_path": "bmSmartVision",
+    "solution": "bmSmartVision.sln",
+    "depends_on": ["AlgServer", "bmUtility"],
+    "deploy": [
+      "DeployFrom.bat",
+      "InitDeployFrom.bat"
+    ],
+    "version_file": "version.h",
+    "template_path": "CI/version.h.j2"
+  }
+]

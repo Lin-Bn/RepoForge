@@ -16,9 +16,11 @@ public class MainViewModel : INotifyPropertyChanged
 {
     private readonly ProjectConfigService _configService = new();
     private readonly BuildService _buildService = new();
+    private readonly GitService _gitService = new();
     private readonly object _outputLinesLock = new();
     private ProjectItem? _selectedProject;
     private bool _isBuilding;
+    private bool _isGitRunning;
     private CancellationTokenSource? _cts;
     private string _globalConfiguration = "Debug";
 
@@ -50,6 +52,12 @@ public class MainViewModel : INotifyPropertyChanged
         set { _isBuilding = value; OnPropertyChanged(); }
     }
 
+    public bool IsGitRunning
+    {
+        get => _isGitRunning;
+        set { _isGitRunning = value; OnPropertyChanged(); }
+    }
+
     public ICommand AddProjectCommand { get; }
     public ICommand RemoveProjectCommand { get; }
     public ICommand OpenDependencySettingsCommand { get; }
@@ -57,16 +65,20 @@ public class MainViewModel : INotifyPropertyChanged
     public ICommand RebuildCommand { get; }
     public ICommand CancelBuildCommand { get; }
     public ICommand ClearOutputCommand { get; }
+    public ICommand GitPullCommand { get; }
+    public ICommand OpenVersionManagerCommand { get; }
 
     public MainViewModel()
     {
-        AddProjectCommand = new RelayCommand(AddProject, () => !IsBuilding);
-        RemoveProjectCommand = new RelayCommand(RemoveProject, () => SelectedProject != null && !IsBuilding);
-        OpenDependencySettingsCommand = new RelayCommand(OpenDependencySettings, () => !IsBuilding);
-        BuildCommand    = new RelayCommand(async () => await BuildAsync(),                  () => !IsBuilding && Projects.Count > 0);
-        RebuildCommand  = new RelayCommand(async () => await BuildAsync(rebuild: true),      () => !IsBuilding && Projects.Count > 0);
-        CancelBuildCommand = new RelayCommand(CancelBuild, () => IsBuilding);
+        AddProjectCommand = new RelayCommand(AddProject, () => !IsBuilding && !IsGitRunning);
+        RemoveProjectCommand = new RelayCommand(RemoveProject, () => SelectedProject != null && !IsBuilding && !IsGitRunning);
+        OpenDependencySettingsCommand = new RelayCommand(OpenDependencySettings, () => !IsBuilding && !IsGitRunning);
+        BuildCommand    = new RelayCommand(async () => await BuildAsync(),                  () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
+        RebuildCommand  = new RelayCommand(async () => await BuildAsync(rebuild: true),      () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
+        CancelBuildCommand = new RelayCommand(CancelBuild, () => IsBuilding || IsGitRunning);
         ClearOutputCommand = new RelayCommand(() => { lock (_outputLinesLock) OutputLines.Clear(); }, () => OutputLines.Count > 0);
+        GitPullCommand  = new RelayCommand(async () => await GitPullAsync(),                () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
+        OpenVersionManagerCommand = new RelayCommand(OpenVersionManager,                     () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
 
         BindingOperations.EnableCollectionSynchronization(OutputLines, _outputLinesLock);
         LoadProjects();
@@ -127,6 +139,50 @@ public class MainViewModel : INotifyPropertyChanged
         }
     }
 
+    private async void OpenVersionManager()
+    {
+        try
+        {
+            var selected = Projects.Where(p => p.IsSelected).ToList();
+            if (selected.Count == 0) return;
+
+            // Resolve git roots on a background thread — FindGitRoot walks the directory tree
+            var repos = await Task.Run(() =>
+                selected
+                    .Select(p => (Project: p, Root: GitService.FindGitRoot(p.FilePath)))
+                    .Where(x => x.Root != null)
+                    .GroupBy(x => x.Root!, StringComparer.OrdinalIgnoreCase)
+                    .Select(g => VersionService.LoadRepoVersion(g.Key, g.Select(x => x.Project.Name)))
+                    .ToList());
+
+            if (repos.Count == 0)
+            {
+                MessageBox.Show(
+                    "No git repositories found among the selected projects.",
+                    "Version / Tag Manager",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
+            var vm = new VersionManagerViewModel(repos);
+            var win = new VersionManagerWindow
+            {
+                DataContext = vm,
+                Owner = Application.Current.MainWindow
+            };
+            win.ShowDialog();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                $"Failed to open Version Manager:\n{ex.Message}",
+                "Version / Tag Manager",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+    }
+
     private async Task BuildAsync(bool rebuild = false)
     {
         var selected = Projects.Where(p => p.IsSelected).ToList();
@@ -177,6 +233,37 @@ public class MainViewModel : INotifyPropertyChanged
     }
 
     private void CancelBuild() => _cts?.Cancel();
+
+    private async Task GitPullAsync()
+    {
+        var selected = Projects.Where(p => p.IsSelected).ToList();
+        if (selected.Count == 0)
+        {
+            AppendOutput("No projects selected for git pull.");
+            return;
+        }
+
+        IsGitRunning = true;
+        lock (_outputLinesLock) OutputLines.Clear();
+        _cts = new CancellationTokenSource();
+
+        try
+        {
+            foreach (var p in Projects) p.GitStatus = GitStatus.Idle;
+
+            await _gitService.PullAsync(selected, AppendOutput, _cts.Token);
+
+            AppendOutput(new string('─', 60));
+            int succeeded = selected.Count(p => p.GitStatus == GitStatus.Success);
+            int failed    = selected.Count(p => p.GitStatus == GitStatus.Failed);
+            int skipped   = selected.Count(p => p.GitStatus == GitStatus.NotARepo);
+            AppendOutput($"Git pull complete — {succeeded} succeeded, {failed} failed, {skipped} skipped (no repo).");
+        }
+        finally
+        {
+            IsGitRunning = false;
+        }
+    }
 
     private void AppendOutput(string line)
     {

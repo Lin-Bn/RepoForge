@@ -60,10 +60,23 @@
                     <TextBlock Text="Rebuild"/>
                 </StackPanel>
             </Button>
-            <Button Command="{Binding CancelBuildCommand}" Padding="6,2" ToolTip="Cancel current build">
+            <Button Command="{Binding CancelBuildCommand}" Padding="6,2" ToolTip="Cancel current operation">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="⏹" Foreground="#C62828" Margin="0,0,4,0"/>
                     <TextBlock Text="Cancel"/>
+                </StackPanel>
+            </Button>
+            <Separator/>
+            <Button Command="{Binding GitPullCommand}" Padding="6,2" ToolTip="Pull all git repositories for selected projects">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="⬇" Foreground="#1565C0" Margin="0,0,4,0"/>
+                    <TextBlock Text="Git Pull"/>
+                </StackPanel>
+            </Button>
+            <Button Command="{Binding OpenVersionManagerCommand}" Padding="6,2" ToolTip="Edit version number, create and push git tags">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="🏷" Margin="0,0,4,0"/>
+                    <TextBlock Text="Version / Tag"/>
                 </StackPanel>
             </Button>
             <Separator/>
@@ -106,6 +119,7 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <CheckBox Grid.Column="0"
@@ -150,6 +164,36 @@
                                         </Style>
                                     </Ellipse.Style>
                                 </Ellipse>
+                                <TextBlock Grid.Column="3"
+                                           VerticalAlignment="Center"
+                                           FontSize="11"
+                                           Margin="3,0,0,0"
+                                           ToolTip="{Binding GitStatus}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Text" Value=""/>
+                                            <Setter Property="Foreground" Value="Transparent"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding GitStatus}" Value="Pulling">
+                                                    <Setter Property="Text" Value="⬇"/>
+                                                    <Setter Property="Foreground" Value="#2196F3"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding GitStatus}" Value="Success">
+                                                    <Setter Property="Text" Value="⬇"/>
+                                                    <Setter Property="Foreground" Value="#4CAF50"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding GitStatus}" Value="Failed">
+                                                    <Setter Property="Text" Value="⬇"/>
+                                                    <Setter Property="Foreground" Value="#F44336"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding GitStatus}" Value="NotARepo">
+                                                    <Setter Property="Text" Value="⊘"/>
+                                                    <Setter Property="Foreground" Value="#9E9E9E"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
                             </Grid>
                         </DataTemplate>
                     </ListView.ItemTemplate>

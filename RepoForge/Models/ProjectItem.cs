@@ -11,6 +11,7 @@ public class ProjectItem : INotifyPropertyChanged
     private bool _isSelected = true;
     private BuildStatus _buildStatus = BuildStatus.Idle;
     private string _selectedConfiguration = "Debug|Any CPU";
+    private GitStatus _gitStatus = GitStatus.Idle;
 
     public string Name
     {
@@ -42,6 +43,12 @@ public class ProjectItem : INotifyPropertyChanged
         set { _selectedConfiguration = value; OnPropertyChanged(); }
     }
 
+    public GitStatus GitStatus
+    {
+        get => _gitStatus;
+        set { _gitStatus = value; OnPropertyChanged(); }
+    }
+
     public ObservableCollection<string> AvailableConfigurations { get; } = ["Debug|Any CPU", "Release|Any CPU"];
     public ObservableCollection<string> DependencyNames { get; } = [];
 
@@ -51,3 +58,5 @@ public class ProjectItem : INotifyPropertyChanged
 }
 
 public enum BuildStatus { Idle, Pending, Building, Success, Failed, Skipped }
+
+public enum GitStatus { Idle, Pulling, Success, Failed, NotARepo }
