@@ -35,6 +35,7 @@ public static class ScriptService
             executorArgs = args;
         }
 
+        var scriptDirectory = Path.GetDirectoryName(script.ScriptPath) ?? workingDirectory;
         var psi = new ProcessStartInfo(executor, executorArgs)
         {
             RedirectStandardOutput = true,
@@ -43,7 +44,7 @@ public static class ScriptService
             CreateNoWindow = true,
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
-            WorkingDirectory = workingDirectory
+            WorkingDirectory = scriptDirectory
         };
 
         try
