@@ -22,6 +22,8 @@ public class MainViewModel : INotifyPropertyChanged
     private bool _isGitRunning;
     private CancellationTokenSource? _cts;
     private string _globalConfiguration = "Debug";
+    private VersionManagerViewModel? _versionVM;
+    private HashSet<string>? _lastLoadedProjectNames;
 
     public ObservableCollection<ProjectItem> Projects { get; } = [];
     public ObservableCollection<OutputLine> OutputLines { get; } = [];
@@ -42,7 +44,7 @@ public class MainViewModel : INotifyPropertyChanged
     public ProjectItem? SelectedProject
     {
         get => _selectedProject;
-        set { _selectedProject = value; OnPropertyChanged(); }
+        set { _selectedProject = value; OnPropertyChanged(); SyncVersionSelectedRepo(); }
     }
 
     public bool IsBuilding
@@ -57,6 +59,29 @@ public class MainViewModel : INotifyPropertyChanged
         set { _isGitRunning = value; OnPropertyChanged(); }
     }
 
+    public VersionManagerViewModel? VersionVM
+    {
+        get => _versionVM;
+        private set
+        {
+            if (_versionVM != null)
+                foreach (var p in Projects)
+                    p.PropertyChanged -= OnProjectIsSelectedChanged;
+            _versionVM = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasVersionVM));
+            if (_versionVM != null)
+            {
+                foreach (var p in Projects)
+                    p.PropertyChanged += OnProjectIsSelectedChanged;
+                SyncVersionRepoChecked();
+                SyncVersionSelectedRepo();
+            }
+        }
+    }
+
+    public bool HasVersionVM => _versionVM != null;
+
     public ICommand OpenProjectManagerCommand { get; }
     public ICommand RunScriptsCommand { get; }
     public ICommand BuildCommand { get; }
@@ -64,7 +89,7 @@ public class MainViewModel : INotifyPropertyChanged
     public ICommand CancelBuildCommand { get; }
     public ICommand ClearOutputCommand { get; }
     public ICommand GitPullCommand { get; }
-    public ICommand OpenVersionManagerCommand { get; }
+    public ICommand LoadVersionDataCommand { get; }
 
     public MainViewModel()
     {
@@ -74,8 +99,10 @@ public class MainViewModel : INotifyPropertyChanged
         RebuildCommand  = new RelayCommand(async () => await BuildAsync(rebuild: true),      () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
         CancelBuildCommand = new RelayCommand(CancelBuild, () => IsBuilding || IsGitRunning);
         ClearOutputCommand = new RelayCommand(() => { lock (_outputLinesLock) OutputLines.Clear(); }, () => OutputLines.Count > 0);
-        GitPullCommand  = new RelayCommand(async () => await GitPullAsync(),                () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
-        OpenVersionManagerCommand = new RelayCommand(OpenVersionManager,                     () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
+        GitPullCommand           = new RelayCommand(async () => await GitPullAsync(),
+                () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
+        LoadVersionDataCommand   = new RelayCommand(async () => await LoadVersionDataAsync(),
+                () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
 
         BindingOperations.EnableCollectionSynchronization(OutputLines, _outputLinesLock);
         LoadProjects();
@@ -91,6 +118,7 @@ public class MainViewModel : INotifyPropertyChanged
         };
         if (win.ShowDialog() != true) return;
 
+        vm.SaveProfiles();
         var items = vm.ToProjectItems();
         Projects.Clear();
         foreach (var item in items)
@@ -156,48 +184,51 @@ public class MainViewModel : INotifyPropertyChanged
         AppendOutput(new string('─', 60));
     }
 
-    private async void OpenVersionManager()
+    private async Task LoadVersionDataAsync()
     {
-        try
-        {
-            var selected = Projects.Where(p => p.IsSelected).ToList();
-            if (selected.Count == 0) return;
+        var selected = Projects.Where(p => p.IsSelected).ToList();
+        if (selected.Count == 0) return;
 
-            // Resolve git roots on a background thread — FindGitRoot walks the directory tree
-            var repos = await Task.Run(() =>
-                selected
-                    .Select(p => (Project: p, Root: GitService.FindGitRoot(p.FilePath)))
+        var selectedNames = selected.Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (VersionVM != null && selectedNames.SetEquals(_lastLoadedProjectNames ?? []))
+            return;
+
+        _lastLoadedProjectNames = selectedNames;
+
+        var repos = await Task.Run(() =>
+        {
+            var result = new List<RepoVersionInfo>();
+            var resolved = selected
+                .Select(p => (Project: p, Root: GitService.FindGitRoot(p.FilePath)))
+                .ToList();
+
+            // Git projects — group by their shared repo root
+            result.AddRange(
+                resolved
                     .Where(x => x.Root != null)
                     .GroupBy(x => x.Root!, StringComparer.OrdinalIgnoreCase)
-                    .Select(g => VersionService.LoadRepoVersion(g.Key, g.Select(x => x.Project.Name)))
-                    .ToList());
+                    .Select(g => VersionService.LoadRepoVersion(
+                        g.Key, g.Select(x => x.Project.Name), isGitRepo: true)));
 
-            if (repos.Count == 0)
-            {
-                MessageBox.Show(
-                    "No git repositories found among the selected projects.",
-                    "Version / Tag Manager",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
-                return;
-            }
+            // Non-git projects — group siblings that share the same directory
+            result.AddRange(
+                resolved
+                    .Where(x => x.Root == null)
+                    .Select(x =>
+                    {
+                        var dir = Directory.Exists(x.Project.FilePath)
+                            ? x.Project.FilePath
+                            : Path.GetDirectoryName(x.Project.FilePath) ?? x.Project.FilePath;
+                        return (Project: x.Project, Dir: dir);
+                    })
+                    .GroupBy(x => x.Dir, StringComparer.OrdinalIgnoreCase)
+                    .Select(g => VersionService.LoadRepoVersion(
+                        g.Key, g.Select(x => x.Project.Name), isGitRepo: false)));
 
-            var vm = new VersionManagerViewModel(repos);
-            var win = new VersionManagerWindow
-            {
-                DataContext = vm,
-                Owner = Application.Current.MainWindow
-            };
-            win.ShowDialog();
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show(
-                $"Failed to open Version Manager:\n{ex.Message}",
-                "Version / Tag Manager",
-                MessageBoxButton.OK,
-                MessageBoxImage.Error);
-        }
+            return result;
+        });
+
+        VersionVM = new VersionManagerViewModel(repos);
     }
 
     private async Task BuildAsync(bool rebuild = false)
@@ -390,6 +421,28 @@ public class MainViewModel : INotifyPropertyChanged
         };
         foreach (var s in project.Scripts)
             s.PropertyChanged += OnScriptPropertyChanged;
+    }
+
+    private void OnProjectIsSelectedChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ProjectItem.IsSelected))
+            SyncVersionRepoChecked();
+    }
+
+    private void SyncVersionRepoChecked()
+    {
+        if (VersionVM == null) return;
+        foreach (var row in VersionVM.Repos)
+            row.IsChecked = row.Info.ProjectNames.Any(n =>
+                Projects.Any(p => string.Equals(p.Name, n, StringComparison.OrdinalIgnoreCase) && p.IsSelected));
+    }
+
+    private void SyncVersionSelectedRepo()
+    {
+        if (VersionVM == null || SelectedProject == null) return;
+        VersionVM.SelectedRepo = VersionVM.Repos
+            .FirstOrDefault(r => r.Info.ProjectNames.Any(n =>
+                string.Equals(n, SelectedProject.Name, StringComparison.OrdinalIgnoreCase)));
     }
 
     private void OnScriptPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)

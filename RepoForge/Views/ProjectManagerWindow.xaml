@@ -445,6 +445,83 @@
                     </ContentControl>
                 </TabItem>
 
+                <!-- ── Version ── -->
+                <TabItem Header="Version">
+                    <ContentControl Content="{Binding SelectedProject}">
+                        <ContentControl.ContentTemplate>
+                            <DataTemplate DataType="{x:Type vm:ProjectManagerItemViewModel}">
+                                <DockPanel Margin="12,10,12,10">
+
+                                    <!-- Template file path -->
+                                    <StackPanel DockPanel.Dock="Top"
+                                                Margin="0,0,0,6">
+                                        <TextBlock Text="Version Template File:"
+                                                   FontWeight="SemiBold" Margin="0,0,0,3"/>
+                                        <TextBlock Text="Clean source file containing the version placeholder — never modified by this tool (relative to repository root)."
+                                                   FontSize="10" Foreground="#888888"
+                                                   TextWrapping="Wrap" Margin="0,0,0,4"/>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox Text="{Binding TemplateFilePath, UpdateSourceTrigger=PropertyChanged}"
+                                                     FontFamily="Consolas" Height="26" VerticalContentAlignment="Center"/>
+                                            <Button Grid.Column="1" Content="Browse…"
+                                                    Width="72" Height="26" Margin="6,0,0,0"
+                                                    Command="{Binding BrowseTemplateFileCommand}"/>
+                                        </Grid>
+                                    </StackPanel>
+
+                                    <!-- Template content editor -->
+                                    <StackPanel DockPanel.Dock="Top"
+                                                Margin="0,0,0,8">
+                                        <TextBlock Text="Template Content:"
+                                                   FontWeight="SemiBold" Margin="0,0,0,3"/>
+                                        <TextBlock FontSize="10" Foreground="#888888"
+                                                   TextWrapping="Wrap" Margin="0,0,0,4">
+                                            <Run Text="Write the template here. Use "/>
+                                            <Run Text="{}{{ version }}" FontFamily="Consolas" Foreground="#1565C0"/>
+                                            <Run Text=" as the version placeholder. Saved to the template file when you click OK."/>
+                                        </TextBlock>
+                                        <TextBox Text="{Binding TemplateContent, UpdateSourceTrigger=PropertyChanged}"
+                                                 AcceptsReturn="True" AcceptsTab="True"
+                                                 TextWrapping="NoWrap"
+                                                 FontFamily="Consolas" FontSize="11"
+                                                 Height="130"
+                                                 VerticalScrollBarVisibility="Auto"
+                                                 HorizontalScrollBarVisibility="Auto"
+                                                 VerticalContentAlignment="Top"
+                                                 Padding="4,3"/>
+                                    </StackPanel>
+
+                                    <!-- Output file path -->
+                                    <StackPanel DockPanel.Dock="Top"
+                                                Margin="0,0,0,8">
+                                        <TextBlock Text="Output File:"
+                                                   FontWeight="SemiBold" Margin="0,0,0,3"/>
+                                        <TextBlock Text="Rendered file written (or created) with the actual version number. Leave blank to update the template file in-place."
+                                                   FontSize="10" Foreground="#888888"
+                                                   TextWrapping="Wrap" Margin="0,0,0,4"/>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox Text="{Binding TemplateOutputFile, UpdateSourceTrigger=PropertyChanged}"
+                                                     FontFamily="Consolas" Height="26" VerticalContentAlignment="Center"/>
+                                            <Button Grid.Column="1" Content="Browse…"
+                                                    Width="72" Height="26" Margin="6,0,0,0"
+                                                    Command="{Binding BrowseTemplateOutputCommand}"/>
+                                        </Grid>
+                                    </StackPanel>
+
+                                    </DockPanel>
+                            </DataTemplate>
+                        </ContentControl.ContentTemplate>
+                    </ContentControl>
+                </TabItem>
+
             </TabControl>
         </Grid>
     </DockPanel>

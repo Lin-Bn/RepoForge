@@ -26,7 +26,10 @@ public partial class VersionManagerWindow : Window
 
     private void OutputLines_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        if (OutputListBox.Items.Count > 0)
-            Dispatcher.InvokeAsync(() => OutputListBox.ScrollIntoView(OutputListBox.Items[^1]));
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (OutputListBox.Items.Count > 0)
+                OutputListBox.ScrollIntoView(OutputListBox.Items[^1]);
+        });
     }
 }

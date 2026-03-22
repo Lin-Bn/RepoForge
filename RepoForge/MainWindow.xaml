@@ -28,53 +28,12 @@
                     <TextBlock Text="Manage Projects…"/>
                 </StackPanel>
             </Button>
-            <Button Command="{Binding RunScriptsCommand}" Padding="6,2" ToolTip="Run scripts for the selected project without building">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="▶" Foreground="#1565C0" Margin="0,0,4,0"/>
-                    <TextBlock Text="Run Scripts"/>
-                </StackPanel>
-            </Button>
-            <Separator/>
-            <TextBlock Text="Configuration:" VerticalAlignment="Center" Margin="4,0,4,0"/>
-            <ComboBox ItemsSource="{Binding GlobalConfigurations}"
-                      SelectedItem="{Binding GlobalConfiguration}"
-                      Width="120" VerticalAlignment="Center"
-                      ToolTip="Apply this configuration to all projects"/>
-            <Separator/>
-            <Button Command="{Binding BuildCommand}" Padding="6,2" ToolTip="Build selected projects in dependency order">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="▶" Foreground="#2E7D32" Margin="0,0,4,0"/>
-                    <TextBlock Text="Build"/>
-                </StackPanel>
-            </Button>
-            <Button Command="{Binding RebuildCommand}" Padding="6,2" ToolTip="Clean and rebuild selected projects">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="🔄" Margin="0,0,4,0"/>
-                    <TextBlock Text="Rebuild"/>
-                </StackPanel>
-            </Button>
-            <Button Command="{Binding CancelBuildCommand}" Padding="6,2" ToolTip="Cancel current operation">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="⏹" Foreground="#C62828" Margin="0,0,4,0"/>
-                    <TextBlock Text="Cancel"/>
-                </StackPanel>
-            </Button>
             <Separator/>
             <Button Command="{Binding GitPullCommand}" Padding="6,2" ToolTip="Pull all git repositories for selected projects">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="⬇" Foreground="#1565C0" Margin="0,0,4,0"/>
                     <TextBlock Text="Git Pull"/>
                 </StackPanel>
-            </Button>
-            <Button Command="{Binding OpenVersionManagerCommand}" Padding="6,2" ToolTip="Edit version number, create and push git tags">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="🏷" Margin="0,0,4,0"/>
-                    <TextBlock Text="Version / Tag"/>
-                </StackPanel>
-            </Button>
-            <Separator/>
-            <Button Command="{Binding ClearOutputCommand}" Padding="6,2" ToolTip="Clear build output">
-                <TextBlock Text="🗑 Clear"/>
             </Button>
         </ToolBar>
 
@@ -262,105 +221,371 @@
                           HorizontalAlignment="Stretch"
                           Background="#CCCCCC"/>
 
-            <!-- Right: build output -->
-            <DockPanel Grid.Column="2">
-                <Border DockPanel.Dock="Top"
-                        Background="#EEEEEE"
-                        BorderBrush="#CCCCCC"
-                        BorderThickness="0,0,0,1"
-                        Padding="8,5">
-                    <TextBlock Text="Build Output" FontWeight="SemiBold"/>
-                </Border>
-                <!-- Search bar (Ctrl+F) -->
-                <Border x:Name="SearchPanel"
-                        DockPanel.Dock="Top"
-                        Visibility="Collapsed"
-                        Background="#2D2D30"
-                        BorderBrush="#3F3F46"
-                        BorderThickness="0,0,0,1"
-                        Padding="6,5">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="🔍" Foreground="#CCCCCC" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                        <TextBox x:Name="SearchBox"
-                                 Width="220"
-                                 Background="#3C3C3C"
-                                 Foreground="#D4D4D4"
-                                 BorderBrush="#555555"
-                                 CaretBrush="#D4D4D4"
-                                 Padding="4,2"
-                                 VerticalContentAlignment="Center"
+            <!-- Right: TabControl -->
+            <TabControl x:Name="MainTabControl" Grid.Column="2">
+
+                <!-- ── Build ──────────────────────────────────────────── -->
+                <TabItem>
+                    <TabItem.Header>
+                        <TextBlock Text="🔨  Build"/>
+                    </TabItem.Header>
+                    <DockPanel>
+                        <!-- Build command bar -->
+                        <Border DockPanel.Dock="Top"
+                                Background="#F3F3F3"
+                                BorderBrush="#CCCCCC"
+                                BorderThickness="0,0,0,1"
+                                Padding="4,3">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Command="{Binding RunScriptsCommand}" Padding="6,2" ToolTip="Run scripts for the selected project without building">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="▶" Foreground="#1565C0" Margin="0,0,4,0"/>
+                                        <TextBlock Text="Run Scripts"/>
+                                    </StackPanel>
+                                </Button>
+                                <Border Width="1" Background="#CCCCCC" Margin="4,2" VerticalAlignment="Stretch"/>
+                                <TextBlock Text="Config:" VerticalAlignment="Center" Margin="4,0,4,0" Foreground="#555555"/>
+                                <ComboBox ItemsSource="{Binding GlobalConfigurations}"
+                                          SelectedItem="{Binding GlobalConfiguration}"
+                                          Width="120" VerticalAlignment="Center"
+                                          ToolTip="Apply this configuration to all projects"/>
+                                <Border Width="1" Background="#CCCCCC" Margin="4,2" VerticalAlignment="Stretch"/>
+                                <Button Command="{Binding BuildCommand}" Padding="6,2" ToolTip="Build selected projects in dependency order">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="▶" Foreground="#2E7D32" Margin="0,0,4,0"/>
+                                        <TextBlock Text="Build"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Command="{Binding RebuildCommand}" Padding="6,2" ToolTip="Clean and rebuild selected projects">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="🔄" Margin="0,0,4,0"/>
+                                        <TextBlock Text="Rebuild"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Command="{Binding CancelBuildCommand}" Padding="6,2" ToolTip="Cancel current operation">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="⏹" Foreground="#C62828" Margin="0,0,4,0"/>
+                                        <TextBlock Text="Cancel"/>
+                                    </StackPanel>
+                                </Button>
+                                <Border Width="1" Background="#CCCCCC" Margin="4,2" VerticalAlignment="Stretch"/>
+                                <Button Command="{Binding ClearOutputCommand}" Padding="6,2" ToolTip="Clear build output">
+                                    <TextBlock Text="🗑 Clear"/>
+                                </Button>
+                            </StackPanel>
+                        </Border>
+                        <!-- Search bar (Ctrl+F) -->
+                        <Border x:Name="SearchPanel"
+                                DockPanel.Dock="Top"
+                                Visibility="Collapsed"
+                                Background="#2D2D30"
+                                BorderBrush="#3F3F46"
+                                BorderThickness="0,0,0,1"
+                                Padding="6,5">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="🔍" Foreground="#CCCCCC" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <TextBox x:Name="SearchBox"
+                                         Width="220"
+                                         Background="#3C3C3C"
+                                         Foreground="#D4D4D4"
+                                         BorderBrush="#555555"
+                                         CaretBrush="#D4D4D4"
+                                         Padding="4,2"
+                                         VerticalContentAlignment="Center"
+                                         FontFamily="Consolas"
+                                         FontSize="12"/>
+                                <TextBlock x:Name="SearchStatus"
+                                           Foreground="#999999"
+                                           FontSize="11"
+                                           VerticalAlignment="Center"
+                                           Margin="8,0,4,0"
+                                           MinWidth="55"/>
+                                <Button x:Name="SearchPrevButton" Content="↑" Padding="5,2" Margin="2,0"
+                                        ToolTip="Previous (Shift+Enter)"/>
+                                <Button x:Name="SearchNextButton" Content="↓" Padding="5,2" Margin="2,0"
+                                        ToolTip="Next (Enter)"/>
+                                <Button x:Name="SearchCloseButton" Content="✕" Padding="5,2" Margin="8,0,0,0"
+                                        ToolTip="Close (Esc)"/>
+                            </StackPanel>
+                        </Border>
+                        <ListBox x:Name="OutputListBox"
+                                 ItemsSource="{Binding OutputLines}"
+                                 Background="#1E1E1E"
                                  FontFamily="Consolas"
-                                 FontSize="12"/>
-                        <TextBlock x:Name="SearchStatus"
-                                   Foreground="#999999"
-                                   FontSize="11"
-                                   VerticalAlignment="Center"
-                                   Margin="8,0,4,0"
-                                   MinWidth="55"/>
-                        <Button x:Name="SearchPrevButton" Content="↑" Padding="5,2" Margin="2,0"
-                                ToolTip="Previous (Shift+Enter)"/>
-                        <Button x:Name="SearchNextButton" Content="↓" Padding="5,2" Margin="2,0"
-                                ToolTip="Next (Enter)"/>
-                        <Button x:Name="SearchCloseButton" Content="✕" Padding="5,2" Margin="8,0,0,0"
-                                ToolTip="Close (Esc)"/>
-                    </StackPanel>
-                </Border>
-                <ListBox x:Name="OutputListBox"
-                         ItemsSource="{Binding OutputLines}"
-                         Background="#1E1E1E"
-                         FontFamily="Consolas"
-                         FontSize="12"
-                         BorderThickness="0"
-                         VirtualizingPanel.IsVirtualizing="True"
-                         VirtualizingPanel.VirtualizationMode="Recycling"
-                         ScrollViewer.HorizontalScrollBarVisibility="Auto">
-                    <ListBox.ItemTemplate>
-                        <DataTemplate>
-                            <TextBlock Text="{Binding Text}" TextWrapping="NoWrap"/>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                    <ListBox.ItemContainerStyle>
-                        <Style TargetType="ListBoxItem">
-                            <Setter Property="Padding" Value="4,1"/>
-                            <Setter Property="Background" Value="Transparent"/>
-                            <Setter Property="Foreground" Value="#D4D4D4"/>
-                            <Setter Property="FontFamily" Value="Consolas"/>
-                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                            <Style.Triggers>
-                                <Trigger Property="IsSelected" Value="True">
-                                    <Setter Property="Background" Value="#264F78"/>
-                                </Trigger>
-                                <DataTrigger Binding="{Binding Type}" Value="Error">
-                                    <Setter Property="Foreground" Value="#F48771"/>
-                                    <Setter Property="FontWeight" Value="SemiBold"/>
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding Type}" Value="Warning">
-                                    <Setter Property="Foreground" Value="#D7BA7D"/>
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding Type}" Value="Success">
-                                    <Setter Property="Foreground" Value="#4EC994"/>
-                                    <Setter Property="FontWeight" Value="SemiBold"/>
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding Type}" Value="Heading">
-                                    <Setter Property="Foreground" Value="#4FC1FF"/>
-                                    <Setter Property="FontWeight" Value="SemiBold"/>
-                                    <Setter Property="Padding" Value="4,3,4,1"/>
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding Type}" Value="Info">
-                                    <Setter Property="Foreground" Value="#9CDCFE"/>
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding Type}" Value="Separator">
-                                    <Setter Property="Foreground" Value="#383838"/>
-                                    <Setter Property="Padding" Value="4,3"/>
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding Type}" Value="Empty">
-                                    <Setter Property="Padding" Value="4,3"/>
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </ListBox.ItemContainerStyle>
-                </ListBox>
-            </DockPanel>
+                                 FontSize="12"
+                                 BorderThickness="0"
+                                 VirtualizingPanel.IsVirtualizing="True"
+                                 VirtualizingPanel.VirtualizationMode="Recycling"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Text}" TextWrapping="NoWrap"/>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="Padding" Value="4,1"/>
+                                    <Setter Property="Background" Value="Transparent"/>
+                                    <Setter Property="Foreground" Value="#D4D4D4"/>
+                                    <Setter Property="FontFamily" Value="Consolas"/>
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                    <Style.Triggers>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter Property="Background" Value="#264F78"/>
+                                        </Trigger>
+                                        <DataTrigger Binding="{Binding Type}" Value="Error">
+                                            <Setter Property="Foreground" Value="#F48771"/>
+                                            <Setter Property="FontWeight" Value="SemiBold"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Type}" Value="Warning">
+                                            <Setter Property="Foreground" Value="#D7BA7D"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Type}" Value="Success">
+                                            <Setter Property="Foreground" Value="#4EC994"/>
+                                            <Setter Property="FontWeight" Value="SemiBold"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Type}" Value="Heading">
+                                            <Setter Property="Foreground" Value="#4FC1FF"/>
+                                            <Setter Property="FontWeight" Value="SemiBold"/>
+                                            <Setter Property="Padding" Value="4,3,4,1"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Type}" Value="Info">
+                                            <Setter Property="Foreground" Value="#9CDCFE"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Type}" Value="Separator">
+                                            <Setter Property="Foreground" Value="#383838"/>
+                                            <Setter Property="Padding" Value="4,3"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Type}" Value="Empty">
+                                            <Setter Property="Padding" Value="4,3"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                        </ListBox>
+                    </DockPanel>
+                </TabItem>
+
+                <!-- ── Version / Tag ──────────────────────────────────── -->
+                <TabItem>
+                    <TabItem.Header>
+                        <TextBlock Text="🏷  Version / Tag"/>
+                    </TabItem.Header>
+                    <Grid>
+
+                        <!-- Placeholder shown before data is loaded -->
+                        <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Foreground="#888888" FontSize="13" TextWrapping="Wrap" Margin="40"
+                                   Text="Select projects in the left panel, then switch to this tab to view and edit version data.">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasVersionVM}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+
+                        <!-- Version manager — DataContext switched to VersionVM -->
+                        <Grid DataContext="{Binding VersionVM}">
+                            <Grid.Style>
+                                <Style TargetType="Grid">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding DataContext.HasVersionVM,
+                                                     RelativeSource={RelativeSource AncestorType=Window}}"
+                                                     Value="True">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Grid.Style>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <!-- ── Output log + Detail panel ─────────── -->
+                            <Grid Grid.Row="0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="5"/>
+                                    <ColumnDefinition Width="210" MinWidth="180"/>
+                                </Grid.ColumnDefinitions>
+
+                                <!-- Output log -->
+                                <DockPanel Grid.Column="0">
+                                    <Border DockPanel.Dock="Top"
+                                            Background="#EEEEEE" BorderBrush="#CCCCCC"
+                                            BorderThickness="0,0,0,1" Padding="8,4">
+                                        <TextBlock Text="Output" FontWeight="SemiBold"/>
+                                    </Border>
+                                    <ListBox x:Name="VersionOutputListBox"
+                                             ItemsSource="{Binding OutputLines}"
+                                             Background="#1E1E1E" FontFamily="Consolas" FontSize="11"
+                                             BorderThickness="0"
+                                             VirtualizingPanel.IsVirtualizing="True"
+                                             ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                                        <ListBox.ItemContainerStyle>
+                                            <Style TargetType="ListBoxItem">
+                                                <Setter Property="Padding" Value="4,1"/>
+                                                <Setter Property="Background" Value="Transparent"/>
+                                                <Setter Property="Foreground" Value="#D4D4D4"/>
+                                                <Setter Property="FontFamily" Value="Consolas"/>
+                                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                                <Style.Triggers>
+                                                    <Trigger Property="IsSelected" Value="True">
+                                                        <Setter Property="Background" Value="#264F78"/>
+                                                    </Trigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </ListBox.ItemContainerStyle>
+                                    </ListBox>
+                                </DockPanel>
+
+                                <GridSplitter Grid.Column="1" HorizontalAlignment="Center"
+                                              VerticalAlignment="Stretch" Width="5" Background="#CCCCCC"/>
+
+                                <!-- Detail panel -->
+                                <DockPanel Grid.Column="2" Background="#FAFAFA">
+                                    <Border DockPanel.Dock="Top"
+                                            Background="#EEEEEE" BorderBrush="#CCCCCC"
+                                            BorderThickness="0,0,0,1" Padding="8,5">
+                                        <TextBlock FontWeight="SemiBold" VerticalAlignment="Center"
+                                                   Text="{Binding SelectedRepo.Info.RepoName, FallbackValue='(select a project)'}"/>
+                                    </Border>
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                        <StackPanel Margin="10,8" IsEnabled="{Binding HasSelectedRepo}">
+                                            <TextBlock Text="Version:" FontSize="11" Foreground="#555555" Margin="0,0,0,4"/>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="52"/>
+                                                    <ColumnDefinition Width="10"/>
+                                                    <ColumnDefinition Width="52"/>
+                                                    <ColumnDefinition Width="10"/>
+                                                    <ColumnDefinition Width="52"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBox Grid.Column="0"
+                                                         Text="{Binding SelectedRepo.Info.Major, UpdateSourceTrigger=PropertyChanged}"
+                                                         TextAlignment="Center" Padding="4,3"/>
+                                                <TextBlock Grid.Column="1" Text="." VerticalAlignment="Center"
+                                                           HorizontalAlignment="Center" FontSize="14"/>
+                                                <TextBox Grid.Column="2"
+                                                         Text="{Binding SelectedRepo.Info.Minor, UpdateSourceTrigger=PropertyChanged}"
+                                                         TextAlignment="Center" Padding="4,3"/>
+                                                <TextBlock Grid.Column="3" Text="." VerticalAlignment="Center"
+                                                           HorizontalAlignment="Center" FontSize="14"/>
+                                                <TextBox Grid.Column="4"
+                                                         Text="{Binding SelectedRepo.Info.Patch, UpdateSourceTrigger=PropertyChanged}"
+                                                         TextAlignment="Center" Padding="4,3"/>
+                                            </Grid>
+                                            <TextBlock Margin="0,8,0,0" FontSize="13" FontWeight="SemiBold">
+                                                <Run Text="Tag: " Foreground="#555555"/>
+                                                <Run Text="{Binding SelectedRepo.Info.TagName, FallbackValue='—', Mode=OneWay}"
+                                                     Foreground="#1565C0"/>
+                                            </TextBlock>
+                                            <Button Command="{Binding SetVersionToCheckedCommand}"
+                                                    HorizontalAlignment="Stretch" Padding="6,4" Margin="0,6,0,0"
+                                                    ToolTip="Copy this version number to all selected projects">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="📋" Margin="0,0,5,0"/>
+                                                    <TextBlock Text="Set to All Selected"/>
+                                                </StackPanel>
+                                            </Button>
+                                            <Separator Margin="0,10"/>
+                                            <!-- Non-git notice -->
+                                            <Border Margin="0,0,0,4" Padding="5,4" Background="#FFF3E0"
+                                                    BorderBrush="#FFB74D" BorderThickness="1">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding SelectedRepo.Info.IsGitRepo}" Value="False">
+                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <TextBlock FontSize="10" Foreground="#E65100" TextWrapping="Wrap"
+                                                           Text="⚠ Not a git repository — Commit, Tag and Push are unavailable."/>
+                                            </Border>
+                                            <!-- Per-step buttons -->
+                                            <Button Command="{Binding SaveVersionCommand}"
+                                                    HorizontalAlignment="Stretch" Padding="6,4" Margin="0,2"
+                                                    ToolTip="Write version numbers to the version file">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="💾" Margin="0,0,5,0"/>
+                                                    <TextBlock Text="Save to File"/>
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Command="{Binding CommitVersionCommand}"
+                                                    HorizontalAlignment="Stretch" Padding="6,4" Margin="0,2"
+                                                    ToolTip="Stage and commit the version file">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="📝" Margin="0,0,5,0"/>
+                                                    <TextBlock Text="Commit"/>
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Command="{Binding CreateTagCommand}"
+                                                    HorizontalAlignment="Stretch" Padding="6,4" Margin="0,2"
+                                                    ToolTip="Create an annotated git tag with the current version">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="🏷" Margin="0,0,5,0"/>
+                                                    <TextBlock Text="Create Tag"/>
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Command="{Binding PushTagCommand}"
+                                                    HorizontalAlignment="Stretch" Padding="6,4" Margin="0,2"
+                                                    ToolTip="Push the tag to the remote origin">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="⬆" Foreground="#1565C0" Margin="0,0,5,0"/>
+                                                    <TextBlock Text="Push Tag"/>
+                                                </StackPanel>
+                                            </Button>
+                                        </StackPanel>
+                                    </ScrollViewer>
+                                </DockPanel>
+                            </Grid>
+
+                            <!-- ── Bottom action bar ───────────────────── -->
+                            <Border Grid.Row="1"
+                                    Background="#F5F5F5" BorderBrush="#CCCCCC"
+                                    BorderThickness="0,1,0,0" Padding="8,6">
+                                <Grid>
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                        <TextBlock Text="Operations:" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="#555555"/>
+                                        <CheckBox Content="Save"       IsChecked="{Binding DoSave}"   VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                        <CheckBox Content="Commit"     IsChecked="{Binding DoCommit}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                        <CheckBox Content="Create Tag" IsChecked="{Binding DoTag}"    VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                        <CheckBox Content="Push"       IsChecked="{Binding DoPush}"   VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                        <Button Command="{Binding ApplySelectedCommand}"
+                                                Padding="10,5" Margin="0,0,8,0"
+                                                ToolTip="Apply to all selected projects: save version → commit → create tag → push">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="⚡" Margin="0,0,5,0"/>
+                                                <TextBlock Text="Apply to Selected"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Command="{Binding CancelCommand}"
+                                                Padding="10,5"
+                                                ToolTip="Cancel the running operation">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="⏹" Foreground="#C62828" Margin="0,0,5,0"/>
+                                                <TextBlock Text="Cancel"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </Grid>
+                    </Grid>
+                </TabItem>
+
+            </TabControl>
         </Grid>
     </DockPanel>
 </Window>

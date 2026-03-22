@@ -97,6 +97,13 @@ public class GitService
     }
 
     /// <summary>
+    /// Push commits on the current branch to the remote.
+    /// </summary>
+    public async Task<bool> PushCommitsAsync(string repoRoot,
+        Action<string> onOutput, CancellationToken cancellationToken = default)
+        => await RunGitAsync(repoRoot, "push", onOutput, cancellationToken);
+
+    /// <summary>
     /// Push a specific tag (or all tags) to the remote.
     /// </summary>
     public async Task<bool> PushTagAsync(string repoRoot, string? tagName,

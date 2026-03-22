@@ -19,13 +19,24 @@ public class RepoVersionInfo : INotifyPropertyChanged
 
     public string ProjectNamesDisplay => string.Join(", ", ProjectNames);
 
-    /// <summary>Full path to CI/version.h.j2, or null if the file was not found.</summary>
+    /// <summary>
+    /// Full path to the source template file (kept clean; contains version placeholder).
+    /// Null if no template was found.
+    /// </summary>
+    public string? TemplatePath { get; init; }
+
+    /// <summary>
+    /// Full path to the rendered output file (what gets committed).
+    /// When no separate output is configured this equals <see cref="TemplatePath"/>.
+    /// May point to a file that does not exist yet (will be created on first save).
+    /// </summary>
     public string? VersionFilePath { get; init; }
 
-    public bool HasVersionFile => VersionFilePath != null;
+    /// <summary>True when a template file exists so a version can be saved.</summary>
+    public bool HasVersionFile => TemplatePath != null;
 
-    /// <summary>Per-repo template configuration loaded from .repoforge-template.json.</summary>
-    public TemplateProfile Profile { get; init; } = new();
+    /// <summary>True when the root directory is a git repository.</summary>
+    public bool IsGitRepo { get; init; }
 
     public int Major
     {
@@ -45,7 +56,7 @@ public class RepoVersionInfo : INotifyPropertyChanged
         set { if (_patch == value) return; _patch = value; OnPropertyChanged(); OnPropertyChanged(nameof(TagName)); }
     }
 
-    public string TagName => $"v{Major}.{Minor}.{Patch}";
+    public string TagName => $"V{Major}.{Minor}.{Patch}";
 
     public event PropertyChangedEventHandler? PropertyChanged;
     protected void OnPropertyChanged([CallerMemberName] string? name = null)

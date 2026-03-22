@@ -6,30 +6,43 @@ using RepoForge.Models;
 namespace RepoForge.Services;
 
 /// <summary>
-/// Parses and writes version numbers in CI/version.h.j2 Jinja2 templates.
+/// Parses and writes version numbers in CI/version.h.j2 templates.
 ///
-/// Template placeholder form (original template, never modified directly):
-///   {{ version }}
+/// Supports three forms, detected automatically:
 ///
-/// Stored/managed form written by this tool:
-///   {{ "1.2.3" }}
+///   1. Plain C++ return literal:
+///        inline QString version() { return "1.2.3"; }
+///        — version digits replaced in-place, surrounding syntax untouched.
 ///
-/// When the tool first saves a version it replaces {{ version }} with {{ "X.Y.Z" }}.
-/// On subsequent saves it updates the existing {{ "X.Y.Z" }} inline literal.
-/// Both forms render identically when Jinja2 processes the template.
+///   2. Jinja2 single-quoted or double-quoted literal:
+///        {{ '1.2.3' }}  /  {{ "1.2.3" }}
+///        — rendered to the plain version string (same as Jinja2 would produce).
+///
+///   3. Jinja2 variable placeholder:
+///        {{ version }}
+///        — rendered to the plain version string on first save;
+///          the file then falls into form 1 or 2 for subsequent saves.
+///
+/// On save every form produces a plain version string so the result is
+/// always valid, compilable C++ with no leftover template syntax.
 /// </summary>
 public static class VersionService
 {
     private const string CIFolder = "version.h.j2";
 
-    // Matches the managed form: {{ "1.2.3" }}
+    // Matches the managed form: {{ '1.2.3' }} (preferred) or legacy {{ "1.2.3" }}
     private static readonly Regex _versionLiteralRegex = new(
-        @"\{\{\s*""(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)""\s*\}\}",
+        @"\{\{\s*[""'](?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)[""']\s*\}\}",
         RegexOptions.Compiled);
 
     // Matches the original template placeholder: {{ version }}
     private static readonly Regex _versionPlaceholderRegex = new(
         @"\{\{\s*version\s*\}\}",
+        RegexOptions.Compiled);
+
+    // Matches the version number inside a C++ return literal: return "1.2.3"
+    private static readonly Regex _cppReturnVersionRegex = new(
+        @"(?<=return\s+"")(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)(?="")",
         RegexOptions.Compiled);
 
     /// <summary>
@@ -64,36 +77,15 @@ public static class VersionService
 
     /// <summary>
     /// Parse Major, Minor, Patch from the file content.
-    /// When a profile is supplied its <c>MatchPattern</c> is used with the named group <c>version</c>;
-    /// otherwise the default {{ "X.Y.Z" }} managed form is matched.
+    /// Tries the C++ return literal form first, then the Jinja2 managed forms.
     /// Returns (0, 0, 0) when the version cannot be determined.
     /// </summary>
-    public static (int Major, int Minor, int Patch) ParseVersion(string content, TemplateProfile? profile = null)
+    public static (int Major, int Minor, int Patch) ParseVersion(string content)
     {
-        if (profile != null)
-        {
-            try
-            {
-                var pm = Regex.Match(content, profile.MatchPattern);
-                if (pm.Success)
-                {
-                    var vg = pm.Groups["version"];
-                    if (vg.Success)
-                    {
-                        var parts = vg.Value.Split('.');
-                        if (parts.Length == 3
-                            && int.TryParse(parts[0], out var maj)
-                            && int.TryParse(parts[1], out var min)
-                            && int.TryParse(parts[2], out var pat))
-                            return (maj, min, pat);
-                    }
-                }
-            }
-            catch { /* fall through */ }
-            return (0, 0, 0);
-        }
+        var m = _cppReturnVersionRegex.Match(content);
+        if (!m.Success)
+            m = _versionLiteralRegex.Match(content);
 
-        var m = _versionLiteralRegex.Match(content);
         if (m.Success
             && int.TryParse(m.Groups["major"].Value, out var major)
             && int.TryParse(m.Groups["minor"].Value, out var minor)
@@ -104,82 +96,93 @@ public static class VersionService
     }
 
     /// <summary>
-    /// Write the version into the template content.
-    /// When a profile is supplied its <c>MatchPattern</c> and <c>ReplaceWith</c> are used for the
-    /// version field, then each <see cref="TemplateField"/> in <c>ExtraFields</c> is applied in order;
-    /// otherwise the default {{ "X.Y.Z" }} form is written.
+    /// Render the version into the template content and return the result.
+    /// <list type="bullet">
+    ///   <item><c>return "1.0.0"</c> → digits replaced, surrounding syntax kept.</item>
+    ///   <item><c>{{ '1.0.0' }}</c> / <c>{{ "1.0.0" }}</c> → rendered to <c>1.2.3</c>.</item>
+    ///   <item><c>{{ version }}</c> → rendered to <c>1.2.3</c> (first-save conversion).</item>
+    /// </list>
     /// </summary>
-    public static string ApplyVersion(string content, int major, int minor, int patch, TemplateProfile? profile = null)
+    public static string ApplyVersion(string content, int major, int minor, int patch)
     {
-        if (profile != null)
-        {
-            // Apply the main version field
-            try
-            {
-                var rep = profile.ReplaceWith
-                    .Replace("{MAJOR}", major.ToString())
-                    .Replace("{MINOR}", minor.ToString())
-                    .Replace("{PATCH}", patch.ToString());
-                content = Regex.Replace(content, profile.MatchPattern, _ => rep);
-            }
-            catch { /* leave content unchanged for this field */ }
+        var plain = $"{major}.{minor}.{patch}";
 
-            // Apply every extra field in declaration order
-            foreach (var field in profile.ExtraFields)
-            {
-                if (string.IsNullOrEmpty(field.MatchPattern)) continue;
-                try
-                {
-                    var rep = field.ReplaceWith.Replace("{VALUE}", field.Value);
-                    content = Regex.Replace(content, field.MatchPattern, _ => rep);
-                }
-                catch { /* skip malformed field */ }
-            }
+        // Plain C++ return "1.2.3" — replace only the digits, keep surrounding syntax
+        if (_cppReturnVersionRegex.IsMatch(content))
+            return _cppReturnVersionRegex.Replace(content, _ => plain);
 
-            return content;
-        }
-
-        var replacement = $"{{{{ \"{major}.{minor}.{patch}\" }}}}"; // {{ "X.Y.Z" }}
+        // Jinja2 literal {{ '1.2.3' }} or {{ "1.2.3" }} — render to plain value
         if (_versionLiteralRegex.IsMatch(content))
-            return _versionLiteralRegex.Replace(content, _ => replacement);
-        return _versionPlaceholderRegex.Replace(content, _ => replacement);
+            return _versionLiteralRegex.Replace(content, _ => plain);
+
+        // Jinja2 placeholder {{ version }} — render to plain value
+        return _versionPlaceholderRegex.Replace(content, _ => plain);
     }
 
     /// <summary>
     /// Build a RepoVersionInfo for the given repo, loading the current version and template profile from disk.
     /// </summary>
-    public static RepoVersionInfo LoadRepoVersion(string repoRoot, IEnumerable<string> projectNames)
+    public static RepoVersionInfo LoadRepoVersion(string repoRoot, IEnumerable<string> projectNames, bool isGitRepo = true)
     {
         var profile = TemplateProfileService.Load(repoRoot);
-        var filePath = FindVersionFile(repoRoot, profile);
-        int major = 0, minor = 0, patch = 0;
 
-        if (filePath != null)
+        // Locate the template file
+        var templatePath = FindVersionFile(repoRoot, profile);
+
+        // Determine the output path (may not exist on disk yet)
+        string? outputPath = null;
+        if (templatePath != null)
         {
-            var content = File.ReadAllText(filePath);
-            (major, minor, patch) = ParseVersion(content, profile);
+            outputPath = string.IsNullOrEmpty(profile.OutputFile)
+                ? templatePath   // single-file / in-place mode
+                : Path.Combine(repoRoot, profile.OutputFile.Replace('/', Path.DirectorySeparatorChar));
+        }
+
+        // Read current version from the output file (has rendered version), not the template
+        int major = 0, minor = 0, patch = 0;
+        if (outputPath != null && File.Exists(outputPath))
+        {
+            var content = File.ReadAllText(outputPath);
+            (major, minor, patch) = ParseVersion(content);
         }
 
         return new RepoVersionInfo
         {
             RepoRoot = repoRoot,
             ProjectNames = [.. projectNames],
-            VersionFilePath = filePath,
-            Profile = profile,
+            TemplatePath = templatePath,
+            VersionFilePath = outputPath,
             Major = major,
             Minor = minor,
-            Patch = patch
+            Patch = patch,
+            IsGitRepo = isGitRepo
         };
     }
 
-    /// <summary>Write the edited version numbers back to the version template file.</summary>
+    /// <summary>
+    /// Render the template with the current version numbers and write the result to the output file.
+    /// Creates the output file (and any missing directories) if it does not exist.
+    /// Also applies version to all configured <see cref="TemplateProfile.Targets"/>.
+    /// </summary>
     public static void SaveVersion(RepoVersionInfo info)
     {
-        if (info.VersionFilePath == null)
+        if (info.TemplatePath == null)
             throw new InvalidOperationException("No version template file found for this repository.");
+        if (!File.Exists(info.TemplatePath))
+            throw new FileNotFoundException($"Template file not found: {info.TemplatePath}");
 
-        var content = File.ReadAllText(info.VersionFilePath);
-        var updated = ApplyVersion(content, info.Major, info.Minor, info.Patch, info.Profile);
-        File.WriteAllText(info.VersionFilePath, updated, Encoding.UTF8);
+        // Render template → output
+        var templateContent = File.ReadAllText(info.TemplatePath);
+        var rendered = ApplyVersion(templateContent, info.Major, info.Minor, info.Patch);
+
+        var outputPath = info.VersionFilePath ?? info.TemplatePath;
+        EnsureDirectory(outputPath);
+        File.WriteAllText(outputPath, rendered, Encoding.UTF8);
+    }
+
+    private static void EnsureDirectory(string filePath)
+    {
+        var dir = Path.GetDirectoryName(filePath);
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
     }
 }

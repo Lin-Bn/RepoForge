@@ -1,4 +1,5 @@
 using System.Collections.Specialized;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -19,6 +20,7 @@ namespace RepoForge
             var vm = new MainViewModel();
             DataContext = vm;
             vm.OutputLines.CollectionChanged += OnOutputLinesChanged;
+            vm.PropertyChanged += OnVmPropertyChanged;
             OutputListBox.Loaded += (_, _) => _outputScrollViewer = FindScrollViewer(OutputListBox);
 
             KeyDown += OnWindowKeyDown;
@@ -27,6 +29,14 @@ namespace RepoForge
             SearchPrevButton.Click += (_, _) => NavigateSearch(forward: false);
             SearchNextButton.Click += (_, _) => NavigateSearch(forward: true);
             SearchCloseButton.Click += (_, _) => HideSearch();
+            MainTabControl.SelectionChanged += OnMainTabControlSelectionChanged;
+        }
+
+        private void OnMainTabControlSelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (MainTabControl.SelectedIndex == 1 && DataContext is MainViewModel vm
+                && vm.LoadVersionDataCommand.CanExecute(null))
+                vm.LoadVersionDataCommand.Execute(null);
         }
 
         private void OnWindowKeyDown(object sender, KeyEventArgs e)
@@ -117,6 +127,34 @@ namespace RepoForge
                 SearchStatus.Text = "No results";
             else
                 SearchStatus.Text = $"{_searchIndex + 1} / {_searchResults.Count}";
+        }
+
+        private VersionManagerViewModel? _prevVersionVM;
+
+        private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName != nameof(MainViewModel.VersionVM)
+                || sender is not MainViewModel vm) return;
+
+            if (_prevVersionVM != null)
+                _prevVersionVM.OutputLines.CollectionChanged -= OnVersionOutputLinesChanged;
+
+            _prevVersionVM = vm.VersionVM;
+
+            if (vm.VersionVM != null)
+            {
+                vm.VersionVM.OutputLines.CollectionChanged += OnVersionOutputLinesChanged;
+                MainTabControl.SelectedIndex = 1;
+            }
+        }
+
+        private void OnVersionOutputLinesChanged(object? sender, NotifyCollectionChangedEventArgs e)
+        {
+            Dispatcher.InvokeAsync(() =>
+            {
+                if (VersionOutputListBox.Items.Count > 0)
+                    VersionOutputListBox.ScrollIntoView(VersionOutputListBox.Items[^1]);
+            });
         }
 
         private void OnOutputLinesChanged(object? sender, NotifyCollectionChangedEventArgs e)

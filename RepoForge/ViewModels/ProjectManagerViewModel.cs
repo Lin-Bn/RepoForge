@@ -18,6 +18,11 @@ public class ProjectManagerItemViewModel : INotifyPropertyChanged
     private ScriptEntryViewModel? _selectedScript;
     private readonly string _projectDirectory;
 
+    // Version config
+    private string _templateFilePath = "";
+    private string _templateOutputFile = "";
+    private string _templateContent = "";
+
     public string Name { get; }
     public string FilePath { get; }
 
@@ -49,6 +54,31 @@ public class ProjectManagerItemViewModel : INotifyPropertyChanged
     public ICommand AddScriptCommand { get; }
     public ICommand RemoveScriptCommand { get; }
 
+    // ── Version tab ──────────────────────────────────────────────────────────
+    /// <summary>Git root if the project is inside a git repo; otherwise the project's directory.</summary>
+    public string ProfileRoot { get; }
+
+    public string TemplateFilePath
+    {
+        get => _templateFilePath;
+        set { _templateFilePath = value; OnPropertyChanged(); ReloadTemplateContent(); }
+    }
+
+    public string TemplateOutputFile
+    {
+        get => _templateOutputFile;
+        set { _templateOutputFile = value; OnPropertyChanged(); }
+    }
+
+    public string TemplateContent
+    {
+        get => _templateContent;
+        set { _templateContent = value; OnPropertyChanged(); }
+    }
+
+    public ICommand BrowseTemplateFileCommand { get; }
+    public ICommand BrowseTemplateOutputCommand { get; }
+
     public ProjectManagerItemViewModel(ProjectItem project)
     {
         Name = project.Name;
@@ -71,6 +101,16 @@ public class ProjectManagerItemViewModel : INotifyPropertyChanged
 
         AddScriptCommand = new RelayCommand(AddScript);
         RemoveScriptCommand = new RelayCommand(RemoveScript, () => SelectedScript != null);
+
+        // Version config — load template profile from git root, or project directory as fallback
+        ProfileRoot = GitService.FindGitRoot(project.FilePath) ?? _projectDirectory;
+        var profile = TemplateProfileService.Load(ProfileRoot);
+        _templateFilePath = profile.FilePath;
+        _templateOutputFile = profile.OutputFile;
+        ReloadTemplateContent();
+
+        BrowseTemplateFileCommand = new RelayCommand(BrowseTemplateFile);
+        BrowseTemplateOutputCommand = new RelayCommand(BrowseTemplateOutput);
     }
 
     private void AddScript()
@@ -88,6 +128,76 @@ public class ProjectManagerItemViewModel : INotifyPropertyChanged
         Scripts.Remove(SelectedScript);
         SelectedScript = idx < Scripts.Count ? Scripts[idx] : Scripts.LastOrDefault();
     }
+
+    private void BrowseTemplateFile()
+    {
+        var dialog = new OpenFileDialog { Title = "Select Version Template File" };
+        if (Directory.Exists(ProfileRoot))
+            dialog.InitialDirectory = ProfileRoot;
+        if (dialog.ShowDialog() != true) return;
+        var file = dialog.FileName;
+        if (file.StartsWith(ProfileRoot, StringComparison.OrdinalIgnoreCase))
+        {
+            var rel = file[ProfileRoot.Length..].TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            TemplateFilePath = rel.Replace(Path.DirectorySeparatorChar, '/');
+        }
+        else
+        {
+            TemplateFilePath = file;
+        }
+    }
+
+    private void ReloadTemplateContent()
+    {
+        if (string.IsNullOrWhiteSpace(_templateFilePath))
+        {
+            TemplateContent = "";
+            return;
+        }
+        var fullPath = Path.IsPathRooted(_templateFilePath)
+            ? _templateFilePath
+            : Path.Combine(ProfileRoot, _templateFilePath.Replace('/', Path.DirectorySeparatorChar));
+        TemplateContent = File.Exists(fullPath) ? File.ReadAllText(fullPath) : "";
+    }
+
+    public void SaveTemplateContent()
+    {
+        if (string.IsNullOrWhiteSpace(_templateFilePath)) return;
+        var fullPath = Path.IsPathRooted(_templateFilePath)
+            ? _templateFilePath
+            : Path.Combine(ProfileRoot, _templateFilePath.Replace('/', Path.DirectorySeparatorChar));
+        try
+        {
+            var dir = Path.GetDirectoryName(fullPath);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            File.WriteAllText(fullPath, _templateContent, System.Text.Encoding.UTF8);
+        }
+        catch { /* ignore write errors */ }
+    }
+
+    private void BrowseTemplateOutput()
+    {
+        var dialog = new OpenFileDialog { Title = "Select Version Output File" };
+        if (Directory.Exists(ProfileRoot))
+            dialog.InitialDirectory = ProfileRoot;
+        if (dialog.ShowDialog() != true) return;
+        var file = dialog.FileName;
+        if (file.StartsWith(ProfileRoot, StringComparison.OrdinalIgnoreCase))
+        {
+            var rel = file[ProfileRoot.Length..].TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            TemplateOutputFile = rel.Replace(Path.DirectorySeparatorChar, '/');
+        }
+        else
+        {
+            TemplateOutputFile = file;
+        }
+    }
+
+    public TemplateProfile ToTemplateProfile() => new()
+    {
+        FilePath = _templateFilePath,
+        OutputFile = _templateOutputFile
+    };
 
     public event PropertyChangedEventHandler? PropertyChanged;
     protected void OnPropertyChanged([CallerMemberName] string? name = null)
@@ -304,6 +414,21 @@ public class ProjectManagerViewModel : INotifyPropertyChanged
                 item.Scripts.Add(s.ToScriptEntry());
             return item;
         })];
+    }
+
+    /// <summary>
+    /// Persists the version template profile for every distinct git root represented in the project list.
+    /// Called after the user confirms the dialog.
+    /// </summary>
+    public void SaveProfiles()
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var p in Projects)
+        {
+            if (!seen.Add(p.ProfileRoot)) continue;
+            TemplateProfileService.Save(p.ProfileRoot, p.ToTemplateProfile());
+            p.SaveTemplateContent();
+        }
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

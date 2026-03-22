@@ -42,20 +42,50 @@
                           BorderBrush="#CCCCCC">
                     <ListView.View>
                         <GridView>
+                            <GridViewColumn Width="28">
+                                <GridViewColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <CheckBox IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </DataTemplate>
+                                </GridViewColumn.CellTemplate>
+                            </GridViewColumn>
                             <GridViewColumn Header="Repository" Width="130">
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate>
-                                        <TextBlock Text="{Binding RepoName}"
-                                                   ToolTip="{Binding RepoRoot}"/>
+                                        <TextBlock Text="{Binding Info.RepoName}"
+                                                   ToolTip="{Binding Info.RepoRoot}"/>
                                     </DataTemplate>
                                 </GridViewColumn.CellTemplate>
                             </GridViewColumn>
                             <GridViewColumn Header="Version" Width="72">
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate>
-                                        <TextBlock Text="{Binding TagName}"
+                                        <TextBlock Text="{Binding Info.TagName}"
                                                    FontWeight="SemiBold"
                                                    Foreground="#1565C0"/>
+                                    </DataTemplate>
+                                </GridViewColumn.CellTemplate>
+                            </GridViewColumn>
+                            <GridViewColumn Header="Git" Width="30">
+                                <GridViewColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock HorizontalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Text" Value="⊘"/>
+                                                    <Setter Property="Foreground" Value="#9E9E9E"/>
+                                                    <Setter Property="ToolTip" Value="Not a git repository"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Info.IsGitRepo}" Value="True">
+                                                            <Setter Property="Text" Value="⎇"/>
+                                                            <Setter Property="Foreground" Value="#4CAF50"/>
+                                                            <Setter Property="ToolTip" Value="Git repository"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
                                     </DataTemplate>
                                 </GridViewColumn.CellTemplate>
                             </GridViewColumn>
@@ -69,10 +99,10 @@
                                                     <Setter Property="Foreground" Value="#FF9800"/>
                                                     <Setter Property="ToolTip" Value="CI/version.h.j2 not found"/>
                                                     <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding HasVersionFile}" Value="True">
+                                                        <DataTrigger Binding="{Binding Info.HasVersionFile}" Value="True">
                                                             <Setter Property="Text" Value="✔"/>
                                                             <Setter Property="Foreground" Value="#4CAF50"/>
-                                                            <Setter Property="ToolTip" Value="{Binding VersionFilePath}"/>
+                                                            <Setter Property="ToolTip" Value="{Binding Info.VersionFilePath}"/>
                                                         </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
@@ -84,10 +114,10 @@
                             <GridViewColumn Header="Projects">
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate>
-                                        <TextBlock Text="{Binding ProjectNamesDisplay}"
+                                        <TextBlock Text="{Binding Info.ProjectNamesDisplay}"
                                                    FontSize="10"
                                                    Foreground="#666666"
-                                                   ToolTip="{Binding ProjectNamesDisplay}"/>
+                                                   ToolTip="{Binding Info.ProjectNamesDisplay}"/>
                                     </DataTemplate>
                                 </GridViewColumn.CellTemplate>
                             </GridViewColumn>
@@ -103,17 +133,8 @@
                 <Border DockPanel.Dock="Top"
                         Background="#EEEEEE" BorderBrush="#CCCCCC"
                         BorderThickness="0,0,0,1" Padding="8,5">
-                    <DockPanel>
-                        <Button DockPanel.Dock="Right"
-                                Command="{Binding EditTemplateCommand}"
-                                Padding="5,1" Margin="4,0,0,0"
-                                IsEnabled="{Binding HasSelectedRepo}"
-                                ToolTip="Configure version template for this repository">
-                            <TextBlock Text="⚙"/>
-                        </Button>
-                        <TextBlock FontWeight="SemiBold" VerticalAlignment="Center"
-                                   Text="{Binding SelectedRepo.RepoName, FallbackValue='(select a repository)'}"/>
-                    </DockPanel>
+                    <TextBlock FontWeight="SemiBold" VerticalAlignment="Center"
+                               Text="{Binding SelectedRepo.Info.RepoName, FallbackValue='(select a repository)'}"/>
                 </Border>
 
                 <StackPanel Margin="10,8" IsEnabled="{Binding HasSelectedRepo}">
@@ -129,27 +150,53 @@
                             <ColumnDefinition Width="52"/>
                         </Grid.ColumnDefinitions>
                         <TextBox Grid.Column="0"
-                                 Text="{Binding SelectedRepo.Major, UpdateSourceTrigger=PropertyChanged}"
+                                 Text="{Binding SelectedRepo.Info.Major, UpdateSourceTrigger=PropertyChanged}"
                                  TextAlignment="Center" Padding="4,3"/>
                         <TextBlock Grid.Column="1" Text="." VerticalAlignment="Center"
                                    HorizontalAlignment="Center" FontSize="14"/>
                         <TextBox Grid.Column="2"
-                                 Text="{Binding SelectedRepo.Minor, UpdateSourceTrigger=PropertyChanged}"
+                                 Text="{Binding SelectedRepo.Info.Minor, UpdateSourceTrigger=PropertyChanged}"
                                  TextAlignment="Center" Padding="4,3"/>
                         <TextBlock Grid.Column="3" Text="." VerticalAlignment="Center"
                                    HorizontalAlignment="Center" FontSize="14"/>
                         <TextBox Grid.Column="4"
-                                 Text="{Binding SelectedRepo.Patch, UpdateSourceTrigger=PropertyChanged}"
+                                 Text="{Binding SelectedRepo.Info.Patch, UpdateSourceTrigger=PropertyChanged}"
                                  TextAlignment="Center" Padding="4,3"/>
                     </Grid>
 
                     <TextBlock Margin="0,8,0,0" FontSize="13" FontWeight="SemiBold">
                         <Run Text="Tag: " Foreground="#555555"/>
-                        <Run Text="{Binding SelectedRepo.TagName, FallbackValue='—', Mode=OneWay}"
+                        <Run Text="{Binding SelectedRepo.Info.TagName, FallbackValue='—', Mode=OneWay}"
                              Foreground="#1565C0"/>
                     </TextBlock>
 
+                    <Button Command="{Binding SetVersionToCheckedCommand}"
+                            HorizontalAlignment="Stretch" Padding="6,4" Margin="0,6,0,0"
+                            ToolTip="Copy this version number to all checked repositories">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="📋" Margin="0,0,5,0"/>
+                            <TextBlock Text="Set to All Checked"/>
+                        </StackPanel>
+                    </Button>
+
                     <Separator Margin="0,10"/>
+
+                    <!-- Non-git notice -->
+                    <Border Margin="0,0,0,4" Padding="5,4" Background="#FFF3E0"
+                            BorderBrush="#FFB74D" BorderThickness="1">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SelectedRepo.Info.IsGitRepo}" Value="False">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <TextBlock FontSize="10" Foreground="#E65100" TextWrapping="Wrap"
+                                   Text="⚠ Not a git repository — Commit, Tag and Push are unavailable."/>
+                    </Border>
 
                     <!-- Per-step buttons -->
                     <Button Command="{Binding SaveVersionCommand}"
@@ -224,24 +271,47 @@
         <Border Grid.Row="3"
                 Background="#F5F5F5" BorderBrush="#CCCCCC"
                 BorderThickness="0,1,0,0" Padding="8,6">
-            <Grid>
-                <Button Command="{Binding ApplyAllCommand}"
-                        HorizontalAlignment="Left" Padding="10,5"
-                        ToolTip="For every repo: save version file → commit → create tag → push tag">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="⚡" Margin="0,0,5,0"/>
-                        <TextBlock Text="Apply All  (Save · Commit · Tag · Push)"/>
+            <StackPanel>
+                <!-- Selection + operation flags -->
+                <Grid Margin="0,0,0,6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Orientation="Horizontal" Grid.Column="0">
+                        <Button Command="{Binding CheckAllCommand}" Content="☑ All"
+                                Padding="6,3" Margin="0,0,4,0" ToolTip="Check all repositories"/>
+                        <Button Command="{Binding UncheckAllCommand}" Content="☐ None"
+                                Padding="6,3" Margin="0,0,12,0" ToolTip="Uncheck all repositories"/>
                     </StackPanel>
-                </Button>
-                <Button Command="{Binding CancelCommand}"
-                        HorizontalAlignment="Right" Padding="10,5"
-                        ToolTip="Cancel the running operation">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="⏹" Foreground="#C62828" Margin="0,0,5,0"/>
-                        <TextBlock Text="Cancel"/>
+                    <StackPanel Orientation="Horizontal" Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Operations:" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="#555555"/>
+                        <CheckBox Content="Save"       IsChecked="{Binding DoSave}"   VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <CheckBox Content="Commit"     IsChecked="{Binding DoCommit}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <CheckBox Content="Create Tag" IsChecked="{Binding DoTag}"    VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <CheckBox Content="Push"       IsChecked="{Binding DoPush}"   VerticalAlignment="Center"/>
                     </StackPanel>
-                </Button>
-            </Grid>
+                </Grid>
+                <!-- Apply / Cancel -->
+                <Grid>
+                    <Button Command="{Binding ApplySelectedCommand}"
+                            HorizontalAlignment="Left" Padding="10,5"
+                            ToolTip="Apply to all checked repositories: save version → commit → create tag → push">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="⚡" Margin="0,0,5,0"/>
+                            <TextBlock Text="Apply to Checked"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Command="{Binding CancelCommand}"
+                            HorizontalAlignment="Right" Padding="10,5"
+                            ToolTip="Cancel the running operation">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="⏹" Foreground="#C62828" Margin="0,0,5,0"/>
+                            <TextBlock Text="Cancel"/>
+                        </StackPanel>
+                    </Button>
+                </Grid>
+            </StackPanel>
         </Border>
     </Grid>
 </Window>
