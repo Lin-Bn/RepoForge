@@ -41,6 +41,18 @@
                     <TextBlock Text="Dependencies"/>
                 </StackPanel>
             </Button>
+            <Button Command="{Binding OpenScriptManagerCommand}" Padding="6,2" ToolTip="Manage scripts for the selected project">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="📜" Margin="0,0,4,0"/>
+                    <TextBlock Text="Scripts"/>
+                </StackPanel>
+            </Button>
+            <Button Command="{Binding RunScriptsCommand}" Padding="6,2" ToolTip="Run scripts for the selected project without building">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="▶" Foreground="#1565C0" Margin="0,0,4,0"/>
+                    <TextBlock Text="Run Scripts"/>
+                </StackPanel>
+            </Button>
             <Separator/>
             <TextBlock Text="Configuration:" VerticalAlignment="Center" Margin="4,0,4,0"/>
             <ComboBox ItemsSource="{Binding GlobalConfigurations}"
@@ -139,6 +151,34 @@
                                               Padding="3,1"
                                               Margin="0,3,0,0"
                                               HorizontalAlignment="Left"/>
+                                    <!-- Scripts quick-toggle: visible only when scripts exist -->
+                                    <StackPanel Margin="0,4,0,0">
+                                        <StackPanel.Style>
+                                            <Style TargetType="StackPanel">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Scripts.Count}" Value="0">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </StackPanel.Style>
+                                        <TextBlock Text="Run after build:"
+                                                   FontSize="9"
+                                                   Foreground="#888888"
+                                                   Margin="0,0,0,1"/>
+                                        <ItemsControl ItemsSource="{Binding Scripts}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <CheckBox IsChecked="{Binding RunAfterBuild}"
+                                                              Margin="0,1">
+                                                        <TextBlock Text="{Binding Name}"
+                                                                   FontSize="10"
+                                                                   Foreground="#444444"/>
+                                                    </CheckBox>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
                                 </StackPanel>
                                 <Ellipse Grid.Column="2"
                                          ToolTip="{Binding BuildStatus}">

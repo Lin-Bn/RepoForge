@@ -60,6 +60,27 @@ public class BuildService
             onOutput(success
                 ? $"✔  {project.Name} — succeeded."
                 : $"✘  {project.Name} — FAILED.");
+
+            if (success)
+            {
+                var workDir = Path.GetDirectoryName(project.FilePath) ?? string.Empty;
+                foreach (var script in project.Scripts.Where(s => s.RunAfterBuild && !string.IsNullOrWhiteSpace(s.ScriptPath)))
+                {
+                    if (cancellationToken.IsCancellationRequested) break;
+                    onOutput($"📜  Running script '{script.Name}'...");
+                    bool scriptOk = await ScriptService.RunScriptAsync(script, project.SelectedConfiguration, workDir, onOutput, cancellationToken);
+                    if (scriptOk)
+                        onOutput($"✔  Script '{script.Name}' — succeeded.");
+                    else
+                    {
+                        onOutput($"✘  Script '{script.Name}' — FAILED.");
+                        project.BuildStatus = BuildStatus.Failed;
+                        success = false;
+                        break;
+                    }
+                }
+            }
+
             onOutput(string.Empty);
 
             if (!success) break;

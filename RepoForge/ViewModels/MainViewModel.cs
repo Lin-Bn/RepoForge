@@ -61,6 +61,8 @@ public class MainViewModel : INotifyPropertyChanged
     public ICommand AddProjectCommand { get; }
     public ICommand RemoveProjectCommand { get; }
     public ICommand OpenDependencySettingsCommand { get; }
+    public ICommand OpenScriptManagerCommand { get; }
+    public ICommand RunScriptsCommand { get; }
     public ICommand BuildCommand { get; }
     public ICommand RebuildCommand { get; }
     public ICommand CancelBuildCommand { get; }
@@ -73,6 +75,8 @@ public class MainViewModel : INotifyPropertyChanged
         AddProjectCommand = new RelayCommand(AddProject, () => !IsBuilding && !IsGitRunning);
         RemoveProjectCommand = new RelayCommand(RemoveProject, () => SelectedProject != null && !IsBuilding && !IsGitRunning);
         OpenDependencySettingsCommand = new RelayCommand(OpenDependencySettings, () => !IsBuilding && !IsGitRunning);
+        OpenScriptManagerCommand = new RelayCommand(OpenScriptManager, () => SelectedProject != null && !IsBuilding && !IsGitRunning);
+        RunScriptsCommand = new RelayCommand(async () => await RunScriptsWithDialogAsync(), () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
         BuildCommand    = new RelayCommand(async () => await BuildAsync(),                  () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
         RebuildCommand  = new RelayCommand(async () => await BuildAsync(rebuild: true),      () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
         CancelBuildCommand = new RelayCommand(CancelBuild, () => IsBuilding || IsGitRunning);
@@ -106,6 +110,7 @@ public class MainViewModel : INotifyPropertyChanged
                 FilePath = file
             };
                 PopulateConfigurations(item);
+                    WireScriptAutoSave(item);
                     Projects.Add(item);
                 }
                 RefreshGlobalConfigurations();
@@ -137,6 +142,73 @@ public class MainViewModel : INotifyPropertyChanged
             vm.ApplyDependencies(Projects);
             SaveProjects();
         }
+    }
+
+    private void OpenScriptManager()
+    {
+        if (SelectedProject == null) return;
+        var vm = new ScriptManagerViewModel(SelectedProject);
+        var win = new ScriptManagerWindow
+        {
+            DataContext = vm,
+            Owner = Application.Current.MainWindow
+        };
+        if (win.ShowDialog() == true)
+        {
+            vm.ApplyTo(SelectedProject);
+            SaveProjects();
+        }
+    }
+
+    private async Task RunScriptsWithDialogAsync()
+    {
+        var projectsWithScripts = Projects
+            .Select(p => (Project: p, Scripts: p.Scripts
+                .Where(s => s.RunAfterBuild && !string.IsNullOrWhiteSpace(s.ScriptPath))
+                .ToList()))
+            .Where(x => x.Scripts.Count > 0)
+            .ToList();
+
+        if (projectsWithScripts.Count == 0)
+        {
+            AppendOutput("No scripts are checked for running. Check scripts in the project list or use Scripts to configure them.");
+            return;
+        }
+
+        IsBuilding = true;
+        lock (_outputLinesLock) OutputLines.Clear();
+        _cts = new CancellationTokenSource();
+        try
+        {
+            foreach (var (project, scripts) in projectsWithScripts)
+            {
+                if (_cts.Token.IsCancellationRequested) break;
+                await RunScriptsAsync(scripts, project);
+            }
+        }
+        finally
+        {
+            IsBuilding = false;
+        }
+    }
+
+    private async Task RunScriptsAsync(IEnumerable<ScriptEntry> scripts, ProjectItem project)
+    {
+        var workingDir = Path.GetDirectoryName(project.FilePath) ?? string.Empty;
+        AppendOutput($"Running scripts for: {project.Name}");
+        AppendOutput(new string('─', 60));
+        foreach (var script in scripts)
+        {
+            if (_cts!.Token.IsCancellationRequested) break;
+            AppendOutput($"📜  Running '{script.Name}'...");
+            bool ok = await ScriptService.RunScriptAsync(script, project.SelectedConfiguration, workingDir, AppendOutput, _cts.Token);
+            AppendOutput(ok
+                ? $"✔  '{script.Name}' — succeeded."
+                : $"✘  '{script.Name}' — FAILED.");
+            AppendOutput(string.Empty);
+            if (!ok) break;
+        }
+        AppendOutput(new string('─', 60));
     }
 
     private async void OpenVersionManager()
@@ -285,6 +357,9 @@ public class MainViewModel : INotifyPropertyChanged
             foreach (var dep in entry.DependencyNames)
                 item.DependencyNames.Add(dep);
             PopulateConfigurations(item, entry.SelectedConfiguration);
+            foreach (var s in entry.Scripts)
+                item.Scripts.Add(s);
+            WireScriptAutoSave(item);
             Projects.Add(item);
         }
         RefreshGlobalConfigurations();
@@ -342,7 +417,8 @@ public class MainViewModel : INotifyPropertyChanged
                 FilePath = p.FilePath,
                 IsSelected = p.IsSelected,
                 SelectedConfiguration = p.SelectedConfiguration,
-                DependencyNames = [.. p.DependencyNames]
+                DependencyNames = [.. p.DependencyNames],
+                Scripts = [.. p.Scripts]
             })]
         };
         _configService.Save(config);
@@ -351,4 +427,25 @@ public class MainViewModel : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
     protected void OnPropertyChanged([CallerMemberName] string? name = null)
         => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+
+    private void WireScriptAutoSave(ProjectItem project)
+    {
+        project.Scripts.CollectionChanged += (_, e) =>
+        {
+            if (e.OldItems != null)
+                foreach (ScriptEntry s in e.OldItems)
+                    s.PropertyChanged -= OnScriptPropertyChanged;
+            if (e.NewItems != null)
+                foreach (ScriptEntry s in e.NewItems)
+                    s.PropertyChanged += OnScriptPropertyChanged;
+        };
+        foreach (var s in project.Scripts)
+            s.PropertyChanged += OnScriptPropertyChanged;
+    }
+
+    private void OnScriptPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ScriptEntry.RunAfterBuild))
+            SaveProjects();
+    }
 }

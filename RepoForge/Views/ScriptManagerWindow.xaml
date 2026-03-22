@@ -1,0 +1,170 @@
+<Window x:Class="RepoForge.Views.ScriptManagerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="clr-namespace:RepoForge.ViewModels"
+        mc:Ignorable="d"
+        d:DataContext="{d:DesignInstance Type=vm:ScriptManagerViewModel}"
+        Title="Script Manager"
+        Height="500" Width="740"
+        MinHeight="380" MinWidth="520"
+        ResizeMode="CanResize"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False">
+    <DockPanel Margin="12">
+
+        <!-- Bottom buttons -->
+        <StackPanel DockPanel.Dock="Bottom"
+                    Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    Margin="0,10,0,0">
+            <Button Content="OK"
+                    Width="80" Height="28"
+                    Margin="0,0,8,0"
+                    IsDefault="True"
+                    Click="OnOK"/>
+            <Button Content="Cancel"
+                    Width="80" Height="28"
+                    IsCancel="True"/>
+        </StackPanel>
+
+        <!-- Project header -->
+        <TextBlock DockPanel.Dock="Top" Margin="0,0,0,8">
+            <Run Text="Project: "/>
+            <Run Text="{Binding ProjectName, Mode=OneTime}" FontWeight="SemiBold"/>
+        </TextBlock>
+
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="210" MinWidth="140"/>
+                <ColumnDefinition Width="5"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Left: script list -->
+            <DockPanel Grid.Column="0">
+                <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,6,0,0">
+                    <Button Content="+ Add"
+                            Width="64" Height="24"
+                            Margin="0,0,4,0"
+                            Command="{Binding AddCommand}"/>
+                    <Button Content="− Remove"
+                            Width="64" Height="24"
+                            Command="{Binding RemoveCommand}"/>
+                </StackPanel>
+                <ListBox ItemsSource="{Binding Scripts}"
+                         SelectedItem="{Binding SelectedScript}"
+                         BorderBrush="#CCCCCC"
+                         BorderThickness="1">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                            <Setter Property="Padding" Value="6,5"/>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel>
+                                <TextBlock Text="{Binding Name}" FontWeight="Medium"/>
+                                <TextBlock Text="{Binding ScriptPath}"
+                                           FontSize="10" Foreground="#888888"
+                                           TextTrimming="CharacterEllipsis"
+                                           ToolTip="{Binding ScriptPath}"/>
+                                <TextBlock FontSize="10">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Text" Value="On build: No"/>
+                                            <Setter Property="Foreground" Value="#9E9E9E"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding RunAfterBuild}" Value="True">
+                                                    <Setter Property="Text" Value="On build: Yes"/>
+                                                    <Setter Property="Foreground" Value="#2E7D32"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+
+            <!-- Splitter -->
+            <GridSplitter Grid.Column="1"
+                          HorizontalAlignment="Stretch"
+                          Background="#CCCCCC"/>
+
+            <!-- Right: edit panel — implicit DataTemplate for ScriptEntryViewModel -->
+            <ContentControl Grid.Column="2" Content="{Binding SelectedScript}">
+                <ContentControl.Resources>
+                    <DataTemplate DataType="{x:Type vm:ScriptEntryViewModel}">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel Margin="10,0,0,0">
+
+                                <!-- Name -->
+                                <TextBlock Text="Name:" FontWeight="SemiBold" Margin="0,0,0,3"/>
+                                <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
+                                         Height="26" VerticalContentAlignment="Center"
+                                         Margin="0,0,0,10"/>
+
+                                <!-- Script path -->
+                                <TextBlock Text="Script File:" FontWeight="SemiBold" Margin="0,0,0,3"/>
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox Text="{Binding ScriptPath, UpdateSourceTrigger=PropertyChanged}"
+                                             Height="26" VerticalContentAlignment="Center"
+                                             ToolTip="Path to the script file (.ps1, .bat, .cmd)"/>
+                                    <Button Grid.Column="1"
+                                            Content="Browse…"
+                                            Width="72" Height="26"
+                                            Margin="6,0,0,0"
+                                            Command="{Binding BrowseCommand}"/>
+                                </Grid>
+
+                                <!-- Run after build -->
+                                <CheckBox IsChecked="{Binding RunAfterBuild}"
+                                          Content="Run automatically after successful build"
+                                          Margin="0,0,0,12"/>
+
+                                <!-- Per-config arguments -->
+                                <TextBlock Text="Arguments per Configuration:"
+                                           FontWeight="SemiBold" Margin="0,0,0,3"/>
+                                <TextBlock Text="These arguments are appended to the script command line based on the active configuration."
+                                           FontSize="10" Foreground="#888888"
+                                           TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                <Border BorderBrush="#CCCCCC" BorderThickness="1">
+                                    <ItemsControl ItemsSource="{Binding ConfigurationArguments}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="6,4">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="160"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding Configuration}"
+                                                               VerticalAlignment="Center"
+                                                               FontFamily="Consolas" FontSize="11"/>
+                                                    <TextBox Grid.Column="1"
+                                                             Text="{Binding Arguments, UpdateSourceTrigger=PropertyChanged}"
+                                                             FontFamily="Consolas" FontSize="11"
+                                                             VerticalContentAlignment="Center"
+                                                             Padding="3,2"/>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </Border>
+
+                            </StackPanel>
+                        </ScrollViewer>
+                    </DataTemplate>
+                </ContentControl.Resources>
+            </ContentControl>
+        </Grid>
+    </DockPanel>
+</Window>

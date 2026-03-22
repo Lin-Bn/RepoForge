@@ -51,6 +51,7 @@ public class ProjectItem : INotifyPropertyChanged
 
     public ObservableCollection<string> AvailableConfigurations { get; } = ["Debug|Any CPU", "Release|Any CPU"];
     public ObservableCollection<string> DependencyNames { get; } = [];
+    public ObservableCollection<ScriptEntry> Scripts { get; } = [];
 
     public event PropertyChangedEventHandler? PropertyChanged;
     protected void OnPropertyChanged([CallerMemberName] string? name = null)
