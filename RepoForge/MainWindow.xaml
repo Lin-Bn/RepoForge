@@ -22,29 +22,10 @@
     <DockPanel>
         <!-- Toolbar -->
         <ToolBar DockPanel.Dock="Top">
-            <Button Command="{Binding AddProjectCommand}" Padding="6,2" ToolTip="Add project file(s)">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="➕" Margin="0,0,4,0"/>
-                    <TextBlock Text="Add Project"/>
-                </StackPanel>
-            </Button>
-            <Button Command="{Binding RemoveProjectCommand}" Padding="6,2" ToolTip="Remove selected project">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="➖" Margin="0,0,4,0"/>
-                    <TextBlock Text="Remove"/>
-                </StackPanel>
-            </Button>
-            <Separator/>
-            <Button Command="{Binding OpenDependencySettingsCommand}" Padding="6,2" ToolTip="Configure build dependencies">
+            <Button Command="{Binding OpenProjectManagerCommand}" Padding="6,2" ToolTip="Add/remove projects, configure dependencies and scripts">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="⚙" Margin="0,0,4,0"/>
-                    <TextBlock Text="Dependencies"/>
-                </StackPanel>
-            </Button>
-            <Button Command="{Binding OpenScriptManagerCommand}" Padding="6,2" ToolTip="Manage scripts for the selected project">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="📜" Margin="0,0,4,0"/>
-                    <TextBlock Text="Scripts"/>
+                    <TextBlock Text="Manage Projects…"/>
                 </StackPanel>
             </Button>
             <Button Command="{Binding RunScriptsCommand}" Padding="6,2" ToolTip="Run scripts for the selected project without building">
@@ -150,7 +131,33 @@
                                               FontSize="10"
                                               Padding="3,1"
                                               Margin="0,3,0,0"
-                                              HorizontalAlignment="Left"/>
+                                              HorizontalAlignment="Left">
+                                        <ComboBox.Style>
+                                            <Style TargetType="ComboBox">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding GitOnly}" Value="True">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </ComboBox.Style>
+                                    </ComboBox>
+                                    <TextBlock Text="⭐ Git Only"
+                                               FontSize="10"
+                                               Foreground="#1565C0"
+                                               FontStyle="Italic"
+                                               Margin="0,3,0,0">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding GitOnly}" Value="True">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
                                     <!-- Scripts quick-toggle: visible only when scripts exist -->
                                     <StackPanel Margin="0,4,0,0">
                                         <StackPanel.Style>
@@ -162,10 +169,20 @@
                                                 </Style.Triggers>
                                             </Style>
                                         </StackPanel.Style>
-                                        <TextBlock Text="Run after build:"
-                                                   FontSize="9"
+                                        <TextBlock FontSize="9"
                                                    Foreground="#888888"
-                                                   Margin="0,0,0,1"/>
+                                                   Margin="0,0,0,1">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Text" Value="Run after build:"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding GitOnly}" Value="True">
+                                                            <Setter Property="Text" Value="Run after pull:"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
                                         <ItemsControl ItemsSource="{Binding Scripts}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>

@@ -5,7 +5,6 @@ using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Data;
 using System.Windows.Input;
-using Microsoft.Win32;
 using RepoForge.Models;
 using RepoForge.Services;
 using RepoForge.Views;
@@ -58,10 +57,7 @@ public class MainViewModel : INotifyPropertyChanged
         set { _isGitRunning = value; OnPropertyChanged(); }
     }
 
-    public ICommand AddProjectCommand { get; }
-    public ICommand RemoveProjectCommand { get; }
-    public ICommand OpenDependencySettingsCommand { get; }
-    public ICommand OpenScriptManagerCommand { get; }
+    public ICommand OpenProjectManagerCommand { get; }
     public ICommand RunScriptsCommand { get; }
     public ICommand BuildCommand { get; }
     public ICommand RebuildCommand { get; }
@@ -72,10 +68,7 @@ public class MainViewModel : INotifyPropertyChanged
 
     public MainViewModel()
     {
-        AddProjectCommand = new RelayCommand(AddProject, () => !IsBuilding && !IsGitRunning);
-        RemoveProjectCommand = new RelayCommand(RemoveProject, () => SelectedProject != null && !IsBuilding && !IsGitRunning);
-        OpenDependencySettingsCommand = new RelayCommand(OpenDependencySettings, () => !IsBuilding && !IsGitRunning);
-        OpenScriptManagerCommand = new RelayCommand(OpenScriptManager, () => SelectedProject != null && !IsBuilding && !IsGitRunning);
+        OpenProjectManagerCommand = new RelayCommand(OpenProjectManager, () => !IsBuilding && !IsGitRunning);
         RunScriptsCommand = new RelayCommand(async () => await RunScriptsWithDialogAsync(), () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
         BuildCommand    = new RelayCommand(async () => await BuildAsync(),                  () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
         RebuildCommand  = new RelayCommand(async () => await BuildAsync(rebuild: true),      () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
@@ -88,76 +81,26 @@ public class MainViewModel : INotifyPropertyChanged
         LoadProjects();
     }
 
-    private void AddProject()
+    private void OpenProjectManager()
     {
-        var dialog = new OpenFileDialog
+        var vm = new ProjectManagerViewModel(Projects);
+        var win = new ProjectManagerWindow
         {
-            Title = "Select Project File",
-            Filter = "Project Files (*.sln;*.csproj;*.vcxproj;*.vbproj)|*.sln;*.csproj;*.vcxproj;*.vbproj|All Files (*.*)|*.*",
-            Multiselect = true
+            DataContext = vm,
+            Owner = Application.Current.MainWindow
         };
+        if (win.ShowDialog() != true) return;
 
-        if (dialog.ShowDialog() != true) return;
-
-        foreach (var file in dialog.FileNames)
+        var items = vm.ToProjectItems();
+        Projects.Clear();
+        foreach (var item in items)
         {
-            if (Projects.Any(p => p.FilePath.Equals(file, StringComparison.OrdinalIgnoreCase)))
-                continue;
-
-            var item = new ProjectItem
-            {
-                Name = Path.GetFileNameWithoutExtension(file),
-                FilePath = file
-            };
-                PopulateConfigurations(item);
-                    WireScriptAutoSave(item);
-                    Projects.Add(item);
-                }
-                RefreshGlobalConfigurations();
-                SaveProjects();
-            }
-
-    private void RemoveProject()
-    {
-        if (SelectedProject == null) return;
-        var name = SelectedProject.Name;
-        foreach (var p in Projects)
-            p.DependencyNames.Remove(name);
-        Projects.Remove(SelectedProject);
-        SelectedProject = null;
+            WireScriptAutoSave(item);
+            Projects.Add(item);
+        }
+        SelectedProject = Projects.FirstOrDefault();
         RefreshGlobalConfigurations();
         SaveProjects();
-    }
-
-    private void OpenDependencySettings()
-    {
-        var vm = new DependencySettingsViewModel(Projects);
-        var win = new DependencySettingsWindow
-        {
-            DataContext = vm,
-            Owner = Application.Current.MainWindow
-        };
-        if (win.ShowDialog() == true)
-        {
-            vm.ApplyDependencies(Projects);
-            SaveProjects();
-        }
-    }
-
-    private void OpenScriptManager()
-    {
-        if (SelectedProject == null) return;
-        var vm = new ScriptManagerViewModel(SelectedProject);
-        var win = new ScriptManagerWindow
-        {
-            DataContext = vm,
-            Owner = Application.Current.MainWindow
-        };
-        if (win.ShowDialog() == true)
-        {
-            vm.ApplyTo(SelectedProject);
-            SaveProjects();
-        }
     }
 
     private async Task RunScriptsWithDialogAsync()
@@ -194,7 +137,9 @@ public class MainViewModel : INotifyPropertyChanged
 
     private async Task RunScriptsAsync(IEnumerable<ScriptEntry> scripts, ProjectItem project)
     {
-        var workingDir = Path.GetDirectoryName(project.FilePath) ?? string.Empty;
+        var workingDir = project.GitOnly
+            ? project.FilePath
+            : Path.GetDirectoryName(project.FilePath) ?? string.Empty;
         AppendOutput($"Running scripts for: {project.Name}");
         AppendOutput(new string('─', 60));
         foreach (var script in scripts)
@@ -257,7 +202,7 @@ public class MainViewModel : INotifyPropertyChanged
 
     private async Task BuildAsync(bool rebuild = false)
     {
-        var selected = Projects.Where(p => p.IsSelected).ToList();
+        var selected = Projects.Where(p => p.IsSelected && !p.GitOnly).ToList();
         if (selected.Count == 0)
         {
             AppendOutput("No projects selected for build.");
@@ -271,6 +216,8 @@ public class MainViewModel : INotifyPropertyChanged
         try
         {
             foreach (var p in Projects) p.BuildStatus = BuildStatus.Idle;
+            foreach (var p in Projects.Where(p => p.IsSelected && p.GitOnly))
+                p.BuildStatus = BuildStatus.Skipped;
 
             List<ProjectItem> ordered;
             try
@@ -356,7 +303,8 @@ public class MainViewModel : INotifyPropertyChanged
             };
             foreach (var dep in entry.DependencyNames)
                 item.DependencyNames.Add(dep);
-            PopulateConfigurations(item, entry.SelectedConfiguration);
+            if (!item.GitOnly)
+                PopulateConfigurations(item, entry.SelectedConfiguration);
             foreach (var s in entry.Scripts)
                 item.Scripts.Add(s);
             WireScriptAutoSave(item);
@@ -367,7 +315,7 @@ public class MainViewModel : INotifyPropertyChanged
 
     private void ApplyGlobalConfig()
     {
-        foreach (var project in Projects)
+        foreach (var project in Projects.Where(p => !p.GitOnly))
         {
             var match = project.AvailableConfigurations
                 .FirstOrDefault(c => c.Split('|')[0].Trim()
@@ -381,6 +329,7 @@ public class MainViewModel : INotifyPropertyChanged
     private void RefreshGlobalConfigurations()
     {
         var names = Projects
+            .Where(p => !p.GitOnly)
             .SelectMany(p => p.AvailableConfigurations)
             .Select(c => c.Split('|')[0].Trim())
             .Distinct(StringComparer.OrdinalIgnoreCase)

@@ -13,7 +13,10 @@ public class GitService
     /// </summary>
     public static string? FindGitRoot(string projectFilePath)
     {
-        var dir = Path.GetDirectoryName(projectFilePath);
+        // If the path is already a directory, start from it; otherwise start from its parent.
+        var dir = Directory.Exists(projectFilePath)
+            ? projectFilePath
+            : Path.GetDirectoryName(projectFilePath);
         while (dir != null)
         {
             if (Directory.Exists(Path.Combine(dir, ".git")))

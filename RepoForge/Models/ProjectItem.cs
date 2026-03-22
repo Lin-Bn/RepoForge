@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.IO;
 using System.Runtime.CompilerServices;
 
 namespace RepoForge.Models;
@@ -30,6 +31,9 @@ public class ProjectItem : INotifyPropertyChanged
         get => _isSelected;
         set { _isSelected = value; OnPropertyChanged(); }
     }
+
+    /// <summary>Automatically true when <see cref="FilePath"/> is a directory (no project file to build).</summary>
+    public bool GitOnly => !File.Exists(_filePath);
 
     public BuildStatus BuildStatus
     {
