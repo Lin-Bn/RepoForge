@@ -254,6 +254,40 @@
                         Padding="8,5">
                     <TextBlock Text="Build Output" FontWeight="SemiBold"/>
                 </Border>
+                <!-- Search bar (Ctrl+F) -->
+                <Border x:Name="SearchPanel"
+                        DockPanel.Dock="Top"
+                        Visibility="Collapsed"
+                        Background="#2D2D30"
+                        BorderBrush="#3F3F46"
+                        BorderThickness="0,0,0,1"
+                        Padding="6,5">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="🔍" Foreground="#CCCCCC" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBox x:Name="SearchBox"
+                                 Width="220"
+                                 Background="#3C3C3C"
+                                 Foreground="#D4D4D4"
+                                 BorderBrush="#555555"
+                                 CaretBrush="#D4D4D4"
+                                 Padding="4,2"
+                                 VerticalContentAlignment="Center"
+                                 FontFamily="Consolas"
+                                 FontSize="12"/>
+                        <TextBlock x:Name="SearchStatus"
+                                   Foreground="#999999"
+                                   FontSize="11"
+                                   VerticalAlignment="Center"
+                                   Margin="8,0,4,0"
+                                   MinWidth="55"/>
+                        <Button x:Name="SearchPrevButton" Content="↑" Padding="5,2" Margin="2,0"
+                                ToolTip="Previous (Shift+Enter)"/>
+                        <Button x:Name="SearchNextButton" Content="↓" Padding="5,2" Margin="2,0"
+                                ToolTip="Next (Enter)"/>
+                        <Button x:Name="SearchCloseButton" Content="✕" Padding="5,2" Margin="8,0,0,0"
+                                ToolTip="Close (Esc)"/>
+                    </StackPanel>
+                </Border>
                 <ListBox x:Name="OutputListBox"
                          ItemsSource="{Binding OutputLines}"
                          Background="#1E1E1E"

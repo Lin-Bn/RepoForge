@@ -1,6 +1,7 @@
 using System.Collections.Specialized;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using RepoForge.ViewModels;
 
@@ -9,6 +10,8 @@ namespace RepoForge
     public partial class MainWindow : Window
     {
         private ScrollViewer? _outputScrollViewer;
+        private readonly List<int> _searchResults = [];
+        private int _searchIndex = -1;
 
         public MainWindow()
         {
@@ -17,6 +20,103 @@ namespace RepoForge
             DataContext = vm;
             vm.OutputLines.CollectionChanged += OnOutputLinesChanged;
             OutputListBox.Loaded += (_, _) => _outputScrollViewer = FindScrollViewer(OutputListBox);
+
+            KeyDown += OnWindowKeyDown;
+            SearchBox.TextChanged += (_, _) => PerformSearch();
+            SearchBox.KeyDown += OnSearchBoxKeyDown;
+            SearchPrevButton.Click += (_, _) => NavigateSearch(forward: false);
+            SearchNextButton.Click += (_, _) => NavigateSearch(forward: true);
+            SearchCloseButton.Click += (_, _) => HideSearch();
+        }
+
+        private void OnWindowKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                ShowSearch();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Escape && SearchPanel.Visibility == Visibility.Visible)
+            {
+                HideSearch();
+                e.Handled = true;
+            }
+        }
+
+        private void OnSearchBoxKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter)
+            {
+                NavigateSearch(forward: (Keyboard.Modifiers & ModifierKeys.Shift) == 0);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Escape)
+            {
+                HideSearch();
+                e.Handled = true;
+            }
+        }
+
+        private void ShowSearch()
+        {
+            SearchPanel.Visibility = Visibility.Visible;
+            SearchBox.Focus();
+            SearchBox.SelectAll();
+            PerformSearch();
+        }
+
+        private void HideSearch()
+        {
+            SearchPanel.Visibility = Visibility.Collapsed;
+            _searchResults.Clear();
+            _searchIndex = -1;
+            OutputListBox.SelectedIndex = -1;
+            OutputListBox.Focus();
+        }
+
+        private void PerformSearch()
+        {
+            _searchResults.Clear();
+            var term = SearchBox.Text;
+            if (!string.IsNullOrEmpty(term) && DataContext is MainViewModel vm)
+            {
+                for (int i = 0; i < vm.OutputLines.Count; i++)
+                {
+                    if (vm.OutputLines[i].Contains(term, StringComparison.OrdinalIgnoreCase))
+                        _searchResults.Add(i);
+                }
+            }
+            _searchIndex = _searchResults.Count > 0 ? 0 : -1;
+            UpdateSearchStatus();
+            ScrollToCurrentMatch();
+        }
+
+        private void NavigateSearch(bool forward)
+        {
+            if (_searchResults.Count == 0) return;
+            _searchIndex = forward
+                ? (_searchIndex + 1) % _searchResults.Count
+                : (_searchIndex - 1 + _searchResults.Count) % _searchResults.Count;
+            UpdateSearchStatus();
+            ScrollToCurrentMatch();
+        }
+
+        private void ScrollToCurrentMatch()
+        {
+            if (_searchIndex < 0 || _searchIndex >= _searchResults.Count) return;
+            var idx = _searchResults[_searchIndex];
+            OutputListBox.SelectedIndex = idx;
+            OutputListBox.ScrollIntoView(OutputListBox.Items[idx]);
+        }
+
+        private void UpdateSearchStatus()
+        {
+            if (string.IsNullOrEmpty(SearchBox.Text))
+                SearchStatus.Text = string.Empty;
+            else if (_searchResults.Count == 0)
+                SearchStatus.Text = "No results";
+            else
+                SearchStatus.Text = $"{_searchIndex + 1} / {_searchResults.Count}";
         }
 
         private void OnOutputLinesChanged(object? sender, NotifyCollectionChangedEventArgs e)
@@ -26,7 +126,19 @@ namespace RepoForge
                 Dispatcher.BeginInvoke(() => OnOutputLinesChanged(sender, e));
                 return;
             }
-            _outputScrollViewer?.ScrollToEnd();
+            if (SearchPanel.Visibility == Visibility.Visible)
+            {
+                if (e.Action == NotifyCollectionChangedAction.Reset)
+                {
+                    _searchResults.Clear();
+                    _searchIndex = -1;
+                    UpdateSearchStatus();
+                }
+            }
+            else
+            {
+                _outputScrollViewer?.ScrollToEnd();
+            }
         }
 
         private static ScrollViewer? FindScrollViewer(DependencyObject obj)
