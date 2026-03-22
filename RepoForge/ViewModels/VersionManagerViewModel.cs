@@ -1,6 +1,4 @@
 using System.Collections.ObjectModel;
-using System.ComponentModel;
-using System.Runtime.CompilerServices;
 using System.Windows.Data;
 using System.Windows.Input;
 using RepoForge.Models;
@@ -9,7 +7,7 @@ using RepoForge.Services;
 namespace RepoForge.ViewModels;
 
 /// <summary>Wraps a <see cref="RepoVersionInfo"/> with a selection checkbox for batch operations.</summary>
-public class RepoRowViewModel : INotifyPropertyChanged
+public class RepoRowViewModel : ViewModelBase
 {
     private bool _isChecked = true;
 
@@ -18,17 +16,13 @@ public class RepoRowViewModel : INotifyPropertyChanged
     public bool IsChecked
     {
         get => _isChecked;
-        set { _isChecked = value; OnPropertyChanged(); }
+        set => SetField(ref _isChecked, value);
     }
 
     public RepoRowViewModel(RepoVersionInfo info) => Info = info;
-
-    public event PropertyChangedEventHandler? PropertyChanged;
-    protected void OnPropertyChanged([CallerMemberName] string? name = null)
-        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }
 
-public class VersionManagerViewModel : INotifyPropertyChanged
+public class VersionManagerViewModel : ViewModelBase
 {
     private readonly GitService _gitService = new();
     private readonly object _outputLock = new();
@@ -46,7 +40,7 @@ public class VersionManagerViewModel : INotifyPropertyChanged
     public RepoRowViewModel? SelectedRepo
     {
         get => _selectedRepo;
-        set { _selectedRepo = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasSelectedRepo)); }
+        set { if (SetField(ref _selectedRepo, value)) OnPropertyChanged(nameof(HasSelectedRepo)); }
     }
 
     public bool HasSelectedRepo => _selectedRepo != null;
@@ -54,14 +48,14 @@ public class VersionManagerViewModel : INotifyPropertyChanged
     public bool IsRunning
     {
         get => _isRunning;
-        set { _isRunning = value; OnPropertyChanged(); }
+        set => SetField(ref _isRunning, value);
     }
 
     // Operation flags — control what ApplySelectedCommand does
-    public bool DoSave   { get => _doSave;   set { _doSave = value;   OnPropertyChanged(); } }
-    public bool DoCommit { get => _doCommit; set { _doCommit = value; OnPropertyChanged(); } }
-    public bool DoTag    { get => _doTag;    set { _doTag = value;    OnPropertyChanged(); } }
-    public bool DoPush   { get => _doPush;   set { _doPush = value;   OnPropertyChanged(); } }
+    public bool DoSave   { get => _doSave;   set => SetField(ref _doSave,   value); }
+    public bool DoCommit { get => _doCommit; set => SetField(ref _doCommit, value); }
+    public bool DoTag    { get => _doTag;    set => SetField(ref _doTag,    value); }
+    public bool DoPush   { get => _doPush;   set => SetField(ref _doPush,   value); }
 
     // Individual commands — operate on SelectedRepo only
     public ICommand SaveVersionCommand   { get; }
@@ -85,16 +79,16 @@ public class VersionManagerViewModel : INotifyPropertyChanged
 
         SaveVersionCommand   = new RelayCommand(SaveVersion,
             () => SelectedRepo?.Info.HasVersionFile == true && !IsRunning);
-        CommitVersionCommand = new RelayCommand(async () => await CommitVersionAsync(),
+        CommitVersionCommand = new AsyncRelayCommand(CommitVersionAsync,
             () => SelectedRepo?.Info.IsGitRepo == true && SelectedRepo?.Info.HasVersionFile == true && !IsRunning);
-        CreateTagCommand     = new RelayCommand(async () => await CreateTagAsync(),
+        CreateTagCommand     = new AsyncRelayCommand(CreateTagAsync,
             () => SelectedRepo?.Info.IsGitRepo == true && !IsRunning);
-        PushTagCommand       = new RelayCommand(async () => await PushTagAsync(),
+        PushTagCommand       = new AsyncRelayCommand(PushTagAsync,
             () => SelectedRepo?.Info.IsGitRepo == true && !IsRunning);
 
         CheckAllCommand      = new RelayCommand(() => { foreach (var r in Repos) r.IsChecked = true; });
         UncheckAllCommand    = new RelayCommand(() => { foreach (var r in Repos) r.IsChecked = false; });
-        ApplySelectedCommand = new RelayCommand(async () => await ApplySelectedAsync(),
+        ApplySelectedCommand = new AsyncRelayCommand(ApplySelectedAsync,
             () => Repos.Any(r => r.IsChecked) && !IsRunning);
         SetVersionToCheckedCommand = new RelayCommand(SetVersionToChecked,
             () => SelectedRepo != null && Repos.Any(r => r.IsChecked) && !IsRunning);
@@ -293,9 +287,5 @@ public class VersionManagerViewModel : INotifyPropertyChanged
     {
         lock (_outputLock) OutputLines.Add(line);
     }
-
-    public event PropertyChangedEventHandler? PropertyChanged;
-    protected void OnPropertyChanged([CallerMemberName] string? name = null)
-        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }
 

@@ -1,7 +1,5 @@
 using System.Collections.ObjectModel;
-using System.ComponentModel;
 using System.IO;
-using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Input;
 using Microsoft.Win32;
@@ -11,7 +9,7 @@ using RepoForge.Services;
 namespace RepoForge.ViewModels;
 
 /// <summary>Per-project editing ViewModel used inside ProjectManagerWindow.</summary>
-public class ProjectManagerItemViewModel : INotifyPropertyChanged
+public class ProjectManagerItemViewModel : ViewModelBase
 {
     private bool _isSelected;
     private string _selectedConfiguration;
@@ -29,7 +27,7 @@ public class ProjectManagerItemViewModel : INotifyPropertyChanged
     public bool IsSelected
     {
         get => _isSelected;
-        set { _isSelected = value; OnPropertyChanged(); }
+        set => SetField(ref _isSelected, value);
     }
 
     /// <summary>Automatically true when <see cref="FilePath"/> is a directory (no project file to build).</summary>
@@ -38,7 +36,7 @@ public class ProjectManagerItemViewModel : INotifyPropertyChanged
     public string SelectedConfiguration
     {
         get => _selectedConfiguration;
-        set { _selectedConfiguration = value; OnPropertyChanged(); }
+        set => SetField(ref _selectedConfiguration, value);
     }
 
     public ObservableCollection<string> AvailableConfigurations { get; }
@@ -48,7 +46,7 @@ public class ProjectManagerItemViewModel : INotifyPropertyChanged
     public ScriptEntryViewModel? SelectedScript
     {
         get => _selectedScript;
-        set { _selectedScript = value; OnPropertyChanged(); }
+        set => SetField(ref _selectedScript, value);
     }
 
     public ICommand AddScriptCommand { get; }
@@ -61,19 +59,19 @@ public class ProjectManagerItemViewModel : INotifyPropertyChanged
     public string TemplateFilePath
     {
         get => _templateFilePath;
-        set { _templateFilePath = value; OnPropertyChanged(); ReloadTemplateContent(); }
+        set { if (SetField(ref _templateFilePath, value)) ReloadTemplateContent(); }
     }
 
     public string TemplateOutputFile
     {
         get => _templateOutputFile;
-        set { _templateOutputFile = value; OnPropertyChanged(); }
+        set => SetField(ref _templateOutputFile, value);
     }
 
     public string TemplateContent
     {
         get => _templateContent;
-        set { _templateContent = value; OnPropertyChanged(); }
+        set => SetField(ref _templateContent, value);
     }
 
     public ICommand BrowseTemplateFileCommand { get; }
@@ -198,14 +196,10 @@ public class ProjectManagerItemViewModel : INotifyPropertyChanged
         FilePath = _templateFilePath,
         OutputFile = _templateOutputFile
     };
-
-    public event PropertyChangedEventHandler? PropertyChanged;
-    protected void OnPropertyChanged([CallerMemberName] string? name = null)
-        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }
 
 /// <summary>ViewModel for the unified Project Manager window.</summary>
-public class ProjectManagerViewModel : INotifyPropertyChanged
+public class ProjectManagerViewModel : ViewModelBase
 {
     private ProjectManagerItemViewModel? _selectedProject;
     private string? _selectedAvailable;
@@ -236,13 +230,13 @@ public class ProjectManagerViewModel : INotifyPropertyChanged
     public string? SelectedAvailable
     {
         get => _selectedAvailable;
-        set { _selectedAvailable = value; OnPropertyChanged(); }
+        set => SetField(ref _selectedAvailable, value);
     }
 
     public string? SelectedDependent
     {
         get => _selectedDependent;
-        set { _selectedDependent = value; OnPropertyChanged(); }
+        set => SetField(ref _selectedDependent, value);
     }
 
     public ICommand AddProjectCommand { get; }
@@ -430,8 +424,4 @@ public class ProjectManagerViewModel : INotifyPropertyChanged
             p.SaveTemplateContent();
         }
     }
-
-    public event PropertyChangedEventHandler? PropertyChanged;
-    protected void OnPropertyChanged([CallerMemberName] string? name = null)
-        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }

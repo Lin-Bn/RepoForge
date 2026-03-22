@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
-using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Data;
 using System.Windows.Input;
@@ -11,7 +10,7 @@ using RepoForge.Views;
 
 namespace RepoForge.ViewModels;
 
-public class MainViewModel : INotifyPropertyChanged
+public class MainViewModel : ViewModelBase
 {
     private readonly ProjectConfigService _configService = new();
     private readonly BuildService _buildService = new();
@@ -32,13 +31,7 @@ public class MainViewModel : INotifyPropertyChanged
     public string GlobalConfiguration
     {
         get => _globalConfiguration;
-        set
-        {
-            if (_globalConfiguration == value) return;
-            _globalConfiguration = value;
-            OnPropertyChanged();
-            ApplyGlobalConfig();
-        }
+        set { if (SetField(ref _globalConfiguration, value)) ApplyGlobalConfig(); }
     }
 
     public ProjectItem? SelectedProject
@@ -50,13 +43,13 @@ public class MainViewModel : INotifyPropertyChanged
     public bool IsBuilding
     {
         get => _isBuilding;
-        set { _isBuilding = value; OnPropertyChanged(); }
+        set => SetField(ref _isBuilding, value);
     }
 
     public bool IsGitRunning
     {
         get => _isGitRunning;
-        set { _isGitRunning = value; OnPropertyChanged(); }
+        set => SetField(ref _isGitRunning, value);
     }
 
     public VersionManagerViewModel? VersionVM
@@ -94,14 +87,14 @@ public class MainViewModel : INotifyPropertyChanged
     public MainViewModel()
     {
         OpenProjectManagerCommand = new RelayCommand(OpenProjectManager, () => !IsBuilding && !IsGitRunning);
-        RunScriptsCommand = new RelayCommand(async () => await RunScriptsWithDialogAsync(), () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
-        BuildCommand    = new RelayCommand(async () => await BuildAsync(),                  () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
-        RebuildCommand  = new RelayCommand(async () => await BuildAsync(rebuild: true),      () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
+        RunScriptsCommand = new AsyncRelayCommand(RunScriptsWithDialogAsync, () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
+        BuildCommand    = new AsyncRelayCommand(() => BuildAsync(),                () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
+        RebuildCommand  = new AsyncRelayCommand(() => BuildAsync(rebuild: true),  () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
         CancelBuildCommand = new RelayCommand(CancelBuild, () => IsBuilding || IsGitRunning);
         ClearOutputCommand = new RelayCommand(() => { lock (_outputLinesLock) OutputLines.Clear(); }, () => OutputLines.Count > 0);
-        GitPullCommand           = new RelayCommand(async () => await GitPullAsync(),
+        GitPullCommand         = new AsyncRelayCommand(GitPullAsync,
                 () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
-        LoadVersionDataCommand   = new RelayCommand(async () => await LoadVersionDataAsync(),
+        LoadVersionDataCommand = new AsyncRelayCommand(LoadVersionDataAsync,
                 () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
 
         BindingOperations.EnableCollectionSynchronization(OutputLines, _outputLinesLock);
@@ -403,10 +396,6 @@ public class MainViewModel : INotifyPropertyChanged
         };
         _configService.Save(config);
     }
-
-    public event PropertyChangedEventHandler? PropertyChanged;
-    protected void OnPropertyChanged([CallerMemberName] string? name = null)
-        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 
     private void WireScriptAutoSave(ProjectItem project)
     {

@@ -1,14 +1,12 @@
 using System.Collections.ObjectModel;
-using System.ComponentModel;
 using System.IO;
-using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using Microsoft.Win32;
 using RepoForge.Models;
 
 namespace RepoForge.ViewModels;
 
-public class ConfigurationArgumentEntry : INotifyPropertyChanged
+public class ConfigurationArgumentEntry : ViewModelBase
 {
     private string _arguments = string.Empty;
 
@@ -17,15 +15,11 @@ public class ConfigurationArgumentEntry : INotifyPropertyChanged
     public string Arguments
     {
         get => _arguments;
-        set { _arguments = value; OnPropertyChanged(); }
+        set => SetField(ref _arguments, value);
     }
-
-    public event PropertyChangedEventHandler? PropertyChanged;
-    protected void OnPropertyChanged([CallerMemberName] string? name = null)
-        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }
 
-public class ScriptEntryViewModel : INotifyPropertyChanged
+public class ScriptEntryViewModel : ViewModelBase
 {
     private string _name = "Script";
     private string _scriptPath = string.Empty;
@@ -35,19 +29,19 @@ public class ScriptEntryViewModel : INotifyPropertyChanged
     public string Name
     {
         get => _name;
-        set { _name = value; OnPropertyChanged(); }
+        set => SetField(ref _name, value);
     }
 
     public string ScriptPath
     {
         get => _scriptPath;
-        set { _scriptPath = value; OnPropertyChanged(); }
+        set => SetField(ref _scriptPath, value);
     }
 
     public bool RunAfterBuild
     {
         get => _runAfterBuild;
-        set { _runAfterBuild = value; OnPropertyChanged(); }
+        set => SetField(ref _runAfterBuild, value);
     }
 
     public ObservableCollection<ConfigurationArgumentEntry> ConfigurationArguments { get; } = [];
@@ -99,8 +93,4 @@ public class ScriptEntryViewModel : INotifyPropertyChanged
                 entry.Arguments[arg.Configuration] = arg.Arguments;
         return entry;
     }
-
-    public event PropertyChangedEventHandler? PropertyChanged;
-    protected void OnPropertyChanged([CallerMemberName] string? name = null)
-        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }
