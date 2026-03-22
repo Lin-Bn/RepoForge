@@ -82,7 +82,7 @@ namespace RepoForge
             {
                 for (int i = 0; i < vm.OutputLines.Count; i++)
                 {
-                    if (vm.OutputLines[i].Contains(term, StringComparison.OrdinalIgnoreCase))
+                    if (vm.OutputLines[i].Text.Contains(term, StringComparison.OrdinalIgnoreCase))
                         _searchResults.Add(i);
                 }
             }

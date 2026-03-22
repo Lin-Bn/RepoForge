@@ -58,7 +58,7 @@ public static class ScriptService
             return process.ExitCode == 0;
         }
         catch (OperationCanceledException)
-        {
+        { 
             return false;
         }
         catch (Exception ex)

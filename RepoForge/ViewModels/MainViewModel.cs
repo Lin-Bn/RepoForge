@@ -25,7 +25,7 @@ public class MainViewModel : INotifyPropertyChanged
     private string _globalConfiguration = "Debug";
 
     public ObservableCollection<ProjectItem> Projects { get; } = [];
-    public ObservableCollection<string> OutputLines { get; } = [];
+    public ObservableCollection<OutputLine> OutputLines { get; } = [];
     public ObservableCollection<string> GlobalConfigurations { get; } = ["Debug", "Release"];
 
     public string GlobalConfiguration
@@ -340,7 +340,7 @@ public class MainViewModel : INotifyPropertyChanged
     private void AppendOutput(string line)
     {
         lock (_outputLinesLock)
-            OutputLines.Add(line);
+            OutputLines.Add(OutputLine.From(line));
     }
 
     private void LoadProjects()

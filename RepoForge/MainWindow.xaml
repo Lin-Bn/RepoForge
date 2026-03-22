@@ -297,6 +297,11 @@
                          VirtualizingPanel.IsVirtualizing="True"
                          VirtualizingPanel.VirtualizationMode="Recycling"
                          ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Text}" TextWrapping="NoWrap"/>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
                     <ListBox.ItemContainerStyle>
                         <Style TargetType="ListBoxItem">
                             <Setter Property="Padding" Value="4,1"/>
@@ -308,6 +313,32 @@
                                 <Trigger Property="IsSelected" Value="True">
                                     <Setter Property="Background" Value="#264F78"/>
                                 </Trigger>
+                                <DataTrigger Binding="{Binding Type}" Value="Error">
+                                    <Setter Property="Foreground" Value="#F48771"/>
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Type}" Value="Warning">
+                                    <Setter Property="Foreground" Value="#D7BA7D"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Type}" Value="Success">
+                                    <Setter Property="Foreground" Value="#4EC994"/>
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Type}" Value="Heading">
+                                    <Setter Property="Foreground" Value="#4FC1FF"/>
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                    <Setter Property="Padding" Value="4,3,4,1"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Type}" Value="Info">
+                                    <Setter Property="Foreground" Value="#9CDCFE"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Type}" Value="Separator">
+                                    <Setter Property="Foreground" Value="#383838"/>
+                                    <Setter Property="Padding" Value="4,3"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Type}" Value="Empty">
+                                    <Setter Property="Padding" Value="4,3"/>
+                                </DataTrigger>
                             </Style.Triggers>
                         </Style>
                     </ListBox.ItemContainerStyle>
