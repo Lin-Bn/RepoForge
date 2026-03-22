@@ -13,6 +13,7 @@ public class ProjectItem : INotifyPropertyChanged
     private BuildStatus _buildStatus = BuildStatus.Idle;
     private string _selectedConfiguration = "Debug|Any CPU";
     private GitStatus _gitStatus = GitStatus.Idle;
+    private bool _isScriptsExpanded;
 
     public string Name
     {
@@ -51,6 +52,12 @@ public class ProjectItem : INotifyPropertyChanged
     {
         get => _gitStatus;
         set { _gitStatus = value; OnPropertyChanged(); }
+    }
+
+    public bool IsScriptsExpanded
+    {
+        get => _isScriptsExpanded;
+        set { if (_isScriptsExpanded == value) return; _isScriptsExpanded = value; OnPropertyChanged(); }
     }
 
     public ObservableCollection<string> AvailableConfigurations { get; } = ["Debug|Any CPU", "Release|Any CPU"];
