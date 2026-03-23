@@ -6,6 +6,9 @@ using RepoForge.Services;
 
 namespace RepoForge.ViewModels;
 
+/// <summary>A single row shown in the Apply confirmation dialog.</summary>
+public sealed record RepoApplyRow(string RepoName, string TagName);
+
 /// <summary>Wraps a <see cref="RepoVersionInfo"/> with a selection checkbox for batch operations.</summary>
 public class RepoRowViewModel : ViewModelBase
 {
@@ -69,6 +72,13 @@ public class VersionManagerViewModel : ViewModelBase
     public ICommand ApplySelectedCommand { get; }
     public ICommand SetVersionToCheckedCommand { get; }
     public ICommand CancelCommand        { get; }
+
+    /// <summary>
+    /// Optional callback invoked before Apply executes.
+    /// Receives the list of repos to process and the operation names.
+    /// Return <c>false</c> to abort.
+    /// </summary>
+    public Func<IReadOnlyList<RepoApplyRow>, IReadOnlyList<string>, bool>? ConfirmApply { get; set; }
 
     public VersionManagerViewModel(IEnumerable<RepoVersionInfo> repos)
     {
@@ -165,14 +175,23 @@ public class VersionManagerViewModel : ViewModelBase
     private async Task ApplySelectedAsync()
     {
         var selected = Repos.Where(r => r.IsChecked).ToList();
+        if (selected.Count == 0) return;
+
+        var ops = new List<string>();
+        if (DoSave)   ops.Add("Save");
+        if (DoCommit) ops.Add("Commit");
+        if (DoTag)    ops.Add("Create Tag");
+        if (DoPush)   ops.Add("Push");
+
+        if (ConfirmApply != null)
+        {
+            var preview = selected.Select(r => new RepoApplyRow(r.Info.RepoName, r.Info.TagName)).ToArray();
+            if (!ConfirmApply(preview, ops))
+                return;
+        }
+
         await RunExclusive(async ct =>
         {
-            var ops = new List<string>();
-            if (DoSave)   ops.Add("Save");
-            if (DoCommit) ops.Add("Commit");
-            if (DoTag)    ops.Add("Create Tag");
-            if (DoPush)   ops.Add("Push");
-
             AppendOutput(new string('─', 60));
             AppendOutput($"Apply — {selected.Count} repo(s)   |   {string.Join(" · ", ops)}");
             AppendOutput(new string('─', 60));

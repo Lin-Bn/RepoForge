@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using RepoForge.ViewModels;
+using RepoForge.Views;
 
 namespace RepoForge
 {
@@ -143,6 +144,11 @@ namespace RepoForge
             if (vm.VersionVM != null)
             {
                 vm.VersionVM.OutputLines.CollectionChanged += OnVersionOutputLinesChanged;
+                vm.VersionVM.ConfirmApply = (items, ops) =>
+                {
+                    var dlg = new ApplyConfirmWindow(items, ops) { Owner = this };
+                    return dlg.ShowDialog() == true;
+                };
                 MainTabControl.SelectedIndex = 1;
             }
         }
