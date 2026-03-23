@@ -95,6 +95,12 @@ public class MainViewModel : ViewModelBase
     public ICommand GitPullCommand { get; }
     public ICommand LoadVersionDataCommand { get; }
 
+    /// <summary>
+    /// Optional callback invoked before Build, Rebuild, or Run Scripts executes.
+    /// Return <c>false</c> to abort.
+    /// </summary>
+    public Func<OperationConfirmArgs, bool>? ConfirmOperation { get; set; }
+
     public MainViewModel()
     {
         OpenProjectManagerCommand = new RelayCommand(OpenProjectManager, () => !IsBuilding && !IsGitRunning);
@@ -149,6 +155,18 @@ public class MainViewModel : ViewModelBase
         {
             AppendOutput("No scripts are checked for running. Check scripts in the project list or use Scripts to configure them.");
             return;
+        }
+
+        if (ConfirmOperation != null)
+        {
+            var rows = projectsWithScripts
+                .SelectMany(x => x.Scripts.Select(s => new OperationConfirmRow(x.Project.Name, s.Name)))
+                .ToArray();
+            if (!ConfirmOperation(new OperationConfirmArgs(
+                    "Confirm Run Scripts",
+                    $"{rows.Length} script(s) across {projectsWithScripts.Count} project(s) will be run:",
+                    "Project", "Script", rows)))
+                return;
         }
 
         IsBuilding = true;
@@ -245,6 +263,45 @@ public class MainViewModel : ViewModelBase
             return;
         }
 
+        // Sort before confirming so the dialog shows the real build order
+        List<ProjectItem> ordered;
+        try
+        {
+            var projectMap = Projects.ToDictionary(p => p.Name, StringComparer.OrdinalIgnoreCase);
+            ordered = TopologicalSorter.Sort(selected, p =>
+                p.DependencyNames
+                    .Where(d => projectMap.ContainsKey(d))
+                    .Select(d => projectMap[d])
+                    .Where(selected.Contains));
+        }
+        catch (InvalidOperationException ex)
+        {
+            AppendOutput($"[ERROR] {ex.Message}");
+            return;
+        }
+
+        if (ConfirmOperation != null)
+        {
+            var rows = ordered
+                .Select(p =>
+                {
+                    var scripts = p.Scripts
+                        .Where(s => s.RunAfterBuild && !string.IsNullOrWhiteSpace(s.ScriptPath))
+                        .Select(s => s.Name)
+                        .ToList();
+                    return new OperationConfirmRow(
+                        p.Name,
+                        p.SelectedConfiguration,
+                        scripts.Count > 0 ? string.Join(", ", scripts) : "—");
+                })
+                .ToArray();
+            if (!ConfirmOperation(new OperationConfirmArgs(
+                    rebuild ? "Confirm Rebuild" : "Confirm Build",
+                    $"{ordered.Count} project(s) will be {(rebuild ? "rebuilt" : "built")} in the following order:",
+                    "Project", "Configuration", rows, "Post-build Scripts")))
+                return;
+        }
+
         IsBuilding = true;
         lock (_outputLinesLock) OutputLines.Clear();
         _cts = new CancellationTokenSource();
@@ -254,22 +311,6 @@ public class MainViewModel : ViewModelBase
             foreach (var p in Projects) p.BuildStatus = BuildStatus.Idle;
             foreach (var p in Projects.Where(p => p.IsSelected && p.GitOnly))
                 p.BuildStatus = BuildStatus.Skipped;
-
-            List<ProjectItem> ordered;
-            try
-            {
-                var projectMap = Projects.ToDictionary(p => p.Name, StringComparer.OrdinalIgnoreCase);
-                ordered = TopologicalSorter.Sort(selected, p =>
-                    p.DependencyNames
-                        .Where(d => projectMap.ContainsKey(d))
-                        .Select(d => projectMap[d])
-                        .Where(selected.Contains));
-            }
-            catch (InvalidOperationException ex)
-            {
-                AppendOutput($"[ERROR] {ex.Message}");
-                return;
-            }
 
             AppendOutput($"{(rebuild ? "Rebuild" : "Build")} order: {string.Join(" → ", ordered.Select(p => p.Name))}");
             AppendOutput(new string('─', 60));

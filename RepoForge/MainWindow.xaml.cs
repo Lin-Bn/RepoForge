@@ -24,6 +24,12 @@ namespace RepoForge
             vm.PropertyChanged += OnVmPropertyChanged;
             OutputListBox.Loaded += (_, _) => _outputScrollViewer = FindScrollViewer(OutputListBox);
 
+            vm.ConfirmOperation = args =>
+            {
+                var dlg = new OperationConfirmWindow(args) { Owner = this };
+                return dlg.ShowDialog() == true;
+            };
+
             KeyDown += OnWindowKeyDown;
             SearchBox.TextChanged += (_, _) => PerformSearch();
             SearchBox.KeyDown += OnSearchBoxKeyDown;
