@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using RepoForge.Models;
@@ -7,6 +8,11 @@ namespace RepoForge.Services;
 
 public static class ScriptService
 {
+    static ScriptService()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+    }
+
     public static async Task<bool> RunScriptAsync(
         ScriptEntry script,
         string configuration,
@@ -18,21 +24,26 @@ public static class ScriptService
         args = string.IsNullOrWhiteSpace(args) ? string.Empty : args.Trim();
 
         string executor, executorArgs;
+        Encoding outputEncoding;
         var ext = Path.GetExtension(script.ScriptPath).ToLowerInvariant();
         if (ext == ".ps1")
         {
             executor = "powershell.exe";
             executorArgs = $"-NonInteractive -ExecutionPolicy Bypass -File \"{script.ScriptPath}\" {args}".Trim();
+            outputEncoding = Encoding.UTF8;
         }
         else if (ext is ".bat" or ".cmd")
         {
             executor = "cmd.exe";
             executorArgs = $"/c \"{script.ScriptPath}\" {args}".Trim();
+            // cmd.exe uses the system OEM code page (e.g. GBK/936 on Chinese Windows)
+            outputEncoding = Encoding.GetEncoding(CultureInfo.CurrentCulture.TextInfo.OEMCodePage);
         }
         else
         {
             executor = script.ScriptPath;
             executorArgs = args;
+            outputEncoding = Encoding.UTF8;
         }
 
         var scriptDirectory = Path.GetDirectoryName(script.ScriptPath) ?? workingDirectory;
@@ -42,8 +53,8 @@ public static class ScriptService
             RedirectStandardError = true,
             UseShellExecute = false,
             CreateNoWindow = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
+            StandardOutputEncoding = outputEncoding,
+            StandardErrorEncoding = outputEncoding,
             WorkingDirectory = scriptDirectory
         };
 
