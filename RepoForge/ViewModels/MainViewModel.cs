@@ -23,6 +23,7 @@ public class MainViewModel : ViewModelBase
     private string _globalConfiguration = "Debug";
     private VersionManagerViewModel? _versionVM;
     private HashSet<string>? _lastLoadedProjectNames;
+    private bool _isVersionTabActive;
 
     public ObservableCollection<ProjectItem> Projects { get; } = [];
     public ObservableCollection<OutputLine> OutputLines { get; } = [];
@@ -75,6 +76,16 @@ public class MainViewModel : ViewModelBase
 
     public bool HasVersionVM => _versionVM != null;
 
+    public bool IsVersionTabActive
+    {
+        get => _isVersionTabActive;
+        set
+        {
+            if (SetField(ref _isVersionTabActive, value) && value)
+                _ = LoadVersionDataAsync();
+        }
+    }
+
     public ICommand OpenProjectManagerCommand { get; }
     public ICommand RunScriptsCommand { get; }
     public ICommand BuildCommand { get; }
@@ -117,6 +128,7 @@ public class MainViewModel : ViewModelBase
         foreach (var item in items)
         {
             WireScriptAutoSave(item);
+            WireVersionLoad(item);
             Projects.Add(item);
         }
         SelectedProject = Projects.FirstOrDefault();
@@ -332,6 +344,7 @@ public class MainViewModel : ViewModelBase
             foreach (var s in entry.Scripts)
                 item.Scripts.Add(s);
             WireScriptAutoSave(item);
+            WireVersionLoad(item);
             Projects.Add(item);
         }
         RefreshGlobalConfigurations();
@@ -438,5 +451,16 @@ public class MainViewModel : ViewModelBase
     {
         if (e.PropertyName == nameof(ScriptEntry.RunAfterBuild))
             SaveProjects();
+    }
+
+    private void WireVersionLoad(ProjectItem project)
+    {
+        project.PropertyChanged += OnProjectIsSelectedForLoad;
+    }
+
+    private void OnProjectIsSelectedForLoad(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ProjectItem.IsSelected) && IsVersionTabActive)
+            _ = LoadVersionDataAsync();
     }
 }

@@ -34,9 +34,8 @@ namespace RepoForge
 
         private void OnMainTabControlSelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (MainTabControl.SelectedIndex == 1 && DataContext is MainViewModel vm
-                && vm.LoadVersionDataCommand.CanExecute(null))
-                vm.LoadVersionDataCommand.Execute(null);
+            if (DataContext is MainViewModel vm)
+                vm.IsVersionTabActive = MainTabControl.SelectedIndex == 1;
         }
 
         private void OnWindowKeyDown(object sender, KeyEventArgs e)
