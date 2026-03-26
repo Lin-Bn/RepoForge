@@ -14,6 +14,7 @@ public class ProjectItem : INotifyPropertyChanged
     private string _selectedConfiguration = "Debug|Any CPU";
     private GitStatus _gitStatus = GitStatus.Idle;
     private bool _isScriptsExpanded;
+    private bool _doBuild = true;
 
     public string Name
     {
@@ -24,7 +25,7 @@ public class ProjectItem : INotifyPropertyChanged
     public string FilePath
     {
         get => _filePath;
-        set { _filePath = value; OnPropertyChanged(); }
+        set { _filePath = value; OnPropertyChanged(); OnPropertyChanged(nameof(GitOnly)); OnPropertyChanged(nameof(DoBuild)); }
     }
 
     public bool IsSelected
@@ -58,6 +59,12 @@ public class ProjectItem : INotifyPropertyChanged
     {
         get => _isScriptsExpanded;
         set { if (_isScriptsExpanded == value) return; _isScriptsExpanded = value; OnPropertyChanged(); }
+    }
+
+    public bool DoBuild
+    {
+        get => _doBuild;
+        set { _doBuild = value; OnPropertyChanged(); }
     }
 
     public ObservableCollection<string> AvailableConfigurations { get; } = ["Debug|Any CPU", "Release|Any CPU"];

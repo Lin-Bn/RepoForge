@@ -113,12 +113,16 @@ public class BuildService
             process.ErrorDataReceived += (_, e) => { if (e.Data != null) onOutput($"[ERR] {e.Data}"); };
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
-            await process.WaitForExitAsync(cancellationToken);
-            return process.ExitCode == 0;
-        }
-        catch (OperationCanceledException)
-        {
-            return false;
+            try
+            {
+                await process.WaitForExitAsync(cancellationToken);
+                return process.ExitCode == 0;
+            }
+            catch (OperationCanceledException)
+            {
+                try { process.Kill(entireProcessTree: true); } catch { }
+                return false;
+            }
         }
         catch (Exception ex)
         {

@@ -79,44 +79,57 @@
                                           VerticalAlignment="Center"
                                           Margin="0,0,6,0"/>
                                 <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding Name}" FontWeight="Medium"/>
-                                    <TextBlock Text="{Binding FilePath}"
-                                               FontSize="10"
-                                               Foreground="#888888"
-                                               TextTrimming="CharacterEllipsis"
+                                    <TextBlock Text="{Binding Name}" FontWeight="Medium"
                                                ToolTip="{Binding FilePath}"/>
-                                    <ComboBox ItemsSource="{Binding AvailableConfigurations}"
-                                              SelectedItem="{Binding SelectedConfiguration}"
-                                              FontSize="10"
-                                              Padding="3,1"
-                                              Margin="0,3,0,0"
-                                              HorizontalAlignment="Left">
-                                        <ComboBox.Style>
-                                            <Style TargetType="ComboBox">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding GitOnly}" Value="True">
-                                                        <Setter Property="Visibility" Value="Collapsed"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </ComboBox.Style>
-                                    </ComboBox>
-                                    <TextBlock Text="⭐ Git Only"
-                                               FontSize="10"
-                                               Foreground="#1565C0"
-                                               FontStyle="Italic"
-                                               Margin="0,3,0,0">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Visibility" Value="Collapsed"/>
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding GitOnly}" Value="True">
-                                                        <Setter Property="Visibility" Value="Visible"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
+                                    <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                                        <CheckBox IsChecked="{Binding DoBuild}"
+                                                  VerticalAlignment="Center"
+                                                  Margin="0,0,4,0"
+                                                  ToolTip="Include this project in build">
+                                            <CheckBox.Style>
+                                                <Style TargetType="CheckBox">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding GitOnly}" Value="True">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </CheckBox.Style>
+                                            <TextBlock Text="Build" FontSize="10"/>
+                                        </CheckBox>
+                                        <ComboBox ItemsSource="{Binding AvailableConfigurations}"
+                                                  SelectedItem="{Binding SelectedConfiguration}"
+                                                  FontSize="10"
+                                                  Padding="3,1"
+                                                  HorizontalAlignment="Left">
+                                            <ComboBox.Style>
+                                                <Style TargetType="ComboBox">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding GitOnly}" Value="True">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </ComboBox.Style>
+                                        </ComboBox>
+                                        <TextBlock Text="⭐ Git Only"
+                                                   FontSize="10"
+                                                   Foreground="#1565C0"
+                                                   FontStyle="Italic"
+                                                   VerticalAlignment="Center"
+                                                   Margin="2,0,0,0">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding GitOnly}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </StackPanel>
                                     <!-- Scripts quick-toggle: visible only when scripts exist -->
                                     <Expander IsExpanded="{Binding IsScriptsExpanded}"
                                               Margin="0,4,0,0">

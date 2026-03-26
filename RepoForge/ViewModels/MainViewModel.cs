@@ -256,23 +256,28 @@ public class MainViewModel : ViewModelBase
 
     private async Task BuildAsync(bool rebuild = false)
     {
-        var selected = Projects.Where(p => p.IsSelected && !p.GitOnly).ToList();
-        if (selected.Count == 0)
+        var allSelected = Projects.Where(p => p.IsSelected).ToList();
+        var toBuild = allSelected.Where(p => !p.GitOnly && p.DoBuild).ToList();
+        var scriptsOnly = allSelected
+            .Where(p => !p.GitOnly && !p.DoBuild &&
+                        p.Scripts.Any(s => s.RunAfterBuild && !string.IsNullOrWhiteSpace(s.ScriptPath)))
+            .ToList();
+
+        if (toBuild.Count == 0 && scriptsOnly.Count == 0)
         {
-            AppendOutput("No projects selected for build.");
+            AppendOutput("No projects selected for build or scripts.");
             return;
         }
 
-        // Sort before confirming so the dialog shows the real build order
         List<ProjectItem> ordered;
         try
         {
             var projectMap = Projects.ToDictionary(p => p.Name, StringComparer.OrdinalIgnoreCase);
-            ordered = TopologicalSorter.Sort(selected, p =>
+            ordered = TopologicalSorter.Sort(toBuild, p =>
                 p.DependencyNames
                     .Where(d => projectMap.ContainsKey(d))
                     .Select(d => projectMap[d])
-                    .Where(selected.Contains));
+                    .Where(toBuild.Contains));
         }
         catch (InvalidOperationException ex)
         {
@@ -282,23 +287,30 @@ public class MainViewModel : ViewModelBase
 
         if (ConfirmOperation != null)
         {
-            var rows = ordered
-                .Select(p =>
-                {
-                    var scripts = p.Scripts
-                        .Where(s => s.RunAfterBuild && !string.IsNullOrWhiteSpace(s.ScriptPath))
-                        .Select(s => s.Name)
-                        .ToList();
-                    return new OperationConfirmRow(
-                        p.Name,
-                        p.SelectedConfiguration,
-                        scripts.Count > 0 ? string.Join(", ", scripts) : "—");
-                })
-                .ToArray();
+            var buildRows = ordered.Select(p =>
+            {
+                var scripts = p.Scripts
+                    .Where(s => s.RunAfterBuild && !string.IsNullOrWhiteSpace(s.ScriptPath))
+                    .Select(s => s.Name).ToList();
+                return new OperationConfirmRow(
+                    p.Name, p.SelectedConfiguration,
+                    scripts.Count > 0 ? string.Join(", ", scripts) : "—");
+            });
+            var scriptRows = scriptsOnly.Select(p =>
+            {
+                var scripts = p.Scripts
+                    .Where(s => s.RunAfterBuild && !string.IsNullOrWhiteSpace(s.ScriptPath))
+                    .Select(s => s.Name).ToList();
+                return new OperationConfirmRow(p.Name, "Scripts Only", string.Join(", ", scripts));
+            });
+            var allRows = buildRows.Concat(scriptRows).ToArray();
+            var desc = ordered.Count > 0
+                ? $"{ordered.Count} project(s) will be {(rebuild ? "rebuilt" : "built")}" +
+                  (scriptsOnly.Count > 0 ? $", {scriptsOnly.Count} will run scripts only:" : " in the following order:")
+                : $"{scriptsOnly.Count} project(s) will run scripts only:";
             if (!ConfirmOperation(new OperationConfirmArgs(
                     rebuild ? "Confirm Rebuild" : "Confirm Build",
-                    $"{ordered.Count} project(s) will be {(rebuild ? "rebuilt" : "built")} in the following order:",
-                    "Project", "Configuration", rows, "Post-build Scripts")))
+                    desc, "Project", "Configuration", allRows, "Post-build Scripts")))
                 return;
         }
 
@@ -312,15 +324,45 @@ public class MainViewModel : ViewModelBase
             foreach (var p in Projects.Where(p => p.IsSelected && p.GitOnly))
                 p.BuildStatus = BuildStatus.Skipped;
 
-            AppendOutput($"{(rebuild ? "Rebuild" : "Build")} order: {string.Join(" → ", ordered.Select(p => p.Name))}");
-            AppendOutput(new string('─', 60));
+            if (ordered.Count > 0)
+            {
+                AppendOutput($"{(rebuild ? "Rebuild" : "Build")} order: {string.Join(" → ", ordered.Select(p => p.Name))}");
+                if (scriptsOnly.Count > 0)
+                    AppendOutput($"Scripts only: {string.Join(", ", scriptsOnly.Select(p => p.Name))}");
+                AppendOutput(new string('─', 60));
+                await _buildService.BuildAsync(ordered, AppendOutput, _cts.Token, rebuild);
+            }
 
-            await _buildService.BuildAsync(ordered, AppendOutput, _cts.Token, rebuild);
+            if (scriptsOnly.Count > 0 && !_cts.Token.IsCancellationRequested)
+            {
+                if (ordered.Count > 0) AppendOutput(string.Empty);
+                AppendOutput("Running scripts for script-only projects:");
+                AppendOutput(new string('─', 60));
+                foreach (var p in scriptsOnly)
+                {
+                    if (_cts.Token.IsCancellationRequested)
+                    {
+                        p.BuildStatus = BuildStatus.Skipped;
+                        continue;
+                    }
+                    p.BuildStatus = BuildStatus.Building;
+                    var scripts = p.Scripts
+                        .Where(s => s.RunAfterBuild && !string.IsNullOrWhiteSpace(s.ScriptPath))
+                        .ToList();
+                    await RunScriptsAsync(scripts, p);
+                    p.BuildStatus = _cts.Token.IsCancellationRequested
+                        ? BuildStatus.Skipped
+                        : BuildStatus.Success;
+                }
+            }
 
             AppendOutput(new string('─', 60));
-            int succeeded = ordered.Count(p => p.BuildStatus == BuildStatus.Success);
-            int failed    = ordered.Count(p => p.BuildStatus == BuildStatus.Failed);
-            AppendOutput($"{(rebuild ? "Rebuild" : "Build")} complete — {succeeded} succeeded, {failed} failed.");
+            int succeeded = ordered.Count(p => p.BuildStatus == BuildStatus.Success)
+                          + scriptsOnly.Count(p => p.BuildStatus == BuildStatus.Success);
+            int failed    = ordered.Count(p => p.BuildStatus == BuildStatus.Failed)
+                          + scriptsOnly.Count(p => p.BuildStatus == BuildStatus.Failed);
+            var label = rebuild ? "Rebuild" : (ordered.Count > 0 ? "Build" : "Script run");
+            AppendOutput($"{label} complete — {succeeded} succeeded, {failed} failed.");
         }
         finally
         {
@@ -376,7 +418,8 @@ public class MainViewModel : ViewModelBase
             {
                 Name = entry.Name,
                 FilePath = entry.FilePath,
-                IsSelected = entry.IsSelected
+                IsSelected = entry.IsSelected,
+                DoBuild = entry.DoBuild
             };
             foreach (var dep in entry.DependencyNames)
                 item.DependencyNames.Add(dep);
@@ -443,6 +486,7 @@ public class MainViewModel : ViewModelBase
                 Name = p.Name,
                 FilePath = p.FilePath,
                 IsSelected = p.IsSelected,
+                DoBuild = p.DoBuild,
                 SelectedConfiguration = p.SelectedConfiguration,
                 DependencyNames = [.. p.DependencyNames],
                 Scripts = [.. p.Scripts]
@@ -497,6 +541,13 @@ public class MainViewModel : ViewModelBase
     private void WireVersionLoad(ProjectItem project)
     {
         project.PropertyChanged += OnProjectIsSelectedForLoad;
+        project.PropertyChanged += OnProjectPropertyChanged;
+    }
+
+    private void OnProjectPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ProjectItem.DoBuild))
+            SaveProjects();
     }
 
     private void OnProjectIsSelectedForLoad(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
