@@ -99,8 +99,12 @@ public class MainViewModel : ViewModelBase
 
     public ICommand OpenProjectManagerCommand { get; }
     public ICommand BuildCommand { get; }
-    public ICommand RebuildCommand { get; }
     public ICommand CancelBuildCommand { get; }
+    public ICommand SelectAllCommand { get; }
+    public ICommand DeselectAllCommand { get; }
+    public ICommand InvertSelectionCommand { get; }
+    public ICommand SetAllBuildCommand { get; }
+    public ICommand SetAllRebuildCommand { get; }
     public ICommand ClearOutputCommand { get; }
     public ICommand GitPullCommand { get; }
     public ICommand ClearSummaryCommand { get; }
@@ -116,9 +120,13 @@ public class MainViewModel : ViewModelBase
     public MainViewModel()
     {
         OpenProjectManagerCommand = new RelayCommand(OpenProjectManager, () => !IsBuilding && !IsGitRunning);
-        BuildCommand    = new AsyncRelayCommand(() => BuildAsync(),                () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
-        RebuildCommand  = new AsyncRelayCommand(() => BuildAsync(rebuild: true),  () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
+        BuildCommand    = new AsyncRelayCommand(() => BuildAsync(), () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
         CancelBuildCommand = new RelayCommand(CancelBuild, () => IsBuilding || IsGitRunning);
+        SelectAllCommand       = new RelayCommand(() => { foreach (var p in Projects) p.IsSelected = true; });
+        DeselectAllCommand     = new RelayCommand(() => { foreach (var p in Projects) p.IsSelected = false; });
+        InvertSelectionCommand = new RelayCommand(() => { foreach (var p in Projects) p.IsSelected = !p.IsSelected; });
+        SetAllBuildCommand     = new RelayCommand(() => { foreach (var p in Projects.Where(p => !p.GitOnly)) p.DoBuild   = true; });
+        SetAllRebuildCommand   = new RelayCommand(() => { foreach (var p in Projects.Where(p => !p.GitOnly)) p.DoRebuild = true; });
         ClearOutputCommand = new RelayCommand(() => { lock (_outputLinesLock) OutputLines.Clear(); }, () => OutputLines.Count > 0);
         ClearSummaryCommand = new RelayCommand(ClearSummaries, () => SummaryEntries.Count > 0);
         GitPullCommand         = new AsyncRelayCommand(GitPullAsync,
@@ -250,12 +258,12 @@ public class MainViewModel : ViewModelBase
         VersionVM = new VersionManagerViewModel(repos);
     }
 
-    private async Task BuildAsync(bool rebuild = false)
+    private async Task BuildAsync()
     {
         var allSelected = Projects.Where(p => p.IsSelected).ToList();
-        var toBuild = allSelected.Where(p => !p.GitOnly && p.DoBuild).ToList();
+        var toBuild = allSelected.Where(p => !p.GitOnly && (p.DoBuild || p.DoRebuild)).ToList();
         var scriptsOnly = allSelected
-            .Where(p => !p.GitOnly && !p.DoBuild &&
+            .Where(p => !p.GitOnly && !p.DoBuild && !p.DoRebuild &&
                         p.Scripts.Any(s => s.RunAfterBuild && !string.IsNullOrWhiteSpace(s.ScriptPath)))
             .ToList();
 
@@ -301,11 +309,11 @@ public class MainViewModel : ViewModelBase
             });
             var allRows = buildRows.Concat(scriptRows).ToArray();
             var desc = ordered.Count > 0
-                ? $"{ordered.Count} project(s) will be {(rebuild ? "rebuilt" : "built")}" +
+                ? $"{ordered.Count} project(s) will be built/rebuilt" +
                   (scriptsOnly.Count > 0 ? $", {scriptsOnly.Count} will run scripts only:" : " in the following order:")
                 : $"{scriptsOnly.Count} project(s) will run scripts only:";
             if (!ConfirmOperation(new OperationConfirmArgs(
-                    rebuild ? "Confirm Rebuild" : "Confirm Build",
+                    "Confirm Run",
                     desc, "Project", "Configuration", allRows, "Post-build Scripts")))
                 return;
         }
@@ -323,7 +331,7 @@ public class MainViewModel : ViewModelBase
         _cts?.Dispose();
         _cts = new CancellationTokenSource();
         _ = RunElapsedTimerAsync(_cts.Token);
-        var run = BeginRun(rebuild ? "Rebuild" : (ordered.Count > 0 ? "Build" : "Script Run"));
+        var run = BeginRun(ordered.Count > 0 ? "Run" : "Script Run");
 
         // Pre-populate the entire expected tree before execution begins
         PhaseSummary? buildPhase = null;
@@ -331,11 +339,11 @@ public class MainViewModel : ViewModelBase
 
         if (ordered.Count > 0)
         {
-            buildPhase = BeginPhase(rebuild ? "Rebuild" : "Build");
+            buildPhase = BeginPhase("Build");
             foreach (var p in ordered)
             {
                 var bt = BeginTask(p.Name, OperationType.Build, buildPhase);
-                BeginStep("Compile", bt);
+                BeginStep(p.DoRebuild ? "Rebuild" : "Compile", bt);
                 foreach (var s in p.Scripts.Where(s => s.RunAfterBuild && !string.IsNullOrWhiteSpace(s.ScriptPath)))
                     BeginStep($"Script: {s.Name}", bt);
             }
@@ -361,11 +369,13 @@ public class MainViewModel : ViewModelBase
             if (buildPhase != null)
             {
                 buildPhase.Start();
-                AppendOutput($"{(rebuild ? "Rebuild" : "Build")} order: {string.Join(" → ", ordered.Select(p => p.Name))}");
+                AppendOutput($"Build order: {string.Join(" → ", ordered.Select(p => p.Name))}");
                 if (scriptsOnly.Count > 0)
                     AppendOutput($"Scripts only: {string.Join(", ", scriptsOnly.Select(p => p.Name))}");
                 AppendOutput(new string('─', 60));
-                await _buildService.BuildAsync(ordered, AppendOutput, _cts.Token, rebuild, AppendProjectBuildOutput,
+                await _buildService.BuildAsync(ordered, AppendOutput, _cts.Token,
+                    p => p.DoRebuild,
+                    AppendProjectBuildOutput,
                     onProjectStatus: HandleTaskStatus(OperationType.Build, buildPhase),
                     onProjectScriptOutput: AppendProjectScriptOutput,
                     onStepStatus: HandleStepStatus(buildPhase));
@@ -429,7 +439,7 @@ public class MainViewModel : ViewModelBase
                           + scriptsOnly.Count(p => p.BuildStatus == BuildStatus.Success);
             int failed    = ordered.Count(p => p.BuildStatus == BuildStatus.Failed)
                           + scriptsOnly.Count(p => p.BuildStatus == BuildStatus.Failed);
-            var label = rebuild ? "Rebuild" : (ordered.Count > 0 ? "Build" : "Script run");
+            var label = ordered.Count > 0 ? "Run" : "Script run";
             AppendOutput($"{label} complete — {succeeded} succeeded, {failed} failed.");
             run.CompleteFromPhases();
         }
@@ -710,7 +720,8 @@ public class MainViewModel : ViewModelBase
                 Name = entry.Name,
                 FilePath = entry.FilePath,
                 IsSelected = entry.IsSelected,
-                DoBuild = entry.DoBuild
+                DoBuild = entry.DoBuild,
+                DoRebuild = entry.DoRebuild
             };
             foreach (var dep in entry.DependencyNames)
                 item.DependencyNames.Add(dep);
@@ -781,6 +792,7 @@ public class MainViewModel : ViewModelBase
                 FilePath = p.FilePath,
                 IsSelected = p.IsSelected,
                 DoBuild = p.DoBuild,
+                DoRebuild = p.DoRebuild,
                 SelectedConfiguration = p.SelectedConfiguration,
                 DependencyNames = [.. p.DependencyNames],
                 Scripts = [.. p.Scripts]
@@ -840,7 +852,7 @@ public class MainViewModel : ViewModelBase
 
     private void OnProjectPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(ProjectItem.DoBuild))
+        if (e.PropertyName is nameof(ProjectItem.DoBuild) or nameof(ProjectItem.DoRebuild))
             SaveProjects();
     }
 

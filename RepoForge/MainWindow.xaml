@@ -43,16 +43,10 @@
                       Width="120" VerticalAlignment="Center"
                       ToolTip="Apply this configuration to all projects"/>
             <Separator/>
-            <Button Command="{Binding BuildCommand}" Padding="6,2" ToolTip="Build selected projects in dependency order">
+            <Button Command="{Binding BuildCommand}" Padding="6,2" ToolTip="Run build, rebuild, and scripts for selected projects">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="▶" Foreground="#2E7D32" Margin="0,0,4,0"/>
-                    <TextBlock Text="Build"/>
-                </StackPanel>
-            </Button>
-            <Button Command="{Binding RebuildCommand}" Padding="6,2" ToolTip="Clean and rebuild selected projects">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="🔄" Margin="0,0,4,0"/>
-                    <TextBlock Text="Rebuild"/>
+                    <TextBlock Text="Run"/>
                 </StackPanel>
             </Button>
             <Button Command="{Binding CancelBuildCommand}" Padding="6,2" ToolTip="Cancel current operation">
@@ -81,8 +75,24 @@
                         Background="#EEEEEE"
                         BorderBrush="#CCCCCC"
                         BorderThickness="0,0,0,1"
-                        Padding="8,5">
-                    <TextBlock Text="Projects" FontWeight="SemiBold"/>
+                        Padding="6,5">
+                    <StackPanel>
+                        <!-- Title + selection shortcuts -->
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Left" Text="Projects" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Command="{Binding SelectAllCommand}" Content="☑" Padding="4,1" Margin="1,0" FontSize="12" ToolTip="Select all"/>
+                                <Button Command="{Binding DeselectAllCommand}" Content="☐" Padding="4,1" Margin="1,0" FontSize="12" ToolTip="Deselect all"/>
+                                <Button Command="{Binding InvertSelectionCommand}" Content="⇅" Padding="4,1" Margin="1,0" FontSize="12" ToolTip="Invert selection"/>
+                            </StackPanel>
+                        </DockPanel>
+                        <!-- Batch build-mode row -->
+                        <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                            <TextBlock Text="Batch:" FontSize="10" Foreground="#777777" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <Button Command="{Binding SetAllBuildCommand}" Padding="7,2" Margin="0,0,3,0" FontSize="10" ToolTip="Set all projects to incremental build">▶ Build</Button>
+                            <Button Command="{Binding SetAllRebuildCommand}" Padding="7,2" FontSize="10" ToolTip="Set all projects to clean rebuild">🔄 Rebuild</Button>
+                        </StackPanel>
+                    </StackPanel>
                 </Border>
                 <ListView ItemsSource="{Binding Projects}"
                           SelectedItem="{Binding SelectedProject}"
@@ -143,7 +153,17 @@
                                 <TextBlock Grid.Row="0" Grid.Column="2"
                                            Text="{Binding Name}" FontWeight="Medium"
                                            VerticalAlignment="Center"
-                                           ToolTip="{Binding FilePath}"/>
+                                           ToolTip="{Binding FilePath}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsSelected}" Value="False">
+                                                    <Setter Property="Foreground" Value="#AAAAAA"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
                                 <TextBlock Grid.Row="0" Grid.Column="3"
                                            VerticalAlignment="Center"
                                            FontSize="11"
@@ -175,29 +195,22 @@
                                     </TextBlock.Style>
                                 </TextBlock>
 
-                                <!-- Row 1: Build checkbox + Config combo (col 2) -->
-                                <StackPanel Grid.Row="1" Grid.Column="2"
-                                            Orientation="Horizontal" Margin="0,3,0,0">
-                                    <CheckBox IsChecked="{Binding DoBuild}"
-                                              VerticalAlignment="Center"
-                                              Margin="0,0,4,0"
-                                              ToolTip="Include this project in build">
-                                        <CheckBox.Style>
-                                            <Style TargetType="CheckBox">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding GitOnly}" Value="True">
-                                                        <Setter Property="Visibility" Value="Collapsed"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </CheckBox.Style>
-                                        <TextBlock Text="Build" FontSize="10"/>
-                                    </CheckBox>
-                                    <ComboBox ItemsSource="{Binding AvailableConfigurations}"
+                                <!-- Row 1: Build mode + Config (col 2) -->
+                                <DockPanel Grid.Row="1" Grid.Column="2" Margin="0,3,0,0">
+                                    <DockPanel.Style>
+                                        <Style TargetType="DockPanel">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsSelected}" Value="False">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </DockPanel.Style>
+                                    <ComboBox DockPanel.Dock="Right"
+                                              ItemsSource="{Binding AvailableConfigurations}"
                                               SelectedItem="{Binding SelectedConfiguration}"
                                               FontSize="10"
-                                              Padding="3,1"
-                                              HorizontalAlignment="Left">
+                                              Padding="3,1">
                                         <ComboBox.Style>
                                             <Style TargetType="ComboBox">
                                                 <Style.Triggers>
@@ -208,32 +221,67 @@
                                             </Style>
                                         </ComboBox.Style>
                                     </ComboBox>
-                                    <TextBlock Text="⭐ Git Only"
-                                               FontSize="10"
-                                               Foreground="#1565C0"
-                                               FontStyle="Italic"
-                                               VerticalAlignment="Center"
-                                               Margin="2,0,0,0">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Visibility" Value="Collapsed"/>
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding GitOnly}" Value="True">
-                                                        <Setter Property="Visibility" Value="Visible"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
-                                </StackPanel>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <CheckBox IsChecked="{Binding DoBuild}"
+                                                  VerticalAlignment="Center"
+                                                  Margin="0,0,4,0"
+                                                  ToolTip="Include this project in build">
+                                            <CheckBox.Style>
+                                                <Style TargetType="CheckBox">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding GitOnly}" Value="True">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </CheckBox.Style>
+                                            <TextBlock Text="Build" FontSize="10"/>
+                                        </CheckBox>
+                                        <CheckBox IsChecked="{Binding DoRebuild}"
+                                                  VerticalAlignment="Center"
+                                                  Margin="0,0,4,0"
+                                                  ToolTip="Clean and rebuild this project (instead of incremental build)">
+                                            <CheckBox.Style>
+                                                <Style TargetType="CheckBox">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding GitOnly}" Value="True">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </CheckBox.Style>
+                                            <TextBlock Text="Rebuild" FontSize="10"/>
+                                        </CheckBox>
+                                        <TextBlock Text="⭐ Git Only"
+                                                   FontSize="10"
+                                                   Foreground="#1565C0"
+                                                   FontStyle="Italic"
+                                                   VerticalAlignment="Center"
+                                                   Margin="2,0,0,0">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding GitOnly}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </StackPanel>
+                                </DockPanel>
 
-                                <!-- Row 2: Scripts (col 2, hidden when none) -->
+                                <!-- Row 2: Scripts (col 2, hidden when none or not selected) -->
                                 <StackPanel Grid.Row="2" Grid.Column="2"
                                             Margin="0,4,0,0">
                                     <StackPanel.Style>
                                         <Style TargetType="StackPanel">
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding Scripts.Count}" Value="0">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsSelected}" Value="False">
                                                     <Setter Property="Visibility" Value="Collapsed"/>
                                                 </DataTrigger>
                                             </Style.Triggers>

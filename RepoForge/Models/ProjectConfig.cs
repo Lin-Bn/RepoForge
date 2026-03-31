@@ -13,5 +13,6 @@ public class ProjectEntry
     public string SelectedConfiguration { get; set; } = "Debug|Any CPU";
     public List<string> DependencyNames { get; set; } = [];
     public bool DoBuild { get; set; } = true;
+    public bool DoRebuild { get; set; } = false;
     public List<ScriptEntry> Scripts { get; set; } = [];
 }

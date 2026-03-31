@@ -16,6 +16,7 @@ public class ProjectItem : INotifyPropertyChanged
     private GitStatus _gitStatus = GitStatus.Idle;
     private bool _isScriptsExpanded;
     private bool _doBuild = true;
+    private bool _doRebuild = false;
 
     public string Name
     {
@@ -65,7 +66,25 @@ public class ProjectItem : INotifyPropertyChanged
     public bool DoBuild
     {
         get => _doBuild;
-        set { _doBuild = value; OnPropertyChanged(); }
+        set
+        {
+            if (_doBuild == value) return;
+            _doBuild = value;
+            OnPropertyChanged();
+            if (value) { _doRebuild = false; OnPropertyChanged(nameof(DoRebuild)); }
+        }
+    }
+
+    public bool DoRebuild
+    {
+        get => _doRebuild;
+        set
+        {
+            if (_doRebuild == value) return;
+            _doRebuild = value;
+            OnPropertyChanged();
+            if (value) { _doBuild = false; OnPropertyChanged(nameof(DoBuild)); }
+        }
     }
 
     public ObservableCollection<string> AvailableConfigurations { get; } = ["Debug|Any CPU", "Release|Any CPU"];

@@ -15,6 +15,8 @@ public class ProjectManagerItemViewModel : ViewModelBase
     private string _selectedConfiguration;
     private ScriptEntryViewModel? _selectedScript;
     private readonly string _projectDirectory;
+    private bool _doBuild;
+    private bool _doRebuild;
 
     // Version config
     private string _templateFilePath = "";
@@ -28,6 +30,18 @@ public class ProjectManagerItemViewModel : ViewModelBase
     {
         get => _isSelected;
         set => SetField(ref _isSelected, value);
+    }
+
+    public bool DoBuild
+    {
+        get => _doBuild;
+        set => SetField(ref _doBuild, value);
+    }
+
+    public bool DoRebuild
+    {
+        get => _doRebuild;
+        set => SetField(ref _doRebuild, value);
     }
 
     /// <summary>Automatically true when <see cref="FilePath"/> is a directory (no project file to build).</summary>
@@ -82,6 +96,8 @@ public class ProjectManagerItemViewModel : ViewModelBase
         Name = project.Name;
         FilePath = project.FilePath;
         _isSelected = project.IsSelected;
+        _doBuild = project.DoBuild;
+        _doRebuild = project.DoRebuild;
         _projectDirectory = project.GitOnly
             ? project.FilePath
             : Path.GetDirectoryName(project.FilePath) ?? string.Empty;
@@ -397,6 +413,8 @@ public class ProjectManagerViewModel : ViewModelBase
                 Name = p.Name,
                 FilePath = p.FilePath,
                 IsSelected = p.IsSelected,
+                DoBuild = p.DoBuild,
+                DoRebuild = p.DoRebuild,
                 SelectedConfiguration = p.SelectedConfiguration
             };
             item.AvailableConfigurations.Clear();

@@ -41,7 +41,8 @@ public class BuildService
         return "msbuild"; // fallback: 已在 PATH 中（如 Developer Command Prompt）
     }
     public async Task BuildAsync(IEnumerable<ProjectItem> orderedProjects,
-        Action<string> onOutput, CancellationToken cancellationToken = default, bool rebuild = false,
+        Action<string> onOutput, CancellationToken cancellationToken = default,
+        Func<ProjectItem, bool>? shouldRebuild = null,
         Action<string, ProjectItem>? onProjectOutput = null,
         Action<ProjectItem, OperationStatus>? onProjectStatus = null,
         Action<string, ProjectItem>? onProjectScriptOutput = null,
@@ -67,17 +68,19 @@ public class BuildService
                 continue;
             }
 
+            bool isRebuild = shouldRebuild?.Invoke(project) ?? false;
+            var compileName = isRebuild ? "Rebuild" : "Compile";
             project.BuildStatus = BuildStatus.Building;
             onProjectStatus?.Invoke(project, OperationStatus.Running);
-            output($"▶  Building: {project.Name}");
+            output($"▶  {(isRebuild ? "Rebuilding" : "Building")}: {project.Name}");
 
-            onStepStatus?.Invoke(project, "Compile", OperationStatus.Running);
-            bool success = await BuildProjectAsync(project.FilePath, project.SelectedConfiguration, output, cancellationToken, rebuild);
+            onStepStatus?.Invoke(project, compileName, OperationStatus.Running);
+            bool success = await BuildProjectAsync(project.FilePath, project.SelectedConfiguration, output, cancellationToken, isRebuild);
             project.BuildStatus = success ? BuildStatus.Success : BuildStatus.Failed;
             output(success
                 ? $"✔  {project.Name} — succeeded."
                 : $"✘  {project.Name} — FAILED.");
-            onStepStatus?.Invoke(project, "Compile", success ? OperationStatus.Succeeded : OperationStatus.Failed);
+            onStepStatus?.Invoke(project, compileName, success ? OperationStatus.Succeeded : OperationStatus.Failed);
 
             if (success)
             {
