@@ -11,9 +11,9 @@ namespace RepoForge.Models;
 /// </summary>
 public abstract class SummaryNode : INotifyPropertyChanged
 {
-    private OperationStatus _status = OperationStatus.Running;
+    private OperationStatus _status = OperationStatus.Pending;
     private TimeSpan _elapsed;
-    private readonly Stopwatch _stopwatch = Stopwatch.StartNew();
+    private readonly Stopwatch _stopwatch = new();
 
     public DateTime StartTime { get; } = DateTime.Now;
 
@@ -29,12 +29,13 @@ public abstract class SummaryNode : INotifyPropertyChanged
         set { _elapsed = value; OnPropertyChanged(); OnPropertyChanged(nameof(ElapsedText)); }
     }
 
-    public string ElapsedText => _elapsed.TotalHours >= 1
-        ? _elapsed.ToString(@"h\:mm\:ss")
-        : _elapsed.ToString(@"mm\:ss");
+    public string ElapsedText => _status == OperationStatus.Pending
+        ? "—"
+        : (_elapsed.TotalHours >= 1 ? _elapsed.ToString(@"h\:mm\:ss") : _elapsed.ToString(@"mm\:ss"));
 
     public string StatusIcon => _status switch
     {
+        OperationStatus.Pending   => "○",
         OperationStatus.Running   => "⏳",
         OperationStatus.Succeeded => "✔",
         OperationStatus.Failed    => "✘",
@@ -42,6 +43,13 @@ public abstract class SummaryNode : INotifyPropertyChanged
         OperationStatus.Skipped   => "⏭",
         _                         => ""
     };
+
+    /// <summary>Starts this node, transitioning it from Pending to Running.</summary>
+    public void Start()
+    {
+        _stopwatch.Restart();
+        Status = OperationStatus.Running;
+    }
 
     /// <summary>Marks this node finished and stops the timer.</summary>
     public void Complete(bool success)

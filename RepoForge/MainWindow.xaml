@@ -310,6 +310,9 @@
                             <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay, FallbackValue=True}"/>
                             <Setter Property="Padding" Value="2,1"/>
                             <Style.Triggers>
+                                <DataTrigger Binding="{Binding Status}" Value="Pending">
+                                    <Setter Property="Foreground" Value="#9E9E9E"/>
+                                </DataTrigger>
                                 <DataTrigger Binding="{Binding Status}" Value="Succeeded">
                                     <Setter Property="Foreground" Value="#2E7D32"/>
                                 </DataTrigger>

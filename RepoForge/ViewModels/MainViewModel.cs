@@ -175,7 +175,17 @@ public class MainViewModel : ViewModelBase
         {
             if (_cts!.Token.IsCancellationRequested) { allOk = false; break; }
             output($"📜  Running '{script.Name}'...");
-            StepSummary? step = task != null ? BeginStep($"Script: {script.Name}", task) : null;
+            StepSummary? step = null;
+            if (task != null)
+            {
+                var key = (task.TaskLabel, $"Script: {script.Name}");
+                if (!_activeSteps.Remove(key, out step))
+                {
+                    step = new StepSummary($"Script: {script.Name}");
+                    lock (_summaryEntriesLock) task.Steps.Add(step);
+                }
+                step.Start();
+            }
             bool ok = await ScriptService.RunScriptAsync(script, project.SelectedConfiguration, workingDir, AppendOutput, _cts.Token,
                 onDetailOutput: line => AppendProjectScriptOutput(line, project));
             if (step != null)
@@ -315,15 +325,42 @@ public class MainViewModel : ViewModelBase
         _ = RunElapsedTimerAsync(_cts.Token);
         var run = BeginRun(rebuild ? "Rebuild" : (ordered.Count > 0 ? "Build" : "Script Run"));
 
+        // Pre-populate the entire expected tree before execution begins
+        PhaseSummary? buildPhase = null;
+        PhaseSummary? scriptsPhase = null;
+
+        if (ordered.Count > 0)
+        {
+            buildPhase = BeginPhase(rebuild ? "Rebuild" : "Build");
+            foreach (var p in ordered)
+            {
+                var bt = BeginTask(p.Name, OperationType.Build, buildPhase);
+                BeginStep("Compile", bt);
+                foreach (var s in p.Scripts.Where(s => s.RunAfterBuild && !string.IsNullOrWhiteSpace(s.ScriptPath)))
+                    BeginStep($"Script: {s.Name}", bt);
+            }
+        }
+
+        if (scriptsOnly.Count > 0)
+        {
+            scriptsPhase = BeginPhase("Scripts");
+            foreach (var p in scriptsOnly)
+            {
+                var st = BeginTask(p.Name, OperationType.Script, scriptsPhase);
+                foreach (var s in p.Scripts.Where(s => s.RunAfterBuild && !string.IsNullOrWhiteSpace(s.ScriptPath)))
+                    BeginStep($"Script: {s.Name}", st);
+            }
+        }
+
         try
         {
             foreach (var p in Projects) p.BuildStatus = BuildStatus.Idle;
             foreach (var p in Projects.Where(p => p.IsSelected && p.GitOnly))
                 p.BuildStatus = BuildStatus.Skipped;
 
-            if (ordered.Count > 0)
+            if (buildPhase != null)
             {
-                var buildPhase = BeginPhase(rebuild ? "Rebuild" : "Build");
+                buildPhase.Start();
                 AppendOutput($"{(rebuild ? "Rebuild" : "Build")} order: {string.Join(" → ", ordered.Select(p => p.Name))}");
                 if (scriptsOnly.Count > 0)
                     AppendOutput($"Scripts only: {string.Join(", ", scriptsOnly.Select(p => p.Name))}");
@@ -337,45 +374,54 @@ public class MainViewModel : ViewModelBase
                 foreach (var p in ordered.Where(p => p.BuildStatus == BuildStatus.Idle))
                 {
                     p.BuildStatus = BuildStatus.Skipped;
-                    if (!_activeTasks.ContainsKey(p.Name))
-                        BeginTask(p.Name, OperationType.Build, buildPhase).Skip("Previous project failed");
+                    if (_activeTasks.TryGetValue(p.Name, out var t)) SkipTask(t, "Previous project failed");
                 }
                 buildPhase.CompleteFromTasks();
             }
 
-            if (scriptsOnly.Count > 0 && !_cts.Token.IsCancellationRequested)
+            if (scriptsPhase != null)
             {
-                if (ordered.Count > 0) AppendOutput(string.Empty);
-                AppendOutput("Running scripts for script-only projects:");
-                AppendOutput(new string('─', 60));
-                var scriptsPhase = BeginPhase("Scripts");
-                foreach (var p in scriptsOnly)
+                if (!_cts.Token.IsCancellationRequested)
                 {
-                    if (_cts.Token.IsCancellationRequested)
+                    scriptsPhase.Start();
+                    if (ordered.Count > 0) AppendOutput(string.Empty);
+                    AppendOutput("Running scripts for script-only projects:");
+                    AppendOutput(new string('─', 60));
+                    foreach (var p in scriptsOnly)
+                    {
+                        if (_cts.Token.IsCancellationRequested)
+                        {
+                            p.BuildStatus = BuildStatus.Skipped;
+                            if (_activeTasks.TryGetValue(p.Name, out var ct)) SkipTask(ct);
+                            continue;
+                        }
+                        p.BuildStatus = BuildStatus.Building;
+                        if (!_activeTasks.TryGetValue(p.Name, out var task)) continue;
+                        task.Start();
+                        var scripts = p.Scripts
+                            .Where(s => s.RunAfterBuild && !string.IsNullOrWhiteSpace(s.ScriptPath))
+                            .ToList();
+                        bool ok = await RunScriptsAsync(scripts, p, task);
+                        p.BuildStatus = _cts.Token.IsCancellationRequested
+                            ? BuildStatus.Skipped
+                            : (ok ? BuildStatus.Success : BuildStatus.Failed);
+                        if (_cts.Token.IsCancellationRequested) CancelTask(task);
+                        else FinishTask(task, ok);
+                    }
+                    // Mark any script-only projects that were never reached
+                    foreach (var p in scriptsOnly.Where(p => p.BuildStatus == BuildStatus.Idle))
                     {
                         p.BuildStatus = BuildStatus.Skipped;
-                        BeginTask(p.Name, OperationType.Script, scriptsPhase).Skip();
-                        continue;
+                        if (_activeTasks.TryGetValue(p.Name, out var t)) SkipTask(t);
                     }
-                    p.BuildStatus = BuildStatus.Building;
-                    var task = BeginTask(p.Name, OperationType.Script, scriptsPhase);
-                    var scripts = p.Scripts
-                        .Where(s => s.RunAfterBuild && !string.IsNullOrWhiteSpace(s.ScriptPath))
-                        .ToList();
-                    bool ok = await RunScriptsAsync(scripts, p, task);
-                    p.BuildStatus = _cts.Token.IsCancellationRequested
-                        ? BuildStatus.Skipped
-                        : (ok ? BuildStatus.Success : BuildStatus.Failed);
-                    if (_cts.Token.IsCancellationRequested) task.Cancel();
-                    else task.Complete(ok);
+                    scriptsPhase.CompleteFromTasks();
                 }
-                // Mark any script-only projects that were never reached
-                foreach (var p in scriptsOnly.Where(p => p.BuildStatus == BuildStatus.Idle))
+                else
                 {
-                    p.BuildStatus = BuildStatus.Skipped;
-                    BeginTask(p.Name, OperationType.Script, scriptsPhase).Skip();
+                    foreach (var p in scriptsOnly)
+                        if (_activeTasks.TryGetValue(p.Name, out var t)) SkipTask(t);
+                    scriptsPhase.Skip();
                 }
-                scriptsPhase.CompleteFromTasks();
             }
 
             AppendOutput(new string('─', 60));
@@ -392,6 +438,7 @@ public class MainViewModel : ViewModelBase
             _cts?.Cancel();
             _cts?.Dispose();
             _cts = null;
+            CleanupPendingNodes(run);
             if (run.Status == OperationStatus.Running) run.Cancel();
             IsBuilding = false;
         }
@@ -418,10 +465,18 @@ public class MainViewModel : ViewModelBase
         _ = RunElapsedTimerAsync(_cts.Token);
         var run = BeginRun("Git Pull");
 
+        // Pre-populate the pull phase with all selected projects
+        var pullPhase = BeginPhase("Git Pull");
+        foreach (var p in selected)
+        {
+            var pt = BeginTask(p.Name, OperationType.GitPull, pullPhase);
+            BeginStep("git pull", pt);
+        }
+
         try
         {
             foreach (var p in Projects) p.GitStatus = GitStatus.Idle;
-            var pullPhase = BeginPhase("Git Pull");
+            pullPhase.Start();
 
             await _gitService.PullAsync(selected, AppendOutput, _cts.Token,
                 onProjectOutput: AppendProjectGitOutput,
@@ -441,6 +496,7 @@ public class MainViewModel : ViewModelBase
             _cts?.Cancel();
             _cts?.Dispose();
             _cts = null;
+            CleanupPendingNodes(run);
             if (run.Status == OperationStatus.Running) run.Cancel();
             IsGitRunning = false;
         }
@@ -472,6 +528,7 @@ public class MainViewModel : ViewModelBase
         lock (_summaryEntriesLock)
             SummaryEntries.Add(run);
         _currentRun = run;
+        run.Start();
         return run;
     }
 
@@ -504,7 +561,7 @@ public class MainViewModel : ViewModelBase
         return step;
     }
 
-    /// <summary>Returns a callback that creates/completes <see cref="TaskSummary"/> nodes for project-level status.</summary>
+    /// <summary>Returns a callback that transitions pre-populated <see cref="TaskSummary"/> nodes for project-level status.</summary>
     private Action<ProjectItem, OperationStatus> HandleTaskStatus(OperationType opType, PhaseSummary phase)
     {
         return (project, status) =>
@@ -513,26 +570,25 @@ public class MainViewModel : ViewModelBase
             switch (status)
             {
                 case OperationStatus.Running:
-                    BeginTask(name, opType, phase);
+                    if (_activeTasks.TryGetValue(name, out var t0)) t0.Start();
                     break;
                 case OperationStatus.Succeeded:
-                    if (_activeTasks.TryGetValue(name, out var t1)) { t1.Complete(true); _activeTasks.Remove(name); }
+                    if (_activeTasks.TryGetValue(name, out var t1)) FinishTask(t1, true);
                     break;
                 case OperationStatus.Failed:
-                    if (_activeTasks.TryGetValue(name, out var t2)) { t2.Complete(false); _activeTasks.Remove(name); }
+                    if (_activeTasks.TryGetValue(name, out var t2)) FinishTask(t2, false);
                     break;
                 case OperationStatus.Skipped:
-                    BeginTask(name, opType, phase).Skip();
+                    if (_activeTasks.TryGetValue(name, out var t3)) SkipTask(t3);
                     break;
                 case OperationStatus.Cancelled:
-                    if (_activeTasks.TryGetValue(name, out var t3)) { t3.Cancel(); _activeTasks.Remove(name); }
-                    else BeginTask(name, opType, phase).Cancel();
+                    if (_activeTasks.TryGetValue(name, out var t4)) CancelTask(t4);
                     break;
             }
         };
     }
 
-    /// <summary>Returns a callback that creates/completes <see cref="StepSummary"/> nodes for step-level status.</summary>
+    /// <summary>Returns a callback that transitions pre-populated <see cref="StepSummary"/> nodes for step-level status.</summary>
     private Action<ProjectItem, string, OperationStatus> HandleStepStatus(PhaseSummary phase)
     {
         return (project, stepName, status) =>
@@ -541,8 +597,7 @@ public class MainViewModel : ViewModelBase
             switch (status)
             {
                 case OperationStatus.Running:
-                    if (_activeTasks.TryGetValue(project.Name, out var task))
-                        _activeSteps[key] = BeginStep(stepName, task);
+                    if (_activeSteps.TryGetValue(key, out var s0)) s0.Start();
                     break;
                 case OperationStatus.Succeeded:
                     if (_activeSteps.Remove(key, out var s1)) s1.Complete(true);
@@ -554,11 +609,58 @@ public class MainViewModel : ViewModelBase
                     if (_activeSteps.Remove(key, out var s3)) s3.Cancel();
                     break;
                 case OperationStatus.Skipped:
-                    if (_activeTasks.TryGetValue(project.Name, out var t2))
-                        BeginStep(stepName, t2).Skip();
+                    if (_activeSteps.Remove(key, out var s4)) s4.Skip();
                     break;
             }
         };
+    }
+
+    private void FinishTask(TaskSummary task, bool success)
+    {
+        foreach (var s in task.Steps.Where(s => s.Status == OperationStatus.Pending).ToList())
+        { _activeSteps.Remove((task.TaskLabel, s.StepName)); s.Skip(); }
+        _activeTasks.Remove(task.TaskLabel);
+        task.Complete(success);
+    }
+
+    private void CancelTask(TaskSummary task)
+    {
+        foreach (var s in task.Steps.ToList())
+        {
+            if (s.Status is OperationStatus.Pending or OperationStatus.Running)
+            {
+                _activeSteps.Remove((task.TaskLabel, s.StepName));
+                if (s.Status == OperationStatus.Pending) s.Skip(); else s.Cancel();
+            }
+        }
+        _activeTasks.Remove(task.TaskLabel);
+        task.Cancel();
+    }
+
+    private void SkipTask(TaskSummary task, string? reason = null)
+    {
+        foreach (var s in task.Steps.Where(s => s.Status == OperationStatus.Pending).ToList())
+        { _activeSteps.Remove((task.TaskLabel, s.StepName)); s.Skip(); }
+        _activeTasks.Remove(task.TaskLabel);
+        task.Skip(reason);
+    }
+
+    private void CleanupPendingNodes(RunSummary run)
+    {
+        foreach (var phase in run.Phases)
+        {
+            foreach (var task in phase.Tasks)
+            {
+                foreach (var s in task.Steps.ToList())
+                {
+                    if (s.Status == OperationStatus.Pending) s.Skip();
+                    else if (s.Status == OperationStatus.Running) s.Cancel();
+                }
+                if (task.Status == OperationStatus.Pending) task.Skip();
+                else if (task.Status == OperationStatus.Running) task.Cancel();
+            }
+            if (phase.Status == OperationStatus.Pending) phase.Skip();
+        }
     }
 
     private void ClearSummaries()

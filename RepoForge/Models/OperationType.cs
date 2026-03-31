@@ -11,6 +11,7 @@ public enum OperationType
 /// <summary>Lifecycle status of a single operation shown in the summary panel.</summary>
 public enum OperationStatus
 {
+    Pending,
     Running,
     Succeeded,
     Failed,
