@@ -40,11 +40,6 @@
                    Foreground="#666666" FontSize="11"
                    Margin="0,0,0,4"/>
 
-        <!-- GitHub -->
-        <TextBlock HorizontalAlignment="Center" FontSize="11" Margin="0,0,0,20">
-            <Hyperlink NavigateUri="https://github.com/Lin-Bn/RepoForge" RequestNavigate="OnNavigate">github.com/Lin-Bn/RepoForge</Hyperlink>
-        </TextBlock>
-
         <!-- Close -->
         <Button Content="Close" Width="80" Height="28"
                 HorizontalAlignment="Center"
