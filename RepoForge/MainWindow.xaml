@@ -59,6 +59,10 @@
             <Button Command="{Binding ClearOutputCommand}" Padding="6,2" ToolTip="Clear build output">
                 <TextBlock Text="🗑 Clear"/>
             </Button>
+            <Separator/>
+            <Button Command="{Binding OpenAboutCommand}" Padding="6,2" ToolTip="About RepoForge">
+                <TextBlock Text="ℹ About"/>
+            </Button>
         </ToolBar>
 
         <!-- Main content -->

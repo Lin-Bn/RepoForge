@@ -108,6 +108,7 @@ public class MainViewModel : ViewModelBase
     public ICommand ClearOutputCommand { get; }
     public ICommand GitPullCommand { get; }
     public ICommand ClearSummaryCommand { get; }
+    public ICommand OpenAboutCommand { get; }
 
     /// <summary>
     /// Optional callback invoked before Build, Rebuild, or Run Scripts executes.
@@ -127,11 +128,18 @@ public class MainViewModel : ViewModelBase
         SetAllRebuildCommand   = new RelayCommand(() => { foreach (var p in Projects.Where(p => !p.GitOnly)) p.DoRebuild = true; });
         ClearOutputCommand = new RelayCommand(() => { lock (_outputLinesLock) OutputLines.Clear(); }, () => OutputLines.Count > 0);
         ClearSummaryCommand = new RelayCommand(ClearSummaries, () => SummaryEntries.Count > 0);
+        OpenAboutCommand = new RelayCommand(OpenAbout);
         GitPullCommand         = new AsyncRelayCommand(GitPullAsync,
                 () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
         BindingOperations.EnableCollectionSynchronization(OutputLines, _outputLinesLock);
         BindingOperations.EnableCollectionSynchronization(SummaryEntries, _summaryEntriesLock);
         LoadProjects();
+    }
+
+    private static void OpenAbout()
+    {
+        var win = new AboutWindow { Owner = Application.Current.MainWindow };
+        win.ShowDialog();
     }
 
     private void OpenProjectManager()
