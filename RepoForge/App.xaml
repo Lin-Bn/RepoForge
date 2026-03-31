@@ -5,6 +5,122 @@
              StartupUri="MainWindow.xaml"
              ShutdownMode="OnMainWindowClose">
     <Application.Resources>
-         
+
+        <!--
+            AppIconDrawing — RepoForge vector icon (100×100 units)
+            Upper half : git Y-fork (cyan nodes on navy background)
+            Lower half : anvil silhouette (amber/orange)
+            Use as Window.Icon or Image.Source anywhere in the app.
+        -->
+        <DrawingImage x:Key="AppIconDrawing">
+            <DrawingImage.Drawing>
+                <DrawingGroup>
+                    <DrawingGroup.ClipGeometry>
+                        <RectangleGeometry Rect="0,0,100,100" RadiusX="18" RadiusY="18"/>
+                    </DrawingGroup.ClipGeometry>
+
+                    <!-- Background gradient -->
+                    <GeometryDrawing>
+                        <GeometryDrawing.Brush>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                <GradientStop Color="#182D48" Offset="0"/>
+                                <GradientStop Color="#0A1929" Offset="1"/>
+                            </LinearGradientBrush>
+                        </GeometryDrawing.Brush>
+                        <GeometryDrawing.Geometry>
+                            <RectangleGeometry Rect="0,0,100,100" RadiusX="18" RadiusY="18"/>
+                        </GeometryDrawing.Geometry>
+                    </GeometryDrawing>
+
+                    <!-- Git branch lines -->
+                    <GeometryDrawing>
+                        <GeometryDrawing.Pen>
+                            <Pen Brush="#42A5F5" Thickness="3.5" StartLineCap="Round" EndLineCap="Round"/>
+                        </GeometryDrawing.Pen>
+                        <GeometryDrawing.Geometry>
+                            <GeometryGroup>
+                                <LineGeometry StartPoint="50,12" EndPoint="50,38"/>
+                                <LineGeometry StartPoint="50,38" EndPoint="30,55"/>
+                                <LineGeometry StartPoint="50,38" EndPoint="70,55"/>
+                            </GeometryGroup>
+                        </GeometryDrawing.Geometry>
+                    </GeometryDrawing>
+
+                    <!-- Top commit node -->
+                    <GeometryDrawing Brush="#29B6F6">
+                        <GeometryDrawing.Geometry><EllipseGeometry Center="50,12" RadiusX="6.5" RadiusY="6.5"/></GeometryDrawing.Geometry>
+                    </GeometryDrawing>
+                    <GeometryDrawing Brush="#D9FFFFFF">
+                        <GeometryDrawing.Geometry><EllipseGeometry Center="50,12" RadiusX="3" RadiusY="3"/></GeometryDrawing.Geometry>
+                    </GeometryDrawing>
+
+                    <!-- Left branch node -->
+                    <GeometryDrawing Brush="#42A5F5">
+                        <GeometryDrawing.Geometry><EllipseGeometry Center="30,55" RadiusX="5.5" RadiusY="5.5"/></GeometryDrawing.Geometry>
+                    </GeometryDrawing>
+                    <GeometryDrawing Brush="#D9FFFFFF">
+                        <GeometryDrawing.Geometry><EllipseGeometry Center="30,55" RadiusX="2.5" RadiusY="2.5"/></GeometryDrawing.Geometry>
+                    </GeometryDrawing>
+
+                    <!-- Right branch node -->
+                    <GeometryDrawing Brush="#29B6F6">
+                        <GeometryDrawing.Geometry><EllipseGeometry Center="70,55" RadiusX="5.5" RadiusY="5.5"/></GeometryDrawing.Geometry>
+                    </GeometryDrawing>
+                    <GeometryDrawing Brush="#D9FFFFFF">
+                        <GeometryDrawing.Geometry><EllipseGeometry Center="70,55" RadiusX="2.5" RadiusY="2.5"/></GeometryDrawing.Geometry>
+                    </GeometryDrawing>
+
+                    <!-- Anvil horn (pointed left extension) -->
+                    <GeometryDrawing Brush="#FFB74D">
+                        <GeometryDrawing.Geometry>
+                            <PathGeometry>
+                                <PathFigure StartPoint="22,63" IsClosed="True">
+                                    <QuadraticBezierSegment Point1="12,65"   Point2="10,67.5"/>
+                                    <QuadraticBezierSegment Point1="12,70"   Point2="22,73"/>
+                                </PathFigure>
+                            </PathGeometry>
+                        </GeometryDrawing.Geometry>
+                    </GeometryDrawing>
+
+                    <!-- Anvil platform (wide top surface) -->
+                    <GeometryDrawing Brush="#FFB74D">
+                        <GeometryDrawing.Geometry><RectangleGeometry Rect="22,62,62,11" RadiusX="3" RadiusY="3"/></GeometryDrawing.Geometry>
+                    </GeometryDrawing>
+
+                    <!-- Anvil neck (narrower waist) -->
+                    <GeometryDrawing Brush="#FFA000">
+                        <GeometryDrawing.Geometry><RectangleGeometry Rect="36,73,34,8" RadiusX="2" RadiusY="2"/></GeometryDrawing.Geometry>
+                    </GeometryDrawing>
+
+                    <!-- Anvil body -->
+                    <GeometryDrawing Brush="#FFB74D">
+                        <GeometryDrawing.Geometry><RectangleGeometry Rect="26,81,54,10" RadiusX="3" RadiusY="3"/></GeometryDrawing.Geometry>
+                    </GeometryDrawing>
+
+                    <!-- Anvil feet -->
+                    <GeometryDrawing Brush="#E65100">
+                        <GeometryDrawing.Geometry>
+                            <GeometryGroup>
+                                <RectangleGeometry Rect="30,91,14,6" RadiusX="2" RadiusY="2"/>
+                                <RectangleGeometry Rect="62,91,14,6" RadiusX="2" RadiusY="2"/>
+                            </GeometryGroup>
+                        </GeometryDrawing.Geometry>
+                    </GeometryDrawing>
+
+                    <!-- Sparks on platform surface -->
+                    <GeometryDrawing Brush="#CCFFF59D">
+                        <GeometryDrawing.Geometry>
+                            <GeometryGroup>
+                                <EllipseGeometry Center="52,67"   RadiusX="1.5" RadiusY="1.5"/>
+                                <EllipseGeometry Center="57,65.5" RadiusX="1"   RadiusY="1"/>
+                                <EllipseGeometry Center="59,69"   RadiusX="0.8" RadiusY="0.8"/>
+                            </GeometryGroup>
+                        </GeometryDrawing.Geometry>
+                    </GeometryDrawing>
+
+                </DrawingGroup>
+            </DrawingImage.Drawing>
+        </DrawingImage>
+
     </Application.Resources>
 </Application>
