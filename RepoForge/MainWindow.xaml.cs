@@ -21,6 +21,7 @@ namespace RepoForge
             var vm = new MainViewModel();
             DataContext = vm;
             vm.OutputLines.CollectionChanged += OnOutputLinesChanged;
+            vm.SummaryEntries.CollectionChanged += OnSummaryEntriesChanged;
             vm.PropertyChanged += OnVmPropertyChanged;
             OutputListBox.Loaded += (_, _) => _outputScrollViewer = FindScrollViewer(OutputListBox);
 
@@ -43,6 +44,16 @@ namespace RepoForge
         {
             if (DataContext is MainViewModel vm)
                 vm.IsVersionTabActive = MainTabControl.SelectedIndex == 1;
+        }
+
+        private void OnProjectDoubleClick(object sender, MouseButtonEventArgs e)
+        {
+            if (e.OriginalSource is not DependencyObject source) return;
+            while (source != null && source is not ListViewItem)
+                source = VisualTreeHelper.GetParent(source);
+            if (source == null) return;
+            if (DataContext is MainViewModel vm)
+                vm.OpenProjectDetail();
         }
 
         private void OnWindowKeyDown(object sender, KeyEventArgs e)
@@ -188,6 +199,17 @@ namespace RepoForge
             {
                 _outputScrollViewer?.ScrollToEnd();
             }
+        }
+
+        private void OnSummaryEntriesChanged(object? sender, NotifyCollectionChangedEventArgs e)
+        {
+            if (e.Action is NotifyCollectionChangedAction.Add && SummaryTreeView.Items.Count > 0)
+                Dispatcher.InvokeAsync(() =>
+                {
+                    var container = SummaryTreeView.ItemContainerGenerator
+                        .ContainerFromIndex(SummaryTreeView.Items.Count - 1) as TreeViewItem;
+                    container?.BringIntoView();
+                });
         }
 
         private static ScrollViewer? FindScrollViewer(DependencyObject obj)

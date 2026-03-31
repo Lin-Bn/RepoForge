@@ -1,0 +1,206 @@
+<Window x:Class="RepoForge.Views.ProjectDetailWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="clr-namespace:RepoForge.ViewModels"
+        mc:Ignorable="d"
+        d:DataContext="{d:DesignInstance Type=vm:ProjectDetailViewModel}"
+        Title="{Binding Name, StringFormat='{}{0} — RepoForge Detail'}"
+        Height="500" Width="750" MinHeight="300" MinWidth="400"
+        WindowStartupLocation="CenterScreen">
+
+    <Window.Resources>
+        <!-- Shared output item container style (dark theme, matching MainWindow) -->
+        <Style x:Key="OutputItemStyle" TargetType="ListBoxItem">
+            <Setter Property="Padding" Value="4,1"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#D4D4D4"/>
+            <Setter Property="FontFamily" Value="Consolas"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="#264F78"/>
+                </Trigger>
+                <DataTrigger Binding="{Binding Type}" Value="Error">
+                    <Setter Property="Foreground" Value="#F48771"/>
+                    <Setter Property="FontWeight" Value="SemiBold"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Type}" Value="Warning">
+                    <Setter Property="Foreground" Value="#D7BA7D"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Type}" Value="Success">
+                    <Setter Property="Foreground" Value="#4EC994"/>
+                    <Setter Property="FontWeight" Value="SemiBold"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Type}" Value="Heading">
+                    <Setter Property="Foreground" Value="#4FC1FF"/>
+                    <Setter Property="FontWeight" Value="SemiBold"/>
+                    <Setter Property="Padding" Value="4,3,4,1"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Type}" Value="Info">
+                    <Setter Property="Foreground" Value="#9CDCFE"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Type}" Value="Separator">
+                    <Setter Property="Foreground" Value="#383838"/>
+                    <Setter Property="Padding" Value="4,3"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Type}" Value="Empty">
+                    <Setter Property="Padding" Value="4,3"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Shared output ListBox item template -->
+        <DataTemplate x:Key="OutputLineTemplate">
+            <TextBlock Text="{Binding Text}" TextWrapping="NoWrap"/>
+        </DataTemplate>
+
+        <!-- Status dot style -->
+        <Style x:Key="StatusDot" TargetType="Ellipse">
+            <Setter Property="Width" Value="10"/>
+            <Setter Property="Height" Value="10"/>
+            <Setter Property="Margin" Value="4,0,2,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Fill" Value="#9E9E9E"/>
+        </Style>
+    </Window.Resources>
+
+    <DockPanel>
+        <!-- Status header -->
+        <Border DockPanel.Dock="Top" Background="#EEEEEE" BorderBrush="#CCCCCC"
+                BorderThickness="0,0,0,1" Padding="8,5">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Ellipse ToolTip="{Binding BuildStatus}">
+                    <Ellipse.Style>
+                        <Style TargetType="Ellipse" BasedOn="{StaticResource StatusDot}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding BuildStatus}" Value="Pending">
+                                    <Setter Property="Fill" Value="#FF9800"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding BuildStatus}" Value="Building">
+                                    <Setter Property="Fill" Value="#2196F3"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding BuildStatus}" Value="Success">
+                                    <Setter Property="Fill" Value="#4CAF50"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding BuildStatus}" Value="Failed">
+                                    <Setter Property="Fill" Value="#F44336"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding BuildStatus}" Value="Skipped">
+                                    <Setter Property="Fill" Value="#9C27B0"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Ellipse.Style>
+                </Ellipse>
+                <TextBlock VerticalAlignment="Center" FontSize="11" Margin="3,0,6,0"
+                           ToolTip="{Binding GitStatus}">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Text" Value=""/>
+                            <Setter Property="Foreground" Value="Transparent"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding GitStatus}" Value="Pulling">
+                                    <Setter Property="Text" Value="⬇"/>
+                                    <Setter Property="Foreground" Value="#2196F3"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding GitStatus}" Value="Success">
+                                    <Setter Property="Text" Value="⬇"/>
+                                    <Setter Property="Foreground" Value="#4CAF50"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding GitStatus}" Value="Failed">
+                                    <Setter Property="Text" Value="⬇"/>
+                                    <Setter Property="Foreground" Value="#F44336"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding GitStatus}" Value="NotARepo">
+                                    <Setter Property="Text" Value="⊘"/>
+                                    <Setter Property="Foreground" Value="#9E9E9E"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Tabbed output -->
+        <TabControl SelectedIndex="{Binding ActiveTab}">
+            <!-- Build output -->
+            <TabItem>
+                <TabItem.Header>
+                    <TextBlock Text="🔨 Build"/>
+                </TabItem.Header>
+                <DockPanel>
+                    <Border DockPanel.Dock="Top" Background="#F3F3F3" BorderBrush="#CCCCCC"
+                            BorderThickness="0,0,0,1" Padding="4,3">
+                        <Button Command="{Binding ClearBuildOutputCommand}" Padding="6,2"
+                                HorizontalAlignment="Left">
+                            <TextBlock Text="🗑 Clear"/>
+                        </Button>
+                    </Border>
+                    <ListBox x:Name="BuildOutputList"
+                             ItemsSource="{Binding BuildOutput}"
+                             ItemTemplate="{StaticResource OutputLineTemplate}"
+                             ItemContainerStyle="{StaticResource OutputItemStyle}"
+                             Background="#1E1E1E" FontFamily="Consolas" FontSize="12"
+                             BorderThickness="0"
+                             VirtualizingPanel.IsVirtualizing="True"
+                             VirtualizingPanel.VirtualizationMode="Recycling"
+                             ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+                </DockPanel>
+            </TabItem>
+
+            <!-- Script output -->
+            <TabItem>
+                <TabItem.Header>
+                    <TextBlock Text="📜 Script"/>
+                </TabItem.Header>
+                <DockPanel>
+                    <Border DockPanel.Dock="Top" Background="#F3F3F3" BorderBrush="#CCCCCC"
+                            BorderThickness="0,0,0,1" Padding="4,3">
+                        <Button Command="{Binding ClearScriptOutputCommand}" Padding="6,2"
+                                HorizontalAlignment="Left">
+                            <TextBlock Text="🗑 Clear"/>
+                        </Button>
+                    </Border>
+                    <ListBox x:Name="ScriptOutputList"
+                             ItemsSource="{Binding ScriptOutput}"
+                             ItemTemplate="{StaticResource OutputLineTemplate}"
+                             ItemContainerStyle="{StaticResource OutputItemStyle}"
+                             Background="#1E1E1E" FontFamily="Consolas" FontSize="12"
+                             BorderThickness="0"
+                             VirtualizingPanel.IsVirtualizing="True"
+                             VirtualizingPanel.VirtualizationMode="Recycling"
+                             ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+                </DockPanel>
+            </TabItem>
+
+            <!-- Git output -->
+            <TabItem>
+                <TabItem.Header>
+                    <TextBlock Text="⬇ Git"/>
+                </TabItem.Header>
+                <DockPanel>
+                    <Border DockPanel.Dock="Top" Background="#F3F3F3" BorderBrush="#CCCCCC"
+                            BorderThickness="0,0,0,1" Padding="4,3">
+                        <Button Command="{Binding ClearGitOutputCommand}" Padding="6,2"
+                                HorizontalAlignment="Left">
+                            <TextBlock Text="🗑 Clear"/>
+                        </Button>
+                    </Border>
+                    <ListBox x:Name="GitOutputList"
+                             ItemsSource="{Binding GitOutput}"
+                             ItemTemplate="{StaticResource OutputLineTemplate}"
+                             ItemContainerStyle="{StaticResource OutputItemStyle}"
+                             Background="#1E1E1E" FontFamily="Consolas" FontSize="12"
+                             BorderThickness="0"
+                             VirtualizingPanel.IsVirtualizing="True"
+                             VirtualizingPanel.VirtualizationMode="Recycling"
+                             ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+                </DockPanel>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</Window>

@@ -4,6 +4,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="clr-namespace:RepoForge.ViewModels"
+        xmlns:models="clr-namespace:RepoForge.Models"
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
         Title="RepoForge — Multi-Project Build Manager"
@@ -29,11 +30,40 @@
                 </StackPanel>
             </Button>
             <Separator/>
-            <Button Command="{Binding GitPullCommand}" Padding="6,2" ToolTip="Pull all git repositories for selected projects">
+            <Button Command="{Binding GitPullCommand}" Padding="6,2" ToolTip="Pull git repositories for selected projects">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="⬇" Foreground="#1565C0" Margin="0,0,4,0"/>
                     <TextBlock Text="Git Pull"/>
                 </StackPanel>
+            </Button>
+            <Separator/>
+            <TextBlock Text="Config:" VerticalAlignment="Center" Margin="4,0,4,0" Foreground="#555555"/>
+            <ComboBox ItemsSource="{Binding GlobalConfigurations}"
+                      SelectedItem="{Binding GlobalConfiguration}"
+                      Width="120" VerticalAlignment="Center"
+                      ToolTip="Apply this configuration to all projects"/>
+            <Separator/>
+            <Button Command="{Binding BuildCommand}" Padding="6,2" ToolTip="Build selected projects in dependency order">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="▶" Foreground="#2E7D32" Margin="0,0,4,0"/>
+                    <TextBlock Text="Build"/>
+                </StackPanel>
+            </Button>
+            <Button Command="{Binding RebuildCommand}" Padding="6,2" ToolTip="Clean and rebuild selected projects">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="🔄" Margin="0,0,4,0"/>
+                    <TextBlock Text="Rebuild"/>
+                </StackPanel>
+            </Button>
+            <Button Command="{Binding CancelBuildCommand}" Padding="6,2" ToolTip="Cancel current operation">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="⏹" Foreground="#C62828" Margin="0,0,4,0"/>
+                    <TextBlock Text="Cancel"/>
+                </StackPanel>
+            </Button>
+            <Separator/>
+            <Button Command="{Binding ClearOutputCommand}" Padding="6,2" ToolTip="Clear build output">
+                <TextBlock Text="🗑 Clear"/>
             </Button>
         </ToolBar>
 
@@ -58,7 +88,8 @@
                           SelectedItem="{Binding SelectedProject}"
                           SelectionMode="Single"
                           BorderThickness="0,0,1,0"
-                          BorderBrush="#CCCCCC">
+                          BorderBrush="#CCCCCC"
+                          MouseDoubleClick="OnProjectDoubleClick">
                     <ListView.ItemContainerStyle>
                         <Style TargetType="ListViewItem">
                             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
@@ -74,103 +105,18 @@
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <CheckBox Grid.Column="0"
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+
+                                <!-- Row 0: [☑] [●] Project Name  [⬇] — all on the same line -->
+                                <CheckBox Grid.Row="0" Grid.Column="0"
                                           IsChecked="{Binding IsSelected}"
                                           VerticalAlignment="Center"
                                           Margin="0,0,6,0"/>
-                                <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding Name}" FontWeight="Medium"
-                                               ToolTip="{Binding FilePath}"/>
-                                    <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
-                                        <CheckBox IsChecked="{Binding DoBuild}"
-                                                  VerticalAlignment="Center"
-                                                  Margin="0,0,4,0"
-                                                  ToolTip="Include this project in build">
-                                            <CheckBox.Style>
-                                                <Style TargetType="CheckBox">
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding GitOnly}" Value="True">
-                                                            <Setter Property="Visibility" Value="Collapsed"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </CheckBox.Style>
-                                            <TextBlock Text="Build" FontSize="10"/>
-                                        </CheckBox>
-                                        <ComboBox ItemsSource="{Binding AvailableConfigurations}"
-                                                  SelectedItem="{Binding SelectedConfiguration}"
-                                                  FontSize="10"
-                                                  Padding="3,1"
-                                                  HorizontalAlignment="Left">
-                                            <ComboBox.Style>
-                                                <Style TargetType="ComboBox">
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding GitOnly}" Value="True">
-                                                            <Setter Property="Visibility" Value="Collapsed"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </ComboBox.Style>
-                                        </ComboBox>
-                                        <TextBlock Text="⭐ Git Only"
-                                                   FontSize="10"
-                                                   Foreground="#1565C0"
-                                                   FontStyle="Italic"
-                                                   VerticalAlignment="Center"
-                                                   Margin="2,0,0,0">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock">
-                                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding GitOnly}" Value="True">
-                                                            <Setter Property="Visibility" Value="Visible"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
-                                    </StackPanel>
-                                    <!-- Scripts quick-toggle: visible only when scripts exist -->
-                                    <Expander IsExpanded="{Binding IsScriptsExpanded}"
-                                              Margin="0,4,0,0">
-                                        <Expander.Style>
-                                            <Style TargetType="Expander">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding Scripts.Count}" Value="0">
-                                                        <Setter Property="Visibility" Value="Collapsed"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Expander.Style>
-                                        <Expander.Header>
-                                            <TextBlock FontSize="9" Foreground="#888888">
-                                                <TextBlock.Style>
-                                                    <Style TargetType="TextBlock">
-                                                        <Setter Property="Text" Value="Run after build:"/>
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding GitOnly}" Value="True">
-                                                                <Setter Property="Text" Value="Run after pull:"/>
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </TextBlock.Style>
-                                            </TextBlock>
-                                        </Expander.Header>
-                                        <ItemsControl ItemsSource="{Binding Scripts}" Margin="4,2,0,0">
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate>
-                                                    <CheckBox IsChecked="{Binding RunAfterBuild}"
-                                                              Margin="0,1">
-                                                        <TextBlock Text="{Binding Name}"
-                                                                   FontSize="10"
-                                                                   Foreground="#444444"/>
-                                                    </CheckBox>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                    </Expander>
-                                </StackPanel>
-                                <Ellipse Grid.Column="1"
+                                <Ellipse Grid.Row="0" Grid.Column="1"
                                          ToolTip="{Binding BuildStatus}">
                                     <Ellipse.Style>
                                         <Style TargetType="Ellipse" BasedOn="{StaticResource StatusDot}">
@@ -194,7 +140,11 @@
                                         </Style>
                                     </Ellipse.Style>
                                 </Ellipse>
-                                <TextBlock Grid.Column="3"
+                                <TextBlock Grid.Row="0" Grid.Column="2"
+                                           Text="{Binding Name}" FontWeight="Medium"
+                                           VerticalAlignment="Center"
+                                           ToolTip="{Binding FilePath}"/>
+                                <TextBlock Grid.Row="0" Grid.Column="3"
                                            VerticalAlignment="Center"
                                            FontSize="11"
                                            Margin="3,0,0,0"
@@ -224,6 +174,96 @@
                                         </Style>
                                     </TextBlock.Style>
                                 </TextBlock>
+
+                                <!-- Row 1: Build checkbox + Config combo (col 2) -->
+                                <StackPanel Grid.Row="1" Grid.Column="2"
+                                            Orientation="Horizontal" Margin="0,3,0,0">
+                                    <CheckBox IsChecked="{Binding DoBuild}"
+                                              VerticalAlignment="Center"
+                                              Margin="0,0,4,0"
+                                              ToolTip="Include this project in build">
+                                        <CheckBox.Style>
+                                            <Style TargetType="CheckBox">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding GitOnly}" Value="True">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </CheckBox.Style>
+                                        <TextBlock Text="Build" FontSize="10"/>
+                                    </CheckBox>
+                                    <ComboBox ItemsSource="{Binding AvailableConfigurations}"
+                                              SelectedItem="{Binding SelectedConfiguration}"
+                                              FontSize="10"
+                                              Padding="3,1"
+                                              HorizontalAlignment="Left">
+                                        <ComboBox.Style>
+                                            <Style TargetType="ComboBox">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding GitOnly}" Value="True">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </ComboBox.Style>
+                                    </ComboBox>
+                                    <TextBlock Text="⭐ Git Only"
+                                               FontSize="10"
+                                               Foreground="#1565C0"
+                                               FontStyle="Italic"
+                                               VerticalAlignment="Center"
+                                               Margin="2,0,0,0">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding GitOnly}" Value="True">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </StackPanel>
+
+                                <!-- Row 2: Scripts (col 2, hidden when none) -->
+                                <StackPanel Grid.Row="2" Grid.Column="2"
+                                            Margin="0,4,0,0">
+                                    <StackPanel.Style>
+                                        <Style TargetType="StackPanel">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Scripts.Count}" Value="0">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </StackPanel.Style>
+                                    <TextBlock FontSize="9" Foreground="#888888" Margin="0,0,0,2">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Text" Value="Run after build:"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding GitOnly}" Value="True">
+                                                        <Setter Property="Text" Value="Run after pull:"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <ItemsControl ItemsSource="{Binding Scripts}" Margin="4,0,0,0">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <CheckBox IsChecked="{Binding RunAfterBuild}"
+                                                          Margin="0,1">
+                                                    <TextBlock Text="{Binding Name}"
+                                                               FontSize="10"
+                                                               Foreground="#444444"/>
+                                                </CheckBox>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
                             </Grid>
                         </DataTemplate>
                     </ListView.ItemTemplate>
@@ -235,59 +275,125 @@
                           HorizontalAlignment="Stretch"
                           Background="#CCCCCC"/>
 
-            <!-- Right: TabControl -->
-            <TabControl x:Name="MainTabControl" Grid.Column="2">
+            <!-- Right: Summary + Output -->
+            <Grid Grid.Column="2">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="200" MinHeight="60"/>
+                <RowDefinition Height="5"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
 
-                <!-- ── Build ──────────────────────────────────────────── -->
+            <!-- Summary panel -->
+            <DockPanel Grid.Row="0">
+                <Border DockPanel.Dock="Top"
+                        Background="#EEEEEE"
+                        BorderBrush="#CCCCCC"
+                        BorderThickness="0,0,0,1"
+                        Padding="8,4">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right"
+                                Command="{Binding ClearSummaryCommand}"
+                                Padding="6,1" FontSize="11"
+                                ToolTip="Clear summary entries">
+                            <TextBlock Text="🗑 Clear"/>
+                        </Button>
+                        <TextBlock Text="Summary" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    </DockPanel>
+                </Border>
+                <TreeView x:Name="SummaryTreeView"
+                          ItemsSource="{Binding SummaryEntries}"
+                          BorderThickness="0"
+                          Background="#FAFAFA"
+                          FontSize="12">
+                    <TreeView.Resources>
+                        <Style TargetType="TreeViewItem">
+                            <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay, FallbackValue=True}"/>
+                            <Setter Property="Padding" Value="2,1"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Status}" Value="Succeeded">
+                                    <Setter Property="Foreground" Value="#2E7D32"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Status}" Value="Failed">
+                                    <Setter Property="Foreground" Value="#C62828"/>
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Status}" Value="Cancelled">
+                                    <Setter Property="Foreground" Value="#E65100"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Status}" Value="Skipped">
+                                    <Setter Property="Foreground" Value="#6A1B9A"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+
+                        <!-- Run level -->
+                        <HierarchicalDataTemplate DataType="{x:Type models:RunSummary}" ItemsSource="{Binding Phases}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding StatusIcon}" Width="18" TextAlignment="Center"/>
+                                <TextBlock Text="{Binding RunLabel}" FontWeight="SemiBold" Margin="2,0,8,0"/>
+                                <TextBlock Text="{Binding ElapsedText}" Foreground="#888888" FontSize="11" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </HierarchicalDataTemplate>
+
+                        <!-- Phase level -->
+                        <HierarchicalDataTemplate DataType="{x:Type models:PhaseSummary}" ItemsSource="{Binding Tasks}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding StatusIcon}" Width="18" TextAlignment="Center"/>
+                                <TextBlock Text="{Binding PhaseName}" FontWeight="Medium" Margin="2,0,8,0"/>
+                                <TextBlock Text="{Binding ElapsedText}" Foreground="#888888" FontSize="11" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </HierarchicalDataTemplate>
+
+                        <!-- Task level -->
+                        <HierarchicalDataTemplate DataType="{x:Type models:TaskSummary}" ItemsSource="{Binding Steps}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding StatusIcon}" Width="18" TextAlignment="Center"/>
+                                <TextBlock Text="{Binding TaskLabel}" Margin="2,0,8,0"/>
+                                <TextBlock Text="{Binding ElapsedText}" Foreground="#888888" FontSize="11" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </HierarchicalDataTemplate>
+
+                        <!-- Step level (leaf) -->
+                        <DataTemplate DataType="{x:Type models:StepSummary}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding StatusIcon}" Width="18" TextAlignment="Center" FontSize="11"/>
+                                <TextBlock Text="{Binding StepName}" FontSize="11" Margin="2,0,8,0"/>
+                                <TextBlock Text="{Binding ElapsedText}" Foreground="#888888" FontSize="10" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding Message}" FontSize="10" Margin="6,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="#888888"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Message}" Value="">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </StackPanel>
+                        </DataTemplate>
+                    </TreeView.Resources>
+                </TreeView>
+            </DockPanel>
+
+            <!-- Horizontal splitter -->
+            <GridSplitter Grid.Row="1"
+                          HorizontalAlignment="Stretch"
+                          VerticalAlignment="Stretch"
+                          Height="5"
+                          ResizeDirection="Rows"
+                          Background="#CCCCCC"/>
+
+            <!-- Output Tabs -->
+            <TabControl x:Name="MainTabControl" Grid.Row="2">
+
+                <!-- ── Build Output ──────────────────────────────────── -->
                 <TabItem>
                     <TabItem.Header>
-                        <TextBlock Text="🔨  Build"/>
+                        <TextBlock Text="🔨  Build Output"/>
                     </TabItem.Header>
                     <DockPanel>
-                        <!-- Build command bar -->
-                        <Border DockPanel.Dock="Top"
-                                Background="#F3F3F3"
-                                BorderBrush="#CCCCCC"
-                                BorderThickness="0,0,0,1"
-                                Padding="4,3">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button Command="{Binding RunScriptsCommand}" Padding="6,2" ToolTip="Run scripts for the selected project without building">
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <TextBlock Text="▶" Foreground="#1565C0" Margin="0,0,4,0"/>
-                                        <TextBlock Text="Run Scripts"/>
-                                    </StackPanel>
-                                </Button>
-                                <Border Width="1" Background="#CCCCCC" Margin="4,2" VerticalAlignment="Stretch"/>
-                                <TextBlock Text="Config:" VerticalAlignment="Center" Margin="4,0,4,0" Foreground="#555555"/>
-                                <ComboBox ItemsSource="{Binding GlobalConfigurations}"
-                                          SelectedItem="{Binding GlobalConfiguration}"
-                                          Width="120" VerticalAlignment="Center"
-                                          ToolTip="Apply this configuration to all projects"/>
-                                <Border Width="1" Background="#CCCCCC" Margin="4,2" VerticalAlignment="Stretch"/>
-                                <Button Command="{Binding BuildCommand}" Padding="6,2" ToolTip="Build selected projects in dependency order">
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <TextBlock Text="▶" Foreground="#2E7D32" Margin="0,0,4,0"/>
-                                        <TextBlock Text="Build"/>
-                                    </StackPanel>
-                                </Button>
-                                <Button Command="{Binding RebuildCommand}" Padding="6,2" ToolTip="Clean and rebuild selected projects">
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <TextBlock Text="🔄" Margin="0,0,4,0"/>
-                                        <TextBlock Text="Rebuild"/>
-                                    </StackPanel>
-                                </Button>
-                                <Button Command="{Binding CancelBuildCommand}" Padding="6,2" ToolTip="Cancel current operation">
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <TextBlock Text="⏹" Foreground="#C62828" Margin="0,0,4,0"/>
-                                        <TextBlock Text="Cancel"/>
-                                    </StackPanel>
-                                </Button>
-                                <Border Width="1" Background="#CCCCCC" Margin="4,2" VerticalAlignment="Stretch"/>
-                                <Button Command="{Binding ClearOutputCommand}" Padding="6,2" ToolTip="Clear build output">
-                                    <TextBlock Text="🗑 Clear"/>
-                                </Button>
-                            </StackPanel>
-                        </Border>
                         <!-- Search bar (Ctrl+F) -->
                         <Border x:Name="SearchPanel"
                                 DockPanel.Dock="Top"
@@ -600,6 +706,7 @@
                 </TabItem>
 
             </TabControl>
+            </Grid>
         </Grid>
     </DockPanel>
 </Window>

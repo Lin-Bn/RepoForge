@@ -32,7 +32,10 @@ public class GitService
     /// Projects without a git repository are skipped with a warning.
     /// </summary>
     public async Task PullAsync(IEnumerable<ProjectItem> projects,
-        Action<string> onOutput, CancellationToken cancellationToken = default)
+        Action<string> onOutput, CancellationToken cancellationToken = default,
+        Action<string, ProjectItem>? onProjectOutput = null,
+        Action<ProjectItem, OperationStatus>? onProjectStatus = null,
+        Action<ProjectItem, string, OperationStatus>? onStepStatus = null)
     {
         var resolved = projects
             .Select(p => (Project: p, Root: FindGitRoot(p.FilePath)))
@@ -43,6 +46,8 @@ public class GitService
         {
             proj.GitStatus = GitStatus.NotARepo;
             onOutput($"⚠  {proj.Name} — not a git repository, skipped.");
+            onProjectOutput?.Invoke($"⚠  {proj.Name} — not a git repository, skipped.", proj);
+            onProjectStatus?.Invoke(proj, OperationStatus.Skipped);
         }
 
         // Group projects by their shared git root (case-insensitive path)
@@ -59,28 +64,51 @@ public class GitService
             if (cancellationToken.IsCancellationRequested)
             {
                 foreach (var (proj, _) in group)
+                {
                     proj.GitStatus = GitStatus.Idle;
+                    onProjectStatus?.Invoke(proj, OperationStatus.Cancelled);
+                }
                 onOutput("Git pull cancelled.");
                 break;
             }
 
-            var projectNames = string.Join(", ", group.Select(x => x.Project.Name));
-            onOutput($"⬇  {group.Key}");
-            onOutput($"   Projects: {projectNames}");
+            // Combined callback: writes to global output and every project sharing this repo
+            var projectsInGroup = group.Select(x => x.Project).ToList();
+            Action<string> combinedOutput = onProjectOutput != null
+                ? line =>
+                {
+                    onOutput(line);
+                    foreach (var proj in projectsInGroup)
+                        onProjectOutput(line, proj);
+                }
+                : onOutput;
+
+            var projectNames = string.Join(", ", projectsInGroup.Select(p => p.Name));
+            combinedOutput($"⬇  {group.Key}");
+            combinedOutput($"   Projects: {projectNames}");
 
             foreach (var (proj, _) in group)
+            {
                 proj.GitStatus = GitStatus.Pulling;
+                onProjectStatus?.Invoke(proj, OperationStatus.Running);
+                onStepStatus?.Invoke(proj, "git pull", OperationStatus.Running);
+            }
 
-            bool success = await RunGitPullAsync(group.Key, onOutput, cancellationToken);
+            bool success = await RunGitPullAsync(group.Key, combinedOutput, cancellationToken);
             var status = success ? GitStatus.Success : GitStatus.Failed;
+            var opStatus = success ? OperationStatus.Succeeded : OperationStatus.Failed;
 
             foreach (var (proj, _) in group)
+            {
                 proj.GitStatus = status;
+                onProjectStatus?.Invoke(proj, opStatus);
+                onStepStatus?.Invoke(proj, "git pull", opStatus);
+            }
 
-            onOutput(success
+            combinedOutput(success
                 ? $"✔  {group.Key} — pull succeeded."
                 : $"✘  {group.Key} — pull FAILED.");
-            onOutput(string.Empty);
+            combinedOutput(string.Empty);
         }
     }
 

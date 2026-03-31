@@ -16,6 +16,12 @@ public class MainViewModel : ViewModelBase
     private readonly BuildService _buildService = new();
     private readonly GitService _gitService = new();
     private readonly object _outputLinesLock = new();
+    private readonly object _summaryEntriesLock = new();
+    private RunSummary? _currentRun;
+    private PhaseSummary? _currentPhase;
+    private readonly Dictionary<string, TaskSummary> _activeTasks = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<(string ProjectName, string StepName), StepSummary> _activeSteps = [];
+    private int _runCounter;
     private ProjectItem? _selectedProject;
     private bool _isBuilding;
     private bool _isGitRunning;
@@ -24,9 +30,12 @@ public class MainViewModel : ViewModelBase
     private VersionManagerViewModel? _versionVM;
     private HashSet<string>? _lastLoadedProjectNames;
     private bool _isVersionTabActive;
+    private readonly Dictionary<string, ProjectDetailViewModel> _projectDetails = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Window> _openDetailWindows = new(StringComparer.OrdinalIgnoreCase);
 
     public ObservableCollection<ProjectItem> Projects { get; } = [];
     public ObservableCollection<OutputLine> OutputLines { get; } = [];
+    public ObservableCollection<RunSummary> SummaryEntries { get; } = [];
     public ObservableCollection<string> GlobalConfigurations { get; } = ["Debug", "Release"];
 
     public string GlobalConfiguration
@@ -44,14 +53,16 @@ public class MainViewModel : ViewModelBase
     public bool IsBuilding
     {
         get => _isBuilding;
-        set => SetField(ref _isBuilding, value);
+        set { if (SetField(ref _isBuilding, value)) OnPropertyChanged(nameof(IsOperationRunning)); }
     }
 
     public bool IsGitRunning
     {
         get => _isGitRunning;
-        set => SetField(ref _isGitRunning, value);
+        set { if (SetField(ref _isGitRunning, value)) OnPropertyChanged(nameof(IsOperationRunning)); }
     }
+
+    public bool IsOperationRunning => IsBuilding || IsGitRunning;
 
     public VersionManagerViewModel? VersionVM
     {
@@ -87,13 +98,14 @@ public class MainViewModel : ViewModelBase
     }
 
     public ICommand OpenProjectManagerCommand { get; }
-    public ICommand RunScriptsCommand { get; }
     public ICommand BuildCommand { get; }
     public ICommand RebuildCommand { get; }
     public ICommand CancelBuildCommand { get; }
     public ICommand ClearOutputCommand { get; }
     public ICommand GitPullCommand { get; }
+    public ICommand ClearSummaryCommand { get; }
     public ICommand LoadVersionDataCommand { get; }
+    public ICommand OpenProjectDetailCommand { get; }
 
     /// <summary>
     /// Optional callback invoked before Build, Rebuild, or Run Scripts executes.
@@ -104,17 +116,19 @@ public class MainViewModel : ViewModelBase
     public MainViewModel()
     {
         OpenProjectManagerCommand = new RelayCommand(OpenProjectManager, () => !IsBuilding && !IsGitRunning);
-        RunScriptsCommand = new AsyncRelayCommand(RunScriptsWithDialogAsync, () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
         BuildCommand    = new AsyncRelayCommand(() => BuildAsync(),                () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
         RebuildCommand  = new AsyncRelayCommand(() => BuildAsync(rebuild: true),  () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
         CancelBuildCommand = new RelayCommand(CancelBuild, () => IsBuilding || IsGitRunning);
         ClearOutputCommand = new RelayCommand(() => { lock (_outputLinesLock) OutputLines.Clear(); }, () => OutputLines.Count > 0);
+        ClearSummaryCommand = new RelayCommand(ClearSummaries, () => SummaryEntries.Count > 0);
         GitPullCommand         = new AsyncRelayCommand(GitPullAsync,
                 () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
         LoadVersionDataCommand = new AsyncRelayCommand(LoadVersionDataAsync,
                 () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
+        OpenProjectDetailCommand = new RelayCommand(OpenProjectDetail, () => SelectedProject != null);
 
         BindingOperations.EnableCollectionSynchronization(OutputLines, _outputLinesLock);
+        BindingOperations.EnableCollectionSynchronization(SummaryEntries, _summaryEntriesLock);
         LoadProjects();
     }
 
@@ -130,11 +144,17 @@ public class MainViewModel : ViewModelBase
 
         vm.SaveProfiles();
         var items = vm.ToProjectItems();
+        foreach (var dw in _openDetailWindows.Values.ToList()) dw.Close();
+        _openDetailWindows.Clear();
         Projects.Clear();
+        _projectDetails.Clear();
         foreach (var item in items)
         {
+            item.InitCollectionSync();
             WireScriptAutoSave(item);
             WireVersionLoad(item);
+            var detailVM = new ProjectDetailViewModel(item);
+            _projectDetails[item.Name] = detailVM;
             Projects.Add(item);
         }
         SelectedProject = Projects.FirstOrDefault();
@@ -142,69 +162,35 @@ public class MainViewModel : ViewModelBase
         SaveProjects();
     }
 
-    private async Task RunScriptsWithDialogAsync()
-    {
-        var projectsWithScripts = Projects
-            .Select(p => (Project: p, Scripts: p.Scripts
-                .Where(s => s.RunAfterBuild && !string.IsNullOrWhiteSpace(s.ScriptPath))
-                .ToList()))
-            .Where(x => x.Scripts.Count > 0)
-            .ToList();
-
-        if (projectsWithScripts.Count == 0)
-        {
-            AppendOutput("No scripts are checked for running. Check scripts in the project list or use Scripts to configure them.");
-            return;
-        }
-
-        if (ConfirmOperation != null)
-        {
-            var rows = projectsWithScripts
-                .SelectMany(x => x.Scripts.Select(s => new OperationConfirmRow(x.Project.Name, s.Name)))
-                .ToArray();
-            if (!ConfirmOperation(new OperationConfirmArgs(
-                    "Confirm Run Scripts",
-                    $"{rows.Length} script(s) across {projectsWithScripts.Count} project(s) will be run:",
-                    "Project", "Script", rows)))
-                return;
-        }
-
-        IsBuilding = true;
-        lock (_outputLinesLock) OutputLines.Clear();
-        _cts = new CancellationTokenSource();
-        try
-        {
-            foreach (var (project, scripts) in projectsWithScripts)
-            {
-                if (_cts.Token.IsCancellationRequested) break;
-                await RunScriptsAsync(scripts, project);
-            }
-        }
-        finally
-        {
-            IsBuilding = false;
-        }
-    }
-
-    private async Task RunScriptsAsync(IEnumerable<ScriptEntry> scripts, ProjectItem project)
+    private async Task<bool> RunScriptsAsync(IEnumerable<ScriptEntry> scripts, ProjectItem project, TaskSummary? task = null)
     {
         var workingDir = project.GitOnly
             ? project.FilePath
             : Path.GetDirectoryName(project.FilePath) ?? string.Empty;
-        AppendOutput($"Running scripts for: {project.Name}");
-        AppendOutput(new string('─', 60));
+        void output(string line) { AppendOutput(line); AppendProjectScriptOutput(line, project); }
+        output($"Running scripts for: {project.Name}");
+        output(new string('─', 60));
+        bool allOk = true;
         foreach (var script in scripts)
         {
-            if (_cts!.Token.IsCancellationRequested) break;
-            AppendOutput($"📜  Running '{script.Name}'...");
-            bool ok = await ScriptService.RunScriptAsync(script, project.SelectedConfiguration, workingDir, AppendOutput, _cts.Token);
-            AppendOutput(ok
+            if (_cts!.Token.IsCancellationRequested) { allOk = false; break; }
+            output($"📜  Running '{script.Name}'...");
+            StepSummary? step = task != null ? BeginStep($"Script: {script.Name}", task) : null;
+            bool ok = await ScriptService.RunScriptAsync(script, project.SelectedConfiguration, workingDir, AppendOutput, _cts.Token,
+                onDetailOutput: line => AppendProjectScriptOutput(line, project));
+            if (step != null)
+            {
+                if (_cts.Token.IsCancellationRequested) step.Cancel();
+                else step.Complete(ok);
+            }
+            output(ok
                 ? $"✔  '{script.Name}' — succeeded."
                 : $"✘  '{script.Name}' — FAILED.");
-            AppendOutput(string.Empty);
-            if (!ok) break;
+            output(string.Empty);
+            if (!ok) { allOk = false; break; }
         }
-        AppendOutput(new string('─', 60));
+        output(new string('─', 60));
+        return allOk;
     }
 
     private async Task LoadVersionDataAsync()
@@ -316,7 +302,18 @@ public class MainViewModel : ViewModelBase
 
         IsBuilding = true;
         lock (_outputLinesLock) OutputLines.Clear();
+        ClearSummaries();
+        foreach (var p in ordered)
+        {
+            p.BuildOutputLines.Clear();
+            p.ScriptOutputLines.Clear();
+        }
+        foreach (var p in scriptsOnly)
+            p.ScriptOutputLines.Clear();
+        _cts?.Dispose();
         _cts = new CancellationTokenSource();
+        _ = RunElapsedTimerAsync(_cts.Token);
+        var run = BeginRun(rebuild ? "Rebuild" : (ordered.Count > 0 ? "Build" : "Script Run"));
 
         try
         {
@@ -326,11 +323,24 @@ public class MainViewModel : ViewModelBase
 
             if (ordered.Count > 0)
             {
+                var buildPhase = BeginPhase(rebuild ? "Rebuild" : "Build");
                 AppendOutput($"{(rebuild ? "Rebuild" : "Build")} order: {string.Join(" → ", ordered.Select(p => p.Name))}");
                 if (scriptsOnly.Count > 0)
                     AppendOutput($"Scripts only: {string.Join(", ", scriptsOnly.Select(p => p.Name))}");
                 AppendOutput(new string('─', 60));
-                await _buildService.BuildAsync(ordered, AppendOutput, _cts.Token, rebuild);
+                await _buildService.BuildAsync(ordered, AppendOutput, _cts.Token, rebuild, AppendProjectBuildOutput,
+                    onProjectStatus: HandleTaskStatus(OperationType.Build, buildPhase),
+                    onProjectScriptOutput: AppendProjectScriptOutput,
+                    onStepStatus: HandleStepStatus(buildPhase));
+
+                // Mark projects not reached (build broke on earlier failure)
+                foreach (var p in ordered.Where(p => p.BuildStatus == BuildStatus.Idle))
+                {
+                    p.BuildStatus = BuildStatus.Skipped;
+                    if (!_activeTasks.ContainsKey(p.Name))
+                        BeginTask(p.Name, OperationType.Build, buildPhase).Skip("Previous project failed");
+                }
+                buildPhase.CompleteFromTasks();
             }
 
             if (scriptsOnly.Count > 0 && !_cts.Token.IsCancellationRequested)
@@ -338,22 +348,34 @@ public class MainViewModel : ViewModelBase
                 if (ordered.Count > 0) AppendOutput(string.Empty);
                 AppendOutput("Running scripts for script-only projects:");
                 AppendOutput(new string('─', 60));
+                var scriptsPhase = BeginPhase("Scripts");
                 foreach (var p in scriptsOnly)
                 {
                     if (_cts.Token.IsCancellationRequested)
                     {
                         p.BuildStatus = BuildStatus.Skipped;
+                        BeginTask(p.Name, OperationType.Script, scriptsPhase).Skip();
                         continue;
                     }
                     p.BuildStatus = BuildStatus.Building;
+                    var task = BeginTask(p.Name, OperationType.Script, scriptsPhase);
                     var scripts = p.Scripts
                         .Where(s => s.RunAfterBuild && !string.IsNullOrWhiteSpace(s.ScriptPath))
                         .ToList();
-                    await RunScriptsAsync(scripts, p);
+                    bool ok = await RunScriptsAsync(scripts, p, task);
                     p.BuildStatus = _cts.Token.IsCancellationRequested
                         ? BuildStatus.Skipped
-                        : BuildStatus.Success;
+                        : (ok ? BuildStatus.Success : BuildStatus.Failed);
+                    if (_cts.Token.IsCancellationRequested) task.Cancel();
+                    else task.Complete(ok);
                 }
+                // Mark any script-only projects that were never reached
+                foreach (var p in scriptsOnly.Where(p => p.BuildStatus == BuildStatus.Idle))
+                {
+                    p.BuildStatus = BuildStatus.Skipped;
+                    BeginTask(p.Name, OperationType.Script, scriptsPhase).Skip();
+                }
+                scriptsPhase.CompleteFromTasks();
             }
 
             AppendOutput(new string('─', 60));
@@ -363,9 +385,14 @@ public class MainViewModel : ViewModelBase
                           + scriptsOnly.Count(p => p.BuildStatus == BuildStatus.Failed);
             var label = rebuild ? "Rebuild" : (ordered.Count > 0 ? "Build" : "Script run");
             AppendOutput($"{label} complete — {succeeded} succeeded, {failed} failed.");
+            run.CompleteFromPhases();
         }
         finally
         {
+            _cts?.Cancel();
+            _cts?.Dispose();
+            _cts = null;
+            if (run.Status == OperationStatus.Running) run.Cancel();
             IsBuilding = false;
         }
     }
@@ -383,22 +410,38 @@ public class MainViewModel : ViewModelBase
 
         IsGitRunning = true;
         lock (_outputLinesLock) OutputLines.Clear();
+        ClearSummaries();
+        foreach (var p in selected)
+            p.GitOutputLines.Clear();
+        _cts?.Dispose();
         _cts = new CancellationTokenSource();
+        _ = RunElapsedTimerAsync(_cts.Token);
+        var run = BeginRun("Git Pull");
 
         try
         {
             foreach (var p in Projects) p.GitStatus = GitStatus.Idle;
+            var pullPhase = BeginPhase("Git Pull");
 
-            await _gitService.PullAsync(selected, AppendOutput, _cts.Token);
+            await _gitService.PullAsync(selected, AppendOutput, _cts.Token,
+                onProjectOutput: AppendProjectGitOutput,
+                onProjectStatus: HandleTaskStatus(OperationType.GitPull, pullPhase),
+                onStepStatus: HandleStepStatus(pullPhase));
 
+            pullPhase.CompleteFromTasks();
             AppendOutput(new string('─', 60));
             int succeeded = selected.Count(p => p.GitStatus == GitStatus.Success);
             int failed    = selected.Count(p => p.GitStatus == GitStatus.Failed);
             int skipped   = selected.Count(p => p.GitStatus == GitStatus.NotARepo);
             AppendOutput($"Git pull complete — {succeeded} succeeded, {failed} failed, {skipped} skipped (no repo).");
+            run.CompleteFromPhases();
         }
         finally
         {
+            _cts?.Cancel();
+            _cts?.Dispose();
+            _cts = null;
+            if (run.Status == OperationStatus.Running) run.Cancel();
             IsGitRunning = false;
         }
     }
@@ -407,6 +450,152 @@ public class MainViewModel : ViewModelBase
     {
         lock (_outputLinesLock)
             OutputLines.Add(OutputLine.From(line));
+    }
+
+    // ── Per-project output dispatch ──────────────────────────────────────
+    private void AppendProjectBuildOutput(string line, ProjectItem project)
+        => project.BuildOutputLines.Add(OutputLine.From(line));
+
+    private void AppendProjectScriptOutput(string line, ProjectItem project)
+        => project.ScriptOutputLines.Add(OutputLine.From(line));
+
+    private void AppendProjectGitOutput(string line, ProjectItem project)
+        => project.GitOutputLines.Add(OutputLine.From(line));
+
+    // ── Summary output system ────────────────────────────────────────────
+    private RunSummary BeginRun(string label)
+    {
+        _activeTasks.Clear();
+        _activeSteps.Clear();
+        var run = new RunSummary(++_runCounter, label);
+        BindingOperations.EnableCollectionSynchronization(run.Phases, _summaryEntriesLock);
+        lock (_summaryEntriesLock)
+            SummaryEntries.Add(run);
+        _currentRun = run;
+        return run;
+    }
+
+    private PhaseSummary BeginPhase(string phaseName)
+    {
+        var phase = new PhaseSummary(phaseName);
+        BindingOperations.EnableCollectionSynchronization(phase.Tasks, _summaryEntriesLock);
+        lock (_summaryEntriesLock)
+            _currentRun!.Phases.Add(phase);
+        _currentPhase = phase;
+        return phase;
+    }
+
+    private TaskSummary BeginTask(string label, OperationType opType, PhaseSummary phase)
+    {
+        var task = new TaskSummary(label, opType);
+        BindingOperations.EnableCollectionSynchronization(task.Steps, _summaryEntriesLock);
+        lock (_summaryEntriesLock)
+            phase.Tasks.Add(task);
+        _activeTasks[label] = task;
+        return task;
+    }
+
+    private StepSummary BeginStep(string stepName, TaskSummary task)
+    {
+        var step = new StepSummary(stepName);
+        lock (_summaryEntriesLock)
+            task.Steps.Add(step);
+        _activeSteps[(task.TaskLabel, stepName)] = step;
+        return step;
+    }
+
+    /// <summary>Returns a callback that creates/completes <see cref="TaskSummary"/> nodes for project-level status.</summary>
+    private Action<ProjectItem, OperationStatus> HandleTaskStatus(OperationType opType, PhaseSummary phase)
+    {
+        return (project, status) =>
+        {
+            var name = project.Name;
+            switch (status)
+            {
+                case OperationStatus.Running:
+                    BeginTask(name, opType, phase);
+                    break;
+                case OperationStatus.Succeeded:
+                    if (_activeTasks.TryGetValue(name, out var t1)) { t1.Complete(true); _activeTasks.Remove(name); }
+                    break;
+                case OperationStatus.Failed:
+                    if (_activeTasks.TryGetValue(name, out var t2)) { t2.Complete(false); _activeTasks.Remove(name); }
+                    break;
+                case OperationStatus.Skipped:
+                    BeginTask(name, opType, phase).Skip();
+                    break;
+                case OperationStatus.Cancelled:
+                    if (_activeTasks.TryGetValue(name, out var t3)) { t3.Cancel(); _activeTasks.Remove(name); }
+                    else BeginTask(name, opType, phase).Cancel();
+                    break;
+            }
+        };
+    }
+
+    /// <summary>Returns a callback that creates/completes <see cref="StepSummary"/> nodes for step-level status.</summary>
+    private Action<ProjectItem, string, OperationStatus> HandleStepStatus(PhaseSummary phase)
+    {
+        return (project, stepName, status) =>
+        {
+            var key = (project.Name, stepName);
+            switch (status)
+            {
+                case OperationStatus.Running:
+                    if (_activeTasks.TryGetValue(project.Name, out var task))
+                        _activeSteps[key] = BeginStep(stepName, task);
+                    break;
+                case OperationStatus.Succeeded:
+                    if (_activeSteps.Remove(key, out var s1)) s1.Complete(true);
+                    break;
+                case OperationStatus.Failed:
+                    if (_activeSteps.Remove(key, out var s2)) s2.Complete(false);
+                    break;
+                case OperationStatus.Cancelled:
+                    if (_activeSteps.Remove(key, out var s3)) s3.Cancel();
+                    break;
+                case OperationStatus.Skipped:
+                    if (_activeTasks.TryGetValue(project.Name, out var t2))
+                        BeginStep(stepName, t2).Skip();
+                    break;
+            }
+        };
+    }
+
+    private void ClearSummaries()
+    {
+        lock (_summaryEntriesLock)
+            SummaryEntries.Clear();
+        _activeTasks.Clear();
+        _activeSteps.Clear();
+        _currentRun = null;
+        _currentPhase = null;
+    }
+
+    private async Task RunElapsedTimerAsync(CancellationToken ct)
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+            while (await timer.WaitForNextTickAsync(ct))
+            {
+                lock (_summaryEntriesLock)
+                    foreach (var run in SummaryEntries)
+                    {
+                        run.UpdateElapsed();
+                        foreach (var phase in run.Phases)
+                        {
+                            phase.UpdateElapsed();
+                            foreach (var task in phase.Tasks)
+                            {
+                                task.UpdateElapsed();
+                                foreach (var step in task.Steps)
+                                    step.UpdateElapsed();
+                            }
+                        }
+                    }
+            }
+        }
+        catch (OperationCanceledException) { }
     }
 
     private void LoadProjects()
@@ -427,8 +616,11 @@ public class MainViewModel : ViewModelBase
                 PopulateConfigurations(item, entry.SelectedConfiguration);
             foreach (var s in entry.Scripts)
                 item.Scripts.Add(s);
+            item.InitCollectionSync();
             WireScriptAutoSave(item);
             WireVersionLoad(item);
+            var detailVM = new ProjectDetailViewModel(item);
+            _projectDetails[item.Name] = detailVM;
             Projects.Add(item);
         }
         RefreshGlobalConfigurations();
@@ -532,7 +724,7 @@ public class MainViewModel : ViewModelBase
                 string.Equals(n, SelectedProject.Name, StringComparison.OrdinalIgnoreCase)));
     }
 
-    private void OnScriptPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    private void OnScriptPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(ScriptEntry.RunAfterBuild))
             SaveProjects();
@@ -544,15 +736,34 @@ public class MainViewModel : ViewModelBase
         project.PropertyChanged += OnProjectPropertyChanged;
     }
 
-    private void OnProjectPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    private void OnProjectPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(ProjectItem.DoBuild))
             SaveProjects();
     }
 
-    private void OnProjectIsSelectedForLoad(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    private void OnProjectIsSelectedForLoad(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(ProjectItem.IsSelected) && IsVersionTabActive)
             _ = LoadVersionDataAsync();
+    }
+
+    public void OpenProjectDetail()
+    {
+        var project = SelectedProject;
+        if (project == null) return;
+
+        if (_openDetailWindows.TryGetValue(project.Name, out var existing) && existing.IsLoaded)
+        {
+            existing.Activate();
+            return;
+        }
+
+        if (!_projectDetails.TryGetValue(project.Name, out var detailVM)) return;
+
+        var win = new ProjectDetailWindow { DataContext = detailVM };
+        win.Closed += (_, _) => _openDetailWindows.Remove(project.Name);
+        _openDetailWindows[project.Name] = win;
+        win.Show();
     }
 }

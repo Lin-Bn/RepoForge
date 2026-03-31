@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
 using System.Runtime.CompilerServices;
+using System.Windows.Data;
 
 namespace RepoForge.Models;
 
@@ -70,6 +71,27 @@ public class ProjectItem : INotifyPropertyChanged
     public ObservableCollection<string> AvailableConfigurations { get; } = ["Debug|Any CPU", "Release|Any CPU"];
     public ObservableCollection<string> DependencyNames { get; } = [];
     public ObservableCollection<ScriptEntry> Scripts { get; } = [];
+
+    // ── Per-operation output collections ─────────────────────────────────────
+    private readonly object _buildOutputLock = new();
+    private readonly object _scriptOutputLock = new();
+    private readonly object _gitOutputLock = new();
+
+    public ObservableCollection<OutputLine> BuildOutputLines { get; } = [];
+    public ObservableCollection<OutputLine> ScriptOutputLines { get; } = [];
+    public ObservableCollection<OutputLine> GitOutputLines { get; } = [];
+
+    /// <summary>
+    /// Enables cross-thread access for the per-operation output collections.
+    /// Must be called from the UI thread (or a thread with a <c>SynchronizationContext</c>)
+    /// before any background work writes to these collections.
+    /// </summary>
+    public void InitCollectionSync()
+    {
+        BindingOperations.EnableCollectionSynchronization(BuildOutputLines, _buildOutputLock);
+        BindingOperations.EnableCollectionSynchronization(ScriptOutputLines, _scriptOutputLock);
+        BindingOperations.EnableCollectionSynchronization(GitOutputLines, _gitOutputLock);
+    }
 
     public event PropertyChangedEventHandler? PropertyChanged;
     protected void OnPropertyChanged([CallerMemberName] string? name = null)

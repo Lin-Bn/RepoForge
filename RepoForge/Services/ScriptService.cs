@@ -18,7 +18,8 @@ public static class ScriptService
         string configuration,
         string workingDirectory,
         Action<string> onOutput,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Action<string>? onDetailOutput = null)
     {
         script.Arguments.TryGetValue(configuration, out var args);
         args = string.IsNullOrWhiteSpace(args) ? string.Empty : args.Trim();
@@ -61,8 +62,8 @@ public static class ScriptService
         try
         {
             using var process = Process.Start(psi)!;
-            process.OutputDataReceived += (_, e) => { if (e.Data != null) onOutput(e.Data); };
-            process.ErrorDataReceived += (_, e) => { if (e.Data != null) onOutput($"[ERR] {e.Data}"); };
+            process.OutputDataReceived += (_, e) => { if (e.Data != null) { onOutput(e.Data); onDetailOutput?.Invoke(e.Data); } };
+            process.ErrorDataReceived += (_, e) => { if (e.Data != null) { onOutput($"[ERR] {e.Data}"); onDetailOutput?.Invoke($"[ERR] {e.Data}"); } };
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
             try
@@ -79,6 +80,7 @@ public static class ScriptService
         catch (Exception ex)
         {
             onOutput($"[ERR] Failed to start script '{script.Name}': {ex.Message}");
+            onDetailOutput?.Invoke($"[ERR] Failed to start script '{script.Name}': {ex.Message}");
             return false;
         }
     }

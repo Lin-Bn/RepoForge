@@ -41,25 +41,43 @@ public class BuildService
         return "msbuild"; // fallback: 已在 PATH 中（如 Developer Command Prompt）
     }
     public async Task BuildAsync(IEnumerable<ProjectItem> orderedProjects,
-        Action<string> onOutput, CancellationToken cancellationToken = default, bool rebuild = false)
+        Action<string> onOutput, CancellationToken cancellationToken = default, bool rebuild = false,
+        Action<string, ProjectItem>? onProjectOutput = null,
+        Action<ProjectItem, OperationStatus>? onProjectStatus = null,
+        Action<string, ProjectItem>? onProjectScriptOutput = null,
+        Action<ProjectItem, string, OperationStatus>? onStepStatus = null)
     {
         foreach (var project in orderedProjects)
         {
+            // Combined callback: writes to both the global output and the per-project build output
+            Action<string> output = onProjectOutput != null
+                ? line => { onOutput(line); onProjectOutput(line, project); }
+                : onOutput;
+
+            // Separate callback for script output: routes to global output and per-project script output
+            Action<string> scriptOutput = onProjectScriptOutput != null
+                ? line => { onOutput(line); onProjectScriptOutput(line, project); }
+                : onOutput;
+
             if (cancellationToken.IsCancellationRequested)
             {
                 project.BuildStatus = BuildStatus.Skipped;
-                onOutput($"⏭  {project.Name} — skipped.");
+                output($"⏭  {project.Name} — skipped.");
+                onProjectStatus?.Invoke(project, OperationStatus.Skipped);
                 continue;
             }
 
             project.BuildStatus = BuildStatus.Building;
-            onOutput($"▶  Building: {project.Name}");
+            onProjectStatus?.Invoke(project, OperationStatus.Running);
+            output($"▶  Building: {project.Name}");
 
-            bool success = await BuildProjectAsync(project.FilePath, project.SelectedConfiguration, onOutput, cancellationToken, rebuild);
+            onStepStatus?.Invoke(project, "Compile", OperationStatus.Running);
+            bool success = await BuildProjectAsync(project.FilePath, project.SelectedConfiguration, output, cancellationToken, rebuild);
             project.BuildStatus = success ? BuildStatus.Success : BuildStatus.Failed;
-            onOutput(success
+            output(success
                 ? $"✔  {project.Name} — succeeded."
                 : $"✘  {project.Name} — FAILED.");
+            onStepStatus?.Invoke(project, "Compile", success ? OperationStatus.Succeeded : OperationStatus.Failed);
 
             if (success)
             {
@@ -67,13 +85,15 @@ public class BuildService
                 foreach (var script in project.Scripts.Where(s => s.RunAfterBuild && !string.IsNullOrWhiteSpace(s.ScriptPath)))
                 {
                     if (cancellationToken.IsCancellationRequested) break;
-                    onOutput($"📜  Running script '{script.Name}'...");
-                    bool scriptOk = await ScriptService.RunScriptAsync(script, project.SelectedConfiguration, workDir, onOutput, cancellationToken);
+                    scriptOutput($"📜  Running script '{script.Name}'...");
+                    onStepStatus?.Invoke(project, $"Script: {script.Name}", OperationStatus.Running);
+                    bool scriptOk = await ScriptService.RunScriptAsync(script, project.SelectedConfiguration, workDir, scriptOutput, cancellationToken);
+                    onStepStatus?.Invoke(project, $"Script: {script.Name}", scriptOk ? OperationStatus.Succeeded : OperationStatus.Failed);
                     if (scriptOk)
-                        onOutput($"✔  Script '{script.Name}' — succeeded.");
+                        scriptOutput($"✔  Script '{script.Name}' — succeeded.");
                     else
                     {
-                        onOutput($"✘  Script '{script.Name}' — FAILED.");
+                        scriptOutput($"✘  Script '{script.Name}' — FAILED.");
                         project.BuildStatus = BuildStatus.Failed;
                         success = false;
                         break;
@@ -81,7 +101,8 @@ public class BuildService
                 }
             }
 
-            onOutput(string.Empty);
+            onProjectStatus?.Invoke(project, success ? OperationStatus.Succeeded : OperationStatus.Failed);
+            output(string.Empty);
 
             if (!success) break;
         }
