@@ -67,8 +67,6 @@ public class VersionManagerViewModel : ViewModelBase
     public ICommand PushTagCommand       { get; }
 
     // Batch commands
-    public ICommand CheckAllCommand      { get; }
-    public ICommand UncheckAllCommand    { get; }
     public ICommand ApplySelectedCommand { get; }
     public ICommand SetVersionToCheckedCommand { get; }
     public ICommand CancelCommand        { get; }
@@ -96,8 +94,6 @@ public class VersionManagerViewModel : ViewModelBase
         PushTagCommand       = new AsyncRelayCommand(PushTagAsync,
             () => SelectedRepo?.Info.IsGitRepo == true && !IsRunning);
 
-        CheckAllCommand      = new RelayCommand(() => { foreach (var r in Repos) r.IsChecked = true; });
-        UncheckAllCommand    = new RelayCommand(() => { foreach (var r in Repos) r.IsChecked = false; });
         ApplySelectedCommand = new AsyncRelayCommand(ApplySelectedAsync,
             () => Repos.Any(r => r.IsChecked) && !IsRunning);
         SetVersionToCheckedCommand = new RelayCommand(SetVersionToChecked,

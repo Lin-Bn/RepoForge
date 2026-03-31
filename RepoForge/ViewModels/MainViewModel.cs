@@ -108,8 +108,6 @@ public class MainViewModel : ViewModelBase
     public ICommand ClearOutputCommand { get; }
     public ICommand GitPullCommand { get; }
     public ICommand ClearSummaryCommand { get; }
-    public ICommand LoadVersionDataCommand { get; }
-    public ICommand OpenProjectDetailCommand { get; }
 
     /// <summary>
     /// Optional callback invoked before Build, Rebuild, or Run Scripts executes.
@@ -131,10 +129,6 @@ public class MainViewModel : ViewModelBase
         ClearSummaryCommand = new RelayCommand(ClearSummaries, () => SummaryEntries.Count > 0);
         GitPullCommand         = new AsyncRelayCommand(GitPullAsync,
                 () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
-        LoadVersionDataCommand = new AsyncRelayCommand(LoadVersionDataAsync,
-                () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
-        OpenProjectDetailCommand = new RelayCommand(OpenProjectDetail, () => SelectedProject != null);
-
         BindingOperations.EnableCollectionSynchronization(OutputLines, _outputLinesLock);
         BindingOperations.EnableCollectionSynchronization(SummaryEntries, _summaryEntriesLock);
         LoadProjects();

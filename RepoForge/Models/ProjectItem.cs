@@ -14,7 +14,6 @@ public class ProjectItem : INotifyPropertyChanged
     private BuildStatus _buildStatus = BuildStatus.Idle;
     private string _selectedConfiguration = "Debug|Any CPU";
     private GitStatus _gitStatus = GitStatus.Idle;
-    private bool _isScriptsExpanded;
     private bool _doBuild = true;
     private bool _doRebuild = false;
 
@@ -55,12 +54,6 @@ public class ProjectItem : INotifyPropertyChanged
     {
         get => _gitStatus;
         set { _gitStatus = value; OnPropertyChanged(); }
-    }
-
-    public bool IsScriptsExpanded
-    {
-        get => _isScriptsExpanded;
-        set { if (_isScriptsExpanded == value) return; _isScriptsExpanded = value; OnPropertyChanged(); }
     }
 
     public bool DoBuild
