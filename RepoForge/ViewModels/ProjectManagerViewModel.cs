@@ -184,7 +184,7 @@ public class ProjectManagerItemViewModel : ViewModelBase
         {
             var dir = Path.GetDirectoryName(fullPath);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-            File.WriteAllText(fullPath, _templateContent, System.Text.Encoding.UTF8);
+            File.WriteAllText(fullPath, _templateContent, new System.Text.UTF8Encoding(false));
         }
         catch { /* ignore write errors */ }
     }

@@ -21,7 +21,7 @@ public static class TemplateProfileService
         if (!File.Exists(path)) return new TemplateProfile();
         try
         {
-            var json = File.ReadAllText(path);
+            var json = File.ReadAllText(path, Encoding.UTF8);
             return JsonSerializer.Deserialize<TemplateProfile>(json, _jsonOptions) ?? new TemplateProfile();
         }
         catch
@@ -35,6 +35,6 @@ public static class TemplateProfileService
     {
         var path = Path.Combine(repoRoot, FileName);
         var json = JsonSerializer.Serialize(profile, _jsonOptions);
-        File.WriteAllText(path, json, Encoding.UTF8);
+        File.WriteAllText(path, json, new UTF8Encoding(false));
     }
 }

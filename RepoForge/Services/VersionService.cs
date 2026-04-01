@@ -142,7 +142,7 @@ public static class VersionService
         int major = 0, minor = 0, patch = 0;
         if (outputPath != null && File.Exists(outputPath))
         {
-            var content = File.ReadAllText(outputPath);
+            var content = File.ReadAllText(outputPath, Encoding.UTF8);
             (major, minor, patch) = ParseVersion(content);
         }
 
@@ -172,12 +172,12 @@ public static class VersionService
             throw new FileNotFoundException($"Template file not found: {info.TemplatePath}");
 
         // Render template → output
-        var templateContent = File.ReadAllText(info.TemplatePath);
+        var templateContent = File.ReadAllText(info.TemplatePath, Encoding.UTF8);
         var rendered = ApplyVersion(templateContent, info.Major, info.Minor, info.Patch);
 
         var outputPath = info.VersionFilePath ?? info.TemplatePath;
         EnsureDirectory(outputPath);
-        File.WriteAllText(outputPath, rendered, Encoding.UTF8);
+        File.WriteAllText(outputPath, rendered, new UTF8Encoding(false));
     }
 
     private static void EnsureDirectory(string filePath)
