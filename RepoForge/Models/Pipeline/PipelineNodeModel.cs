@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Text.Json.Serialization;
 
 namespace RepoForge.Models.Pipeline;
 
@@ -73,6 +74,7 @@ public sealed class PipelineNodeModel : INotifyPropertyChanged
     }
 
     /// <summary>是否由节点类型驱动（数据驱动属性面板的开关）。</summary>
+    [JsonIgnore]   // 派生自 Config，落盘只会产生噪声
     public bool HasConfig => _config != null;
 
     public string DisplayName
@@ -93,18 +95,23 @@ public sealed class PipelineNodeModel : INotifyPropertyChanged
         set { if (!Equals(_y, value)) { _y = value; OnPropertyChanged(); } }
     }
 
+    // ↓ 以下三项是**会话内瞬态状态**（选中 / 执行中 / 上次结果），不随模板持久化：
+    //   载入模板时若还原 IsSelected=true，会出现"节点看似选中但 SelectedNode 为空"的不一致。
+    [JsonIgnore]
     public bool IsSelected
     {
         get => _isSelected;
         set { if (_isSelected != value) { _isSelected = value; OnPropertyChanged(); } }
     }
 
+    [JsonIgnore]
     public bool IsRunning
     {
         get => _isRunning;
         set { if (_isRunning != value) { _isRunning = value; OnPropertyChanged(); } }
     }
 
+    [JsonIgnore]
     public bool? RunSuccess
     {
         get => _runSuccess;
@@ -198,12 +205,15 @@ public sealed class PipelineNodeModel : INotifyPropertyChanged
         get => _message;
         set { if (_message != value) { _message = value; OnPropertyChanged(); } }
     }
+    // ↓ 端口位置由 X/Y + 画布常量推导，属**派生值**，无需落盘（且无 setter，反序列化时本就忽略）
+    [JsonIgnore]
     public PortModel InputPort => new()
     {
         Label = "in", Direction = PortDirection.Input,
         NodeX = _x, NodeY = _y, NodeW = 152, NodeH = 82
     };
 
+    [JsonIgnore]
     public PortModel OutputPort => new()
     {
         Label = "out", Direction = PortDirection.Output,

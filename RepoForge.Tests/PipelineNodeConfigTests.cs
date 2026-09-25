@@ -159,4 +159,79 @@ public class PipelineNodeConfigTests
         Assert.IsNull(restored!.Nodes[0].Config);
         Assert.IsFalse(restored.Nodes[0].HasConfig);
     }
+
+    // ── 模板 JSON 降噪：派生 / 瞬态字段不落盘 ───────────────────────────────
+
+    [TestMethod]
+    public void Json_DoesNotPersistDerivedOrTransientState()
+    {
+        var model = new PipelineCanvasModel
+        {
+            Nodes =
+            [
+                new PipelineNodeModel
+                {
+                    Kind = PipelineNodeKind.MSBuild,
+                    DisplayName = "App",
+                    X = 10,
+                    Y = 20,
+                    IsSelected = true,
+                    IsRunning = true,
+                    RunSuccess = true,
+                    Config = new MSBuildNodeConfig
+                    {
+                        NodeTypeId = "MSBuild",
+                        ProjectPath = @"C:\repo\App.csproj"
+                    }
+                }
+            ]
+        };
+
+        var json = JsonSerializer.Serialize(model);
+
+        foreach (var noise in new[]
+                 {
+                     "\"InputPort\"", "\"OutputPort\"", "\"HasConfig\"",
+                     "\"IsSelected\"", "\"IsRunning\"", "\"RunSuccess\""
+                 })
+            Assert.IsFalse(json.Contains(noise), $"模板 JSON 不应包含派生/瞬态字段 {noise}。");
+
+        // 真正需要持久化的字段必须保留
+        StringAssert.Contains(json, "\"X\"");
+        StringAssert.Contains(json, "\"Y\"");
+        StringAssert.Contains(json, "\"DisplayName\"");
+        StringAssert.Contains(json, "\"Config\"");
+        StringAssert.Contains(json, "\"ProjectPath\"");
+    }
+
+    [TestMethod]
+    public void Json_RestoredNode_ResetsTransientStateButKeepsPlacement()
+    {
+        var model = new PipelineCanvasModel
+        {
+            Nodes =
+            [
+                new PipelineNodeModel
+                {
+                    Kind = PipelineNodeKind.MSBuild,
+                    DisplayName = "App",
+                    X = 10,
+                    Y = 20,
+                    IsSelected = true,
+                    RunSuccess = true
+                }
+            ]
+        };
+
+        var restored = JsonSerializer.Deserialize<PipelineCanvasModel>(JsonSerializer.Serialize(model));
+
+        var node = restored!.Nodes[0];
+        Assert.AreEqual(10.0, node.X);
+        Assert.AreEqual(20.0, node.Y);
+        Assert.AreEqual("App", node.DisplayName);
+
+        Assert.IsFalse(node.IsSelected, "瞬态选中状态不应随模板还原（否则与 SelectedNode 不一致）。");
+        Assert.IsFalse(node.IsRunning, "执行中标志不应随模板还原。");
+        Assert.IsNull(node.RunSuccess, "上次执行结果不应随模板还原。");
+    }
 }
