@@ -314,6 +314,7 @@ Git 批涉及 D1/D7 两个最难的决策；Version 批最简单但依赖 D4-6/7
   `GitService.PullAsync` + `RunGitPullAsync`（被 `GitNode` 取代）
 
 **测试** 223 → 225
+
 - 新增「模板 JSON 只剩 6 个字段」端到端断言（序列化后按属性名集合比对），三个场景：
   已迁移节点 / 升级后的旧节点 / **未升级的旧节点（必须保留扁平字段，无损重存）**
 - 工具箱测试改为「完全由目录驱动 / 无类型时为空」
@@ -322,10 +323,12 @@ Git 批涉及 D1/D7 两个最难的决策；Version 批最简单但依赖 D4-6/7
 ### 批次 3 交付明细（Version 系列）
 
 **新增**
+
 - `Plugins/Version/VersionSaveNodeType.cs`（`AliasKinds = [Version]`）、`VersionReadNodeType.cs`、`VersionBumpNodeType.cs`
 - `Tests/VersionNodeTypeTests.cs`（25）
 
 **修改**
+
 - `VersionSaveNodeConfig`：`Major/Minor/Patch` 改 `int?`（D4-6，`null` = 沿用仓库当前值，
   否则区分不开「未指定」与「指定 0」）；**删除 `TagPrefix`**（D4-7，`RepoVersionInfo.TagName` 硬编码 "V"）
 - `VersionNode` / `VersionReadNode` / `VersionBumpNode` → `internal`，并统一改用 `context.OnOutput`：
@@ -336,6 +339,7 @@ Git 批涉及 D1/D7 两个最难的决策；Version 批最简单但依赖 D4-6/7
 - `PipelineReadNodeConfig.OutputKey` 由只读文本变为**可编辑**（旧面板是硬编码灰字）
 
 **删除**
+
 - 3 个工厂、`PipelineWindowViewModel` 的 3 个 `CreateVersionXxxNode`、`NodePropertiesPanel.xaml`
   的 3 段手写面板、`BrowseVersionFile` + `OnBrowseVersionFileClick`
 
@@ -347,12 +351,14 @@ Git 批涉及 D1/D7 两个最难的决策；Version 批最简单但依赖 D4-6/7
 ### 批次 2 交付明细（Git 系列）
 
 **新增**
+
 - `Plugins/Git/GitNodeType.cs` —— `Kind=Git` + `AliasKinds=[GitPull, GitFetch]`（D1）；
   参数：RepoRoot / Operation / Branch / Prune / FetchTags / TimeoutSeconds
 - `Plugins/Git/GitCommitNodeType.cs` / `GitTagNodeType.cs` / `GitPushNodeType.cs`
 - `Tests/GitNodeTypeTests.cs`（31）
 
 **修改**
+
 - `INodeType.AliasKinds` + `NodeTypeCatalog.GetByKind` 支持别名（D1）
 - `GitNodeConfig`：`Validate` 增加 Operation 合法性；`TimeoutSeconds` 默认 120 → **300**（`<=0` 表示不超时）
 - `GitPushNodeConfig`：**补 `TagName`**（D4-1，此前 push-tag 分支永远不执行）
@@ -367,6 +373,7 @@ Git 批涉及 D1/D7 两个最难的决策；Version 批最简单但依赖 D4-6/7
 - `GitCommitNode` / `GitTagNode` / `GitPushNode` + 各自 Params → `internal`
 
 **删除**
+
 - 6 个工厂（`GitNodeFactory` / `GitPullNodeFactory` / `GitFetchNodeFactory` /
   `GitCommitNodeFactory` / `GitTagNodeFactory` / `GitPushNodeFactory`）
 - `GitPullNode.cs` / `GitFetchNode.cs`（已被 `GitNode` 覆盖）
