@@ -29,6 +29,9 @@
                             <DataTrigger Binding="{Binding}" Value="Failed">
                                 <Setter Property="Background" Value="#FFEBEE"/>
                             </DataTrigger>
+                            <DataTrigger Binding="{Binding}" Value="Cancelled">
+                                <Setter Property="Background" Value="#ECEFF1"/>
+                            </DataTrigger>
                         </Style.Triggers>
                     </Style>
                 </Border.Style>

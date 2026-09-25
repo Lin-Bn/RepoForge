@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
@@ -31,8 +32,9 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
     private readonly object _summaryEntriesLock = new();
     private RunSummary? _currentRun;
     private PhaseSummary? _currentPhase;
-    private readonly Dictionary<string, TaskSummary> _activeTasks = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<(TaskSummary Task, string StepName), StepSummary> _activeSteps = [];
+    // 并行阶段下摘要在工作线程上回调，必须用线程安全容器（曾用普通 Dictionary，存在并发写损坏风险）
+    private readonly ConcurrentDictionary<string, TaskSummary> _activeTasks = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<(TaskSummary Task, string StepName), StepSummary> _activeSteps = [];
     private int _runCounter;
     private ProjectItem? _selectedProject;
     private bool _isBuilding;
@@ -58,8 +60,21 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
     public string GlobalConfiguration
     {
         get => _globalConfiguration;
-        set { if (SetField(ref _globalConfiguration, value)) { ApplyGlobalConfig(); SaveSettings(); } }
+        set
+        {
+            // 重建 GlobalConfigurations（Clear + Add）时，绑定的 ComboBox 会先把 SelectedItem 置空并回写 null ——
+            // 那不是用户的选择，忽略它；否则用户选定的配置会被冲成字母序第一个并写回设置
+            if (_rebuildingGlobalConfigurations && value is null) return;
+
+            if (SetField(ref _globalConfiguration, value))
+            {
+                ApplyGlobalConfig();
+                SaveSettings();
+            }
+        }
     }
+
+    private bool _rebuildingGlobalConfigurations;
 
     /// <summary>构建阶段的节点执行模式（Sequential / Parallel / ParallelBounded）。可绑定到 UI 设置。</summary>
     public StageExecutionMode BuildExecutionMode
@@ -192,7 +207,10 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         _buildMaxParallelism = s.BuildMaxParallelism;
         _gitExecutionMode    = s.GitExecutionMode;
         _gitMaxParallelism   = s.GitMaxParallelism;
-        _globalConfiguration = s.GlobalConfiguration;
+        // 历史设置里可能存了 null（旧版本的 Clear() 回写缺陷造成）—— 必须兜底，否则整个下拉会失去选中项
+        _globalConfiguration = string.IsNullOrWhiteSpace(s.GlobalConfiguration)
+            ? "Debug"
+            : s.GlobalConfiguration;
         _suppressSettingsSave = false;
 
         OpenProjectManagerCommand = new RelayCommand(OpenProjectManager, () => !IsBuilding && !IsGitRunning);
@@ -470,11 +488,15 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
                           + scriptsOnly.Count(p => p.BuildStatus == BuildStatus.Success);
             int failed    = ordered.Count(p => p.BuildStatus == BuildStatus.Failed)
                           + scriptsOnly.Count(p => p.BuildStatus == BuildStatus.Failed);
+            var cancelled = _cts.IsCancellationRequested;
             var label2 = ordered.Count > 0 ? "Run" : "Script run";
-            AppendOutput($"{label2} complete — {succeeded} succeeded, {failed} failed.");
+            AppendOutput(cancelled
+                ? $"{label2} cancelled — {succeeded} succeeded, {failed} failed."
+                : $"{label2} complete — {succeeded} succeeded, {failed} failed.");
 
             var projectNames = ordered.Select(p => p.Name).Concat(scriptsOnly.Select(p => p.Name)).ToList();
-            RecordRunHistory(ordered.Count > 0 ? "Build" : "Script Run", startedAt, projectNames, succeeded, failed);
+            RecordRunHistory(ordered.Count > 0 ? "Build" : "Script Run", startedAt, projectNames,
+                succeeded, failed, cancelled);
         }
         finally
         {
@@ -627,9 +649,12 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
             int succeeded = selected.Count(p => p.GitStatus == GitStatus.Success);
             int failed    = selected.Count(p => p.GitStatus == GitStatus.Failed);
             int skipped   = selected.Count(p => p.GitStatus == GitStatus.NotARepo);
-            AppendOutput($"Git pull complete — {succeeded} succeeded, {failed} failed, {skipped} skipped (no repo).");
+            var cancelled = _cts.IsCancellationRequested;
+            AppendOutput(cancelled
+                ? $"Git pull cancelled — {succeeded} succeeded, {failed} failed, {skipped} skipped (no repo)."
+                : $"Git pull complete — {succeeded} succeeded, {failed} failed, {skipped} skipped (no repo).");
 
-            RecordRunHistory("Git Pull", startedAt, selected.Select(p => p.Name).ToList(), succeeded, failed);
+            RecordRunHistory("Git Pull", startedAt, selected.Select(p => p.Name).ToList(), succeeded, failed, cancelled);
         }
         finally
         {
@@ -708,9 +733,12 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
             int succeeded = selected.Count(p => p.GitStatus == GitStatus.Success);
             int failed    = selected.Count(p => p.GitStatus == GitStatus.Failed);
             int skipped   = selected.Count(p => p.GitStatus == GitStatus.NotARepo);
-            AppendOutput($"Git fetch complete — {succeeded} succeeded, {failed} failed, {skipped} skipped (no repo).");
+            var cancelled = _cts.IsCancellationRequested;
+            AppendOutput(cancelled
+                ? $"Git fetch cancelled — {succeeded} succeeded, {failed} failed, {skipped} skipped (no repo)."
+                : $"Git fetch complete — {succeeded} succeeded, {failed} failed, {skipped} skipped (no repo).");
 
-            RecordRunHistory("Git Fetch", startedAt, selected.Select(p => p.Name).ToList(), succeeded, failed);
+            RecordRunHistory("Git Fetch", startedAt, selected.Select(p => p.Name).ToList(), succeeded, failed, cancelled);
         }
         finally
         {
@@ -834,12 +862,29 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
             .ToList();
 
         var list = names.Count > 0 ? names : ["Debug", "Release"];
-        GlobalConfigurations.Clear();
-        foreach (var n in list)
-            GlobalConfigurations.Add(n);
+
+        _rebuildingGlobalConfigurations = true;
+        try
+        {
+            GlobalConfigurations.Clear();
+            foreach (var n in list)
+                GlobalConfigurations.Add(n);
+        }
+        finally
+        {
+            _rebuildingGlobalConfigurations = false;
+        }
 
         if (!GlobalConfigurations.Contains(_globalConfiguration, StringComparer.OrdinalIgnoreCase))
+        {
             GlobalConfiguration = GlobalConfigurations.FirstOrDefault() ?? "Debug";
+        }
+        else
+        {
+            // 值没变，SetField 不会发通知 —— 但列表重建时 ComboBox 已经把自己清空了，
+            // 必须重新通知一次，否则界面显示为空而实际值还在（用户以为选择丢了）。
+            OnPropertyChanged(nameof(GlobalConfiguration));
+        }
     }
 
     private static void PopulateConfigurations(ProjectItem item, string? savedSelection = null)
@@ -1015,16 +1060,16 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
                 if (_activeSteps.TryGetValue(key, out var s0)) s0.Start();
                 break;
             case OperationStatus.Succeeded:
-                if (_activeSteps.Remove(key, out var s1)) s1.Complete(true);
+                if (_activeSteps.TryRemove(key, out var s1)) s1.Complete(true);
                 break;
             case OperationStatus.Failed:
-                if (_activeSteps.Remove(key, out var s2)) s2.Complete(false);
+                if (_activeSteps.TryRemove(key, out var s2)) s2.Complete(false);
                 break;
             case OperationStatus.Cancelled:
-                if (_activeSteps.Remove(key, out var s3)) s3.Cancel();
+                if (_activeSteps.TryRemove(key, out var s3)) s3.Cancel();
                 break;
             case OperationStatus.Skipped:
-                if (_activeSteps.Remove(key, out var s4)) s4.Skip();
+                if (_activeSteps.TryRemove(key, out var s4)) s4.Skip();
                 break;
         }
     }
@@ -1032,8 +1077,8 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
     void IPipelineSummaryCallback.OnNodeComplete(TaskSummary task, bool success)
     {
         foreach (var s in task.Steps.Where(s => s.Status == OperationStatus.Pending).ToList())
-        { _activeSteps.Remove((task, s.StepName)); s.Skip(); }
-        _activeTasks.Remove(task.TaskLabel);
+        { _activeSteps.TryRemove((task, s.StepName), out _); s.Skip(); }
+        _activeTasks.TryRemove(task.TaskLabel, out _);
         task.Complete(success);
     }
 
@@ -1043,19 +1088,19 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         {
             if (s.Status is OperationStatus.Pending or OperationStatus.Running)
             {
-                _activeSteps.Remove((task, s.StepName));
+                _activeSteps.TryRemove((task, s.StepName), out _);
                 if (s.Status == OperationStatus.Pending) s.Skip(); else s.Cancel();
             }
         }
-        _activeTasks.Remove(task.TaskLabel);
+        _activeTasks.TryRemove(task.TaskLabel, out _);
         task.Cancel();
     }
 
     void IPipelineSummaryCallback.OnNodeSkip(TaskSummary task, string? reason)
     {
         foreach (var s in task.Steps.Where(s => s.Status == OperationStatus.Pending).ToList())
-        { _activeSteps.Remove((task, s.StepName)); s.Skip(); }
-        _activeTasks.Remove(task.TaskLabel);
+        { _activeSteps.TryRemove((task, s.StepName), out _); s.Skip(); }
+        _activeTasks.TryRemove(task.TaskLabel, out _);
         task.Skip(reason);
     }
 
@@ -1068,10 +1113,14 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
     }
 
     private void RecordRunHistory(string operation, DateTime startedAt,
-        IReadOnlyList<string> projectNames, int succeeded, int failed)
+        IReadOnlyList<string> projectNames, int succeeded, int failed, bool cancelled = false)
     {
         var elapsed = DateTime.Now - startedAt;
-        var status = failed > 0 ? (succeeded > 0 ? "Partial" : "Failed") : "Success";
+        // 取消的运行里 0 succeeded / 0 failed 是常态（节点被标为 Skipped/Cancelled），
+        // 不能因为计数为 0 就当成成功。
+        var status = cancelled ? "Cancelled"
+            : failed > 0 ? (succeeded > 0 ? "Partial" : "Failed")
+            : "Success";
         _runHistory.Append(new RunHistoryEntry
         {
             Operation    = operation,
