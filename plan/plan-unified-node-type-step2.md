@@ -274,8 +274,33 @@ Git 批涉及 D1/D7 两个最难的决策；Version 批最简单但依赖 D4-6/7
 | --- | --- | --- | --- |
 | 1 | Script | ✅ 完成 | `9898169` |
 | 2 | Git 系列（4 个类型） | ✅ 完成 | `本次` |
-| 3 | Version 系列（3 个类型） | ⬜ 未开始 | — |
+| 3 | Version 系列（3 个类型） | ✅ 完成 | `本次` |
 | 4 | 收尾清理 | ⬜ 未开始 | — |
+
+### 批次 3 交付明细（Version 系列）
+
+**新增**
+- `Plugins/Version/VersionSaveNodeType.cs`（`AliasKinds = [Version]`）、`VersionReadNodeType.cs`、`VersionBumpNodeType.cs`
+- `Tests/VersionNodeTypeTests.cs`（25）
+
+**修改**
+- `VersionSaveNodeConfig`：`Major/Minor/Patch` 改 `int?`（D4-6，`null` = 沿用仓库当前值，
+  否则区分不开「未指定」与「指定 0」）；**删除 `TagPrefix`**（D4-7，`RepoVersionInfo.TagName` 硬编码 "V"）
+- `VersionNode` / `VersionReadNode` / `VersionBumpNode` → `internal`，并统一改用 `context.OnOutput`：
+  - `VersionNode` 原本同时调 `context.OnOutput` 与 `_params.OnOutput` → 编辑器里**每条输出重复两次**
+  - `VersionReadNode` / `VersionBumpNode` 只调 `_params.OnOutput` → 若传 null 会**完全静默**
+- `PipelineWindowViewModel.CreateNode`：**最后 3 个 legacy 分支已删除**，整个 `switch` 消失 ——
+  现在只剩「Config 驱动」一条路径（无 Config = 插件未加载，输出 `[SKIP]`）
+- `PipelineReadNodeConfig.OutputKey` 由只读文本变为**可编辑**（旧面板是硬编码灰字）
+
+**删除**
+- 3 个工厂、`PipelineWindowViewModel` 的 3 个 `CreateVersionXxxNode`、`NodePropertiesPanel.xaml`
+  的 3 段手写面板、`BrowseVersionFile` + `OnBrowseVersionFileClick`
+
+**测试**：`PluginHostingTests` 改为断言「内置插件只注册节点类型（9 个）」+
+「工厂通道仅服务外置插件」（用假插件验证，该通道在批次 4 移除）
+
+**里程碑**：至此 **9 个节点类型全部迁移完成** —— `PipelineWindowViewModel` 中再无节点专属代码。
 
 ### 批次 2 交付明细（Git 系列）
 

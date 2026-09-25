@@ -4,6 +4,7 @@ using RepoForge.Pipeline;
 using RepoForge.Plugins.Build;
 using RepoForge.Plugins.Git;
 using RepoForge.Plugins.Script;
+using RepoForge.Plugins.Version;
 using RepoForge.Services;
 using RepoForge.ViewModels.Pipeline;
 
@@ -47,7 +48,7 @@ public class PipelineCanvasViewModelTests
         Assert.IsTrue(vm.ToolboxItems.Any(t => t.Kind == PipelineNodeKind.MSBuild),
             "已迁移类型应由节点目录提供。");
         Assert.IsTrue(vm.ToolboxItems.Any(t => t.Kind == PipelineNodeKind.Git),
-            "未迁移类型应回退到内置条目。");
+            "目录里没有的类型应回退到内置条目（插件未加载时的保险）。");
         Assert.IsTrue(vm.ToolboxItems.Any(t => t.Kind == PipelineNodeKind.Script));
     }
 
@@ -320,7 +321,10 @@ public class PipelineCanvasViewModelTests
             new GitNodeType(),
             new GitCommitNodeType(),
             new GitTagNodeType(),
-            new GitPushNodeType()
+            new GitPushNodeType(),
+            new VersionSaveNodeType(),
+            new VersionReadNodeType(),
+            new VersionBumpNodeType()
         }));
         return vm;
     }
@@ -396,5 +400,91 @@ public class PipelineCanvasViewModelTests
         var cfg = vm.Nodes[0].Config as GitNodeConfig;
         Assert.IsNotNull(cfg, "旧 GitFetch 节点应升级为 GitNodeConfig。");
         Assert.AreEqual("fetch", cfg!.Operation, "Operation 必须由原 Kind 推导，否则会静默变成 pull。");
+    }
+
+    // ── Version 系列迁移后的画布集成 ──────────────────────────────────────
+
+    [TestMethod]
+    public void Toolbox_WithFullCatalog_MatchesTheCatalog()
+    {
+        var vm = CanvasWithAllMigratedTypes();
+
+        CollectionAssert.AreEquivalent(
+            new[]
+            {
+                PipelineNodeKind.MSBuild, PipelineNodeKind.Script,
+                PipelineNodeKind.Git, PipelineNodeKind.GitCommit,
+                PipelineNodeKind.GitTag, PipelineNodeKind.GitPush,
+                PipelineNodeKind.VersionSave, PipelineNodeKind.VersionRead,
+                PipelineNodeKind.VersionBump
+            },
+            vm.ToolboxItems.Select(t => t.Kind).ToArray(),
+            "9 个 Kind 全部由目录提供，不应再有内置回退条目参与。");
+    }
+
+    [TestMethod]
+    public void AddNode_VersionKinds_AttachTheirOwnConfig()
+    {
+        var vm = CanvasWithAllMigratedTypes();
+
+        Assert.IsNotNull(vm.AddNode(PipelineNodeKind.VersionSave, 0, 0).Config as VersionSaveNodeConfig);
+        Assert.IsNotNull(vm.AddNode(PipelineNodeKind.VersionRead, 0, 0).Config as VersionReadNodeConfig);
+        Assert.IsNotNull(vm.AddNode(PipelineNodeKind.VersionBump, 0, 0).Config as VersionBumpNodeConfig);
+    }
+
+    [TestMethod]
+    public void AddNode_VersionSaveKind_EditingVersionFilePath_RenamesNode()
+    {
+        var vm = CanvasWithAllMigratedTypes();
+        var node = vm.AddNode(PipelineNodeKind.VersionSave, 0, 0);
+
+        var repoRoot = vm.SelectedParameterGroups
+            .SelectMany(g => g.Parameters)
+            .Single(p => p.Key == nameof(VersionSaveNodeConfig.RepoRoot));
+        repoRoot.Value = @"C:\repo\MyRepo";
+
+        Assert.AreEqual("MyRepo", node.DisplayName, "指定仓库后节点标题应跟随仓库目录名。");
+    }
+
+    [TestMethod]
+    public void LoadLegacyTemplate_UpgradesVersionNodes()
+    {
+        var vm = CanvasWithAllMigratedTypes();
+
+        var legacy = new PipelineCanvasModel
+        {
+            Nodes =
+            [
+                new PipelineNodeModel
+                {
+                    Kind = PipelineNodeKind.VersionSave,
+                    DisplayName = "Version Save",
+                    RepoRoot = @"C:\repo",
+                    VersionFilePath = @"C:\repo\version.h"
+                },
+                new PipelineNodeModel
+                {
+                    Kind = PipelineNodeKind.VersionRead,
+                    DisplayName = "Version Read",
+                    VersionFilePath = @"C:\repo\version.h"
+                },
+                new PipelineNodeModel
+                {
+                    Kind = PipelineNodeKind.VersionBump,
+                    DisplayName = "Version Bump"
+                }
+            ]
+        };
+
+        vm.DeserializeFromJson(JsonSerializer.Serialize(legacy));
+
+        Assert.IsNotNull(vm.Nodes[0].Config as VersionSaveNodeConfig);
+        Assert.IsNotNull(vm.Nodes[1].Config as VersionReadNodeConfig);
+        Assert.IsNotNull(vm.Nodes[2].Config as VersionBumpNodeConfig);
+
+        // 升级后参数面板应立即可用
+        vm.SelectedNode = vm.Nodes[1];
+        Assert.IsTrue(vm.HasDataDrivenParams);
+        Assert.IsTrue(vm.SelectedParameterGroups.Count > 0);
     }
 }

@@ -193,10 +193,14 @@ public sealed class VersionSaveNodeConfig : NodeConfig
 {
     public string? RepoRoot { get; set; }
     public string VersionFilePath { get; set; } = string.Empty;
-    public int Major { get; set; }
-    public int Minor { get; set; }
-    public int Patch { get; set; } = 1;
-    public string TagPrefix { get; set; } = "V";
+
+    /// <summary>
+    /// 版本号三件套：<c>null</c> 表示沿用仓库/模板中的当前值（程序化路径），
+    /// 编辑器路径由 <c>VersionSaveNodeType.CreateDefaultConfig</c> 给出可用默认值。
+    /// </summary>
+    public int? Major { get; set; }
+    public int? Minor { get; set; }
+    public int? Patch { get; set; }
 
     public override ValidationResult Validate()
     {
@@ -212,8 +216,7 @@ public sealed class VersionSaveNodeConfig : NodeConfig
         VersionFilePath = VersionFilePath,
         Major = Major,
         Minor = Minor,
-        Patch = Patch,
-        TagPrefix = TagPrefix
+        Patch = Patch
     };
 }
 

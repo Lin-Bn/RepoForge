@@ -262,22 +262,6 @@ public class PipelineCanvasViewModel : ViewModelBase
         }
     }
 
-    public void BrowseVersionFile()
-    {
-        if (_selectedNode == null) return;
-
-        var dlg = new Microsoft.Win32.OpenFileDialog
-        {
-            Title = "Select Version File",
-            Filter = "Version files (*.h;*.json;*.cs;*.txt;*.md)|*.h;*.json;*.cs;*.txt;*.md|All files (*.*)|*.*"
-        };
-
-        if (dlg.ShowDialog() == true)
-        {
-            _selectedNode.VersionFilePath = dlg.FileName;
-        }
-    }
-
     public void LoadConfigurations(string projectPath)
     {
         if (string.IsNullOrWhiteSpace(projectPath) || !File.Exists(projectPath)) return;

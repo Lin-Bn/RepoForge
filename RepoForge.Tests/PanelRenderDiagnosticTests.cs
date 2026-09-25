@@ -5,6 +5,7 @@ using RepoForge.Pipeline;
 using RepoForge.Plugins.Build;
 using RepoForge.Plugins.Git;
 using RepoForge.Plugins.Script;
+using RepoForge.Plugins.Version;
 using RepoForge.Services;
 using RepoForge.ViewModels.Pipeline;
 
@@ -86,7 +87,7 @@ public class PanelRenderDiagnosticTests
             {
                 new MSBuildNodeType(new BuildService())
             }));
-            canvas.AddNode(PipelineNodeKind.Git, 0, 0);   // 未迁移 → 手写面板段
+            canvas.AddNode(PipelineNodeKind.Git, 0, 0);   // 目录里无该类型 → 无 Config → 旧面板路径
 
             var panel = new RepoForge.Views.Pipeline.NodePropertiesPanel { DataContext = canvas };
             var host = new Window { Content = panel, Width = 300, Height = 700, ShowActivated = false };
@@ -190,6 +191,61 @@ public class PanelRenderDiagnosticTests
             Assert.AreEqual("fetch", git.Operation, "Operation 被绑定写回破坏。");
             Assert.AreEqual(600, git.TimeoutSeconds, "TimeoutSeconds 被绑定写回破坏。");
             Assert.AreEqual("v9.9.9", tag.TagName, "TagName 被绑定写回破坏。");
+        });
+    }
+
+    [TestMethod]
+    public void Panel_WithVersionNodeTypesSelected_RendersAndKeepsConfig()
+    {
+        RunOnSta(() =>
+        {
+            var canvas = new PipelineCanvasViewModel();
+            canvas.SetNodeTypes(new NodeTypeCatalog(new INodeType[]
+            {
+                new VersionSaveNodeType(),
+                new VersionReadNodeType(),
+                new VersionBumpNodeType()
+            }));
+
+            var selected = new List<(PipelineNodeModel Node, NodeConfig Cfg)>();
+            foreach (var kind in new[]
+                     {
+                         PipelineNodeKind.VersionSave, PipelineNodeKind.VersionRead,
+                         PipelineNodeKind.VersionBump
+                     })
+            {
+                var node = canvas.AddNode(kind, 0, 0);
+                Assert.IsTrue(canvas.HasDataDrivenParams, $"{kind} 应走数据驱动面板。");
+                selected.Add((node, node.Config!));
+            }
+
+            var save = (VersionSaveNodeConfig)selected[0].Cfg;
+            save.VersionFilePath = @"C:\repo\version.h";
+            save.Patch = 7;
+
+            var read = (VersionReadNodeConfig)selected[1].Cfg;
+            read.FilePath = @"C:\repo\version.h";
+
+            var bump = (VersionBumpNodeConfig)selected[2].Cfg;
+            bump.Strategy = "minor";
+
+            var panel = new RepoForge.Views.Pipeline.NodePropertiesPanel { DataContext = canvas };
+            var host = new Window { Content = panel, Width = 300, Height = 700, ShowActivated = false };
+            host.Show();
+
+            foreach (var (node, _) in selected)
+            {
+                canvas.SelectedNode = node;
+                host.UpdateLayout();
+                panel.UpdateLayout();
+            }
+
+            host.Close();
+
+            Assert.AreEqual(@"C:\repo\version.h", save.VersionFilePath, "VersionFilePath 被绑定写回破坏。");
+            Assert.AreEqual(7, save.Patch, "可空版本号字段被绑定写回破坏。");
+            Assert.AreEqual(@"C:\repo\version.h", read.FilePath, "FilePath 被绑定写回破坏。");
+            Assert.AreEqual("minor", bump.Strategy, "Strategy 被绑定写回破坏。");
         });
     }
 }

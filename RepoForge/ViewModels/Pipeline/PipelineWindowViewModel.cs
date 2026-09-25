@@ -231,26 +231,23 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
     {
         try
         {
-            // 已迁移节点：统一由节点类型创建（配置驱动，宿主无节点专属代码）
-            if (model.Config != null)
+            // 所有 Kind 都已迁移：统一由节点类型创建（配置驱动，宿主无节点专属代码）
+            var config = model.Config;
+            if (config == null)
             {
-                var type = _nodeTypes.Get(model.Config.NodeTypeId);
-                if (type == null)
-                {
-                    AppendOutput($"[ERROR] 未知节点类型 '{model.Config.NodeTypeId}'。");
-                    return null;
-                }
-                return type.CreateNode(model.Config, BuildContext());
+                // 旧模板会在载入时被 LegacyNodeUpgrader 升级；这里只剩「对应插件未加载」的情形
+                AppendOutput($"[SKIP] {model.DisplayName} — 节点无配置（插件未加载？）。");
+                return null;
             }
 
-            // 未迁移节点：沿用既有工厂路径
-            return model.Kind switch
+            var type = _nodeTypes.Get(config.NodeTypeId);
+            if (type == null)
             {
-                PipelineNodeKind.VersionSave or PipelineNodeKind.Version => CreateVersionSaveNode(model),
-                PipelineNodeKind.VersionRead => CreateVersionReadNode(model),
-                PipelineNodeKind.VersionBump => CreateVersionBumpNode(model),
-                _ => null
-            };
+                AppendOutput($"[ERROR] 未知节点类型 '{config.NodeTypeId}'。");
+                return null;
+            }
+
+            return type.CreateNode(config, BuildContext());
         }
         catch (Exception ex)
         {
@@ -265,47 +262,6 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
     /// 会让每条输出重复出现两次。
     /// </summary>
     private NodeCreationContext BuildContext() => new() { OnOutput = AppendOutput };
-
-    private IPipelineNode CreateVersionSaveNode(PipelineNodeModel model)
-    {
-        var factory = _pluginLoader.GetFactory<VersionNodeParams>("Version")!;
-        var repos = new List<RepoVersionInfo>();
-        if (!string.IsNullOrWhiteSpace(model.VersionFilePath) || !string.IsNullOrWhiteSpace(model.RepoRoot))
-        {
-            repos.Add(new RepoVersionInfo
-            {
-                RepoRoot = model.RepoRoot ?? string.Empty,
-                VersionFilePath = model.VersionFilePath,
-                IsGitRepo = !string.IsNullOrWhiteSpace(model.RepoRoot),
-                TemplatePath = model.VersionFilePath,
-                Major = 0, Minor = 0, Patch = 0
-            });
-        }
-        return factory.Create(new VersionNodeParams { Repos = repos, OnOutput = msg => AppendOutput($"[{model.DisplayName}] {msg}") });
-    }
-
-    private IPipelineNode CreateVersionReadNode(PipelineNodeModel model)
-    {
-        var factory = _pluginLoader.GetFactory<VersionReadNodeParams>("VersionRead")!;
-        return factory.Create(new VersionReadNodeParams
-        {
-            FilePath = model.VersionFilePath ?? model.RepoRoot ?? "",
-            OutputKey = "CurrentVersion",
-            OnOutput = msg => AppendOutput($"[{model.DisplayName}] {msg}")
-        });
-    }
-
-    private IPipelineNode CreateVersionBumpNode(PipelineNodeModel model)
-    {
-        var factory = _pluginLoader.GetFactory<VersionBumpNodeParams>("VersionBump")!;
-        return factory.Create(new VersionBumpNodeParams
-        {
-            InputKey = "CurrentVersion",
-            Strategy = "patch",
-            OutputKey = "BumpedVersion",
-            OnOutput = msg => AppendOutput($"[{model.DisplayName}] {msg}")
-        });
-    }
 
     private void AppendOutput(string line)
     {

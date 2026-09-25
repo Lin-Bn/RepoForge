@@ -3,8 +3,7 @@ using RepoForge.Pipeline;
 namespace RepoForge.Plugins.Version;
 
 /// <summary>
-/// 内置 Version 插件：提供版本文件写入能力。
-/// 注册 <see cref="VersionNodeFactory"/> 以允许在 Pipeline 中创建版本写入节点。
+/// 内置 Version 插件：提供版本文件的读 / 写 / 递增能力。
 /// </summary>
 public sealed class VersionPlugin : IPlugin
 {
@@ -13,8 +12,8 @@ public sealed class VersionPlugin : IPlugin
 
     public void Activate(IPluginRegistry registry)
     {
-        registry.RegisterFactory(new VersionNodeFactory());
-        registry.RegisterFactory(new VersionReadNodeFactory());
-        registry.RegisterFactory(new VersionBumpNodeFactory());
+        registry.RegisterNodeType(new VersionSaveNodeType());
+        registry.RegisterNodeType(new VersionReadNodeType());
+        registry.RegisterNodeType(new VersionBumpNodeType());
     }
 }

@@ -3,6 +3,7 @@ using RepoForge.Pipeline;
 using RepoForge.Plugins.Build;
 using RepoForge.Plugins.Git;
 using RepoForge.Plugins.Script;
+using RepoForge.Plugins.Version;
 using RepoForge.Services;
 
 namespace RepoForge.Tests;
@@ -22,7 +23,10 @@ public class LegacyNodeUpgraderTests
         new GitNodeType(),
         new GitCommitNodeType(),
         new GitTagNodeType(),
-        new GitPushNodeType()
+        new GitPushNodeType(),
+        new VersionSaveNodeType(),
+        new VersionReadNodeType(),
+        new VersionBumpNodeType()
     });
 
     // ── 已迁移 Kind：扁平字段 → Config ──────────────────────────────────────
@@ -107,16 +111,16 @@ public class LegacyNodeUpgraderTests
     // ── 未迁移 Kind：保持原样 ───────────────────────────────────────────────
 
     [TestMethod]
-    public void NotMigratedKind_IsLeftUntouched()
+    public void KindWithoutRegisteredType_IsLeftUntouched()
     {
+        // 9 个 Kind 已全部迁移：只有「对应插件未加载」时才会保留旧节点
         var node = new PipelineNodeModel
         {
             Kind = PipelineNodeKind.VersionRead,
             VersionFilePath = @"C:\repo\version.h"
         };
 
-        Assert.IsFalse(LegacyNodeUpgrader.TryUpgrade(node, Catalog()),
-            "Version 系列尚未迁移，不应被升级。");
+        Assert.IsFalse(LegacyNodeUpgrader.TryUpgrade(node, new NodeTypeCatalog([])));
         Assert.IsNull(node.Config);
     }
 
@@ -163,14 +167,63 @@ public class LegacyNodeUpgraderTests
             new() { Kind = PipelineNodeKind.MSBuild, ProjectName = @"C:\repo\A.csproj" },
             new() { Kind = PipelineNodeKind.Script, ScriptPath = @"C:\repo\a.bat" },
             new() { Kind = PipelineNodeKind.GitPush, RepoRoot = @"C:\repo" },
-            new() { Kind = PipelineNodeKind.VersionRead, VersionFilePath = @"C:\repo\v.h" }   // 未迁移
+            new() { Kind = PipelineNodeKind.VersionRead, VersionFilePath = @"C:\repo\v.h" }
         };
 
-        Assert.AreEqual(3, LegacyNodeUpgrader.UpgradeAll(nodes, Catalog()));
-        Assert.IsTrue(nodes[0].HasConfig);
-        Assert.IsTrue(nodes[1].HasConfig);
-        Assert.IsTrue(nodes[2].HasConfig);
-        Assert.IsFalse(nodes[3].HasConfig);
+        Assert.AreEqual(4, LegacyNodeUpgrader.UpgradeAll(nodes, Catalog()));
+        Assert.IsTrue(nodes.All(n => n.HasConfig), "9 个 Kind 都已迁移，应全部被升级。");
+    }
+
+    // ── Version 系列 ──────────────────────────────────────────────────────
+
+    [TestMethod]
+    public void VersionSeries_MigrateFlatFields()
+    {
+        var save = new PipelineNodeModel
+        {
+            Kind = PipelineNodeKind.VersionSave,
+            RepoRoot = @"C:\repo",
+            VersionFilePath = @"C:\repo\version.h",
+            VersionTagName = "v9.9.9"   // 旧面板显示过但从未被读取
+        };
+        var read = new PipelineNodeModel
+        {
+            Kind = PipelineNodeKind.VersionRead,
+            VersionFilePath = @"C:\repo\version.h"
+        };
+        var bump = new PipelineNodeModel { Kind = PipelineNodeKind.VersionBump };
+
+        Assert.IsTrue(LegacyNodeUpgrader.TryUpgrade(save, Catalog()));
+        Assert.IsTrue(LegacyNodeUpgrader.TryUpgrade(read, Catalog()));
+        Assert.IsTrue(LegacyNodeUpgrader.TryUpgrade(bump, Catalog()));
+
+        var saveCfg = (VersionSaveNodeConfig)save.Config!;
+        Assert.AreEqual(@"C:\repo", saveCfg.RepoRoot);
+        Assert.AreEqual(@"C:\repo\version.h", saveCfg.VersionFilePath);
+        Assert.IsNull(saveCfg.Major, "扁平模型没有版本号三件套 → 保持「未指定」而非静默写 0。");
+
+        var readCfg = (VersionReadNodeConfig)read.Config!;
+        Assert.AreEqual(@"C:\repo\version.h", readCfg.FilePath);
+
+        var bumpCfg = (VersionBumpNodeConfig)bump.Config!;
+        Assert.AreEqual("patch", bumpCfg.Strategy);
+    }
+
+    [TestMethod]
+    public void VersionAliasKind_MigratesToVersionSave()
+    {
+        // PipelineNodeKind.Version 是 VersionSave 的别名（旧模板里可能存的是它）
+        var node = new PipelineNodeModel
+        {
+            Kind = PipelineNodeKind.Version,
+            VersionFilePath = @"C:\repo\version.h"
+        };
+
+        Assert.IsTrue(LegacyNodeUpgrader.TryUpgrade(node, Catalog()));
+
+        var cfg = node.Config as VersionSaveNodeConfig;
+        Assert.IsNotNull(cfg);
+        Assert.AreEqual("VersionSave", cfg!.NodeTypeId);
     }
 
     // ── Git 系列（含 Kind → Operation 的推导） ──────────────────────────────

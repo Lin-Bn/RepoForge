@@ -16,9 +16,4 @@ public partial class NodePropertiesPanel : UserControl
     {
         VM.BrowseAndLoadProject();
     }
-
-    private void OnBrowseVersionFileClick(object sender, System.Windows.RoutedEventArgs e)
-    {
-        VM.BrowseVersionFile();
-    }
 }

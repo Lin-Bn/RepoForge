@@ -2,16 +2,16 @@ using RepoForge.Pipeline;
 
 namespace RepoForge.Plugins.Version;
 
-public sealed class VersionBumpNodeParams
+/// <summary>VersionBumpNode 的构造参数。由 <see cref="VersionBumpNodeType"/> 组装。</summary>
+internal sealed class VersionBumpNodeParams
 {
     public string InputKey { get; init; } = "CurrentVersion";
     public string Strategy { get; init; } = "patch"; // major | minor | patch
     public string OutputKey { get; init; } = "BumpedVersion";
-    public Action<string>? OnOutput { get; init; }
 }
 
 /// <summary>递增版本号并存入 PipelineContext。</summary>
-public sealed class VersionBumpNode : IPipelineNode, IOperationTypeProvider, IStepNamesProvider
+internal sealed class VersionBumpNode : IPipelineNode, IOperationTypeProvider, IStepNamesProvider
 {
     private readonly VersionBumpNodeParams _p;
 
@@ -28,7 +28,7 @@ public sealed class VersionBumpNode : IPipelineNode, IOperationTypeProvider, ISt
         var input = context.Get<(int Major, int Minor, int Patch)>(_p.InputKey);
         if (Equals(input, default((int, int, int))))
         {
-            _p.OnOutput?.Invoke($"✘  No version found in context key '{_p.InputKey}'. Run VersionRead first.");
+            context.OnOutput($"✘  No version found in context key '{_p.InputKey}'. Run VersionRead first.");
             events?.StepFailed("bump");
             return Task.FromResult(NodeResult.Fail("No input version."));
         }
@@ -41,7 +41,7 @@ public sealed class VersionBumpNode : IPipelineNode, IOperationTypeProvider, ISt
         };
 
         context.Set(_p.OutputKey, bumped);
-        _p.OnOutput?.Invoke($"🔢  {input.Major}.{input.Minor}.{input.Patch} → {bumped.Major}.{bumped.Minor}.{bumped.Patch} ({_p.Strategy})");
+        context.OnOutput($"🔢  {input.Major}.{input.Minor}.{input.Patch} → {bumped.Major}.{bumped.Minor}.{bumped.Patch} ({_p.Strategy})");
         events?.StepSucceeded("bump");
         return Task.FromResult(NodeResult.Ok());
     }
