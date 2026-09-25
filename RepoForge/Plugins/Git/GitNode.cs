@@ -10,6 +10,10 @@ internal sealed class GitNodeParams
 {
     public required string RepoRoot { get; init; }
     public string Operation { get; init; } = "pull"; // "pull" | "fetch"
+
+    /// <summary>远端名（如 origin）。仅当 <see cref="Branch"/> 是本地分支名时才用得上。</summary>
+    public string Remote { get; init; } = "origin";
+
     public string? Branch { get; init; }
     public bool Prune { get; init; } = true;
     public bool FetchTags { get; init; }
@@ -22,6 +26,9 @@ internal sealed class GitNodeParams
 internal sealed class GitNode : IPipelineNode, IOperationTypeProvider, IStepNamesProvider
 {
     private readonly GitNodeParams _p;
+
+    /// <summary>远端名列表，仅在需要区分 “远端跟踪分支 / 带斜杠的本地分支” 时才惰性查询。</summary>
+    private IReadOnlyList<string>? _remotes;
 
     public string Name => _p.Projects.Count == 1
         ? _p.Projects[0].Name
@@ -58,7 +65,9 @@ internal sealed class GitNode : IPipelineNode, IOperationTypeProvider, IStepName
             _p.OnProjectStatus?.Invoke(p, OperationStatus.Running);
         }
 
-        var args = BuildArguments();
+        // 指定带斜杠的分支时会查一次 `git remote`（见 IsRemoteQualified）：
+        // 流水线是在 UI 线程上启动的，同步等子进程会把界面卡住，因此挪到线程池。
+        var args = await Task.Run(BuildArguments);
 
         var stepName = $"git {_p.Operation}";
         events?.StepRunning(stepName);
@@ -99,16 +108,60 @@ internal sealed class GitNode : IPipelineNode, IOperationTypeProvider, IStepName
         return ok ? NodeResult.Ok() : NodeResult.Fail();
     }
 
-    /// <summary>把 Operation / Branch / Prune / FetchTags 拼成 git 命令行参数。</summary>
+    /// <summary>
+    /// 拼 git 命令行。
+    /// <para>
+    /// 关键：<c>git pull|fetch</c> 的位置参数是 <c>[&lt;repository&gt; [&lt;refspec&gt;...]]</c> —— 只给一个裸分支名
+    /// 会被当成**仓库名**，报 “… does not appear to be a git repository”。
+    /// 因此指定分支时必须给出 <c>remote branch</c> 两段；选项一律排在位置参数之前。
+    /// </para>
+    /// </summary>
     internal string BuildArguments()
     {
-        var args = _p.Operation == "fetch"
-            ? $"fetch{(_p.Prune ? " --prune" : string.Empty)}"
-            : "pull";
+        var isFetch = _p.Operation == "fetch";
+        var args = isFetch ? "fetch" : "pull";
 
-        if (_p.Operation == "fetch" && _p.FetchTags) args += " --tags";
-        if (!string.IsNullOrWhiteSpace(_p.Branch)) args += $" {_p.Branch.Trim()}";
+        if (isFetch)
+        {
+            if (_p.Prune) args += " --prune";
+            if (_p.FetchTags) args += " --tags";
+        }
+
+        if (ResolveUpstream() is { } upstream)
+            args += $" {upstream}";
 
         return args;
+    }
+
+    /// <summary>
+    /// 把面板选中的分支名规范成 <c>remote branch</c> 两段；空白分支返回 null（即跟随当前分支）。
+    /// </summary>
+    internal string? ResolveUpstream()
+    {
+        var branch = _p.Branch?.Trim();
+        if (string.IsNullOrWhiteSpace(branch)) return null;
+
+        var slash = branch.IndexOf('/');
+        if (slash > 0 && slash < branch.Length - 1 && IsRemoteQualified(branch[..slash]))
+            return $"{branch[..slash]} {branch[(slash + 1)..]}";
+
+        // 其余（含 feature/x 这类带斜杠的**本地**分支）都当作本地分支名，补上远端
+        return $"{DefaultRemote()} {branch}";
+    }
+
+    private string DefaultRemote() => string.IsNullOrWhiteSpace(_p.Remote) ? "origin" : _p.Remote.Trim();
+
+    /// <summary>
+    /// 判断分支名的前缀是不是真的远端名。
+    /// <c>feature/x</c> 与 <c>origin/main</c> 形状完全一样，不能靠“有斜杠”猜 ——
+    /// 前缀等于配置的 Remote 就直接认定，否则查一次 <c>git remote</c>（仅在跨远端分支上发生）。
+    /// </summary>
+    private bool IsRemoteQualified(string prefix)
+    {
+        if (string.Equals(prefix, DefaultRemote(), StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        _remotes ??= GitService.ListRemotes(_p.RepoRoot);
+        return _remotes.Any(r => string.Equals(r, prefix, StringComparison.OrdinalIgnoreCase));
     }
 }

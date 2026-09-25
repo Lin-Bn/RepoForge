@@ -29,6 +29,7 @@ public sealed class GitNodeType : INodeType
     public NodeConfig CreateDefaultConfig() => new GitNodeConfig
     {
         NodeTypeId = TypeId,
+        Remote = "origin",
         Operation = OperationPull,
         Prune = true,
         TimeoutSeconds = 300
@@ -71,26 +72,34 @@ public sealed class GitNodeType : INodeType
             [
                 new ParameterDef
                 {
+                    Key = nameof(GitNodeConfig.Remote),
+                    DisplayName = "Remote",
+                    Description = "远端名（如 origin）。Branch 选本地分支时用它拼成 \"remote branch\"",
+                    ValueType = PropertyValueType.TextBox,
+                    Order = 0
+                },
+                new ParameterDef
+                {
                     Key = nameof(GitNodeConfig.Branch),
                     DisplayName = "Branch",
                     Description = "留空 = 跟随当前分支；选项来自仓库（本地 + 远端跟踪），解析不到仓库时退回手输",
                     ValueType = PropertyValueType.ComboBox,
                     AllowEmptyValue = true,   // 空值有语义：跟随当前分支
-                    Order = 0
+                    Order = 1
                 },
                 new ParameterDef
                 {
                     Key = nameof(GitNodeConfig.Prune),
                     DisplayName = "Prune (fetch only)",
                     ValueType = PropertyValueType.CheckBox,
-                    Order = 1
+                    Order = 2
                 },
                 new ParameterDef
                 {
                     Key = nameof(GitNodeConfig.FetchTags),
                     DisplayName = "Fetch Tags (fetch only)",
                     ValueType = PropertyValueType.CheckBox,
-                    Order = 2
+                    Order = 3
                 },
                 new ParameterDef
                 {
@@ -98,7 +107,7 @@ public sealed class GitNodeType : INodeType
                     DisplayName = "Timeout (seconds)",
                     Description = "超时后结束 git 进程（0 = 不超时）",
                     ValueType = PropertyValueType.Number,
-                    Order = 3,
+                    Order = 4,
                     DefaultValue = 300,
                     MinValue = 0,
                     MaxValue = 3600,
@@ -277,6 +286,7 @@ public sealed class GitNodeType : INodeType
         {
             RepoRoot = cfg.RepoRoot,
             Operation = cfg.Operation,
+            Remote = string.IsNullOrWhiteSpace(cfg.Remote) ? "origin" : cfg.Remote,
             Branch = cfg.Branch,
             Prune = cfg.Prune,
             FetchTags = cfg.FetchTags,

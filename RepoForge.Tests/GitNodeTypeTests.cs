@@ -218,7 +218,7 @@ public class GitNodeTypeTests
     // ── D4-2：命令行拼装 ────────────────────────────────────────────────────
 
     private static GitNode BuildGitNode(string operation = "pull", bool prune = true,
-        bool fetchTags = false, string? branch = null)
+        bool fetchTags = false, string? branch = null, string? remote = null)
         => new(new GitNodeParams
         {
             RepoRoot = @"C:\repo",
@@ -226,21 +226,42 @@ public class GitNodeTypeTests
             Prune = prune,
             FetchTags = fetchTags,
             Branch = branch,
+            Remote = remote ?? "origin",
             Projects = [new ProjectItem { Name = "App", FilePath = @"C:\repo" }]
         });
 
     [DataTestMethod]
-    [DataRow("pull", true, false, null, "pull")]
-    [DataRow("pull", false, true, null, "pull")]                          // prune / tags 对 pull 无效
-    [DataRow("fetch", true, false, null, "fetch --prune")]
-    [DataRow("fetch", false, false, null, "fetch")]                       // prune 关闭时不再硬编码 --prune
-    [DataRow("fetch", true, true, null, "fetch --prune --tags")]
-    [DataRow("pull", true, false, "main", "pull main")]
-    [DataRow("fetch", false, false, "  dev  ", "fetch dev")]              // 分支名去空白
+    [DataRow("pull", true, false, null, null, "pull")]
+    [DataRow("pull", false, true, null, null, "pull")]                              // prune / tags 对 pull 无效
+    [DataRow("fetch", true, false, null, null, "fetch --prune")]
+    [DataRow("fetch", false, false, null, null, "fetch")]                           // prune 关闭时不再硬编码 --prune
+    [DataRow("fetch", true, true, null, null, "fetch --prune --tags")]
+    [DataRow("pull", true, false, "main", null, "pull origin main")]               // 裸分支名必须补上远端
+    [DataRow("pull", true, false, "main", "upstream", "pull upstream main")]       // 非 origin 的远端
+    [DataRow("fetch", false, false, "  dev  ", null, "fetch origin dev")]           // 分支名去空白
+    [DataRow("pull", true, false, "origin/main", null, "pull origin main")]        // 远端跟踪名自带远端
+    [DataRow("pull", true, false, "feature/x", null, "pull origin feature/x")]     // 带斜杠的**本地**分支不是远端
+    [DataRow("pull", true, false, "release/1.0", null, "pull origin release/1.0")]
+    [DataRow("pull", true, false, "upstream/main", "upstream", "pull upstream main")]
+    [DataRow("fetch", false, false, "upstream/feature/x", null, "fetch origin upstream/feature/x")]   // 查不到仓库时保守当作本地分支名
     public void GitNode_BuildsExpectedArguments(string operation, bool prune, bool fetchTags,
-        string? branch, string expected)
+        string? branch, string? remote, string expected)
     {
-        Assert.AreEqual(expected, BuildGitNode(operation, prune, fetchTags, branch).BuildArguments());
+        Assert.AreEqual(expected, BuildGitNode(operation, prune, fetchTags, branch, remote).BuildArguments());
+    }
+
+    [TestMethod]
+    public void GitNode_WithBranch_AlwaysEmitsRepositoryAndRefspec()
+    {
+        // 回归：`git pull main` 会把 main 当成**仓库名**，报 "does not appear to be a git repository"
+        foreach (var operation in new[] { "pull", "fetch" })
+        {
+            var args = BuildGitNode(operation, branch: "main").BuildArguments();
+
+            Assert.IsFalse(args.EndsWith(" main", StringComparison.Ordinal) && !args.Contains("origin "),
+                $"'{args}' 缺少远端名。");
+            StringAssert.Contains(args, "origin main");
+        }
     }
 
     // ── D7：状态回调（旧 GitPullNode 是直接改 ProjectItem，迁移后靠回调） ───

@@ -189,6 +189,58 @@ public class GitBranchOptionsTests
     }
 
     [TestMethod]
+    public void GitNode_SlashedLocalBranch_IsNotMistakenForARemote()
+    {
+        // feature/x 是**本地**分支名，不是“远端 feature 的分支 x”
+        var dir = CreateTempRepo();
+        if (dir == null) { Assert.Inconclusive("环境缺少 git，跳过真实仓库用例。"); return; }
+
+        try
+        {
+            Assert.IsTrue(Git(dir, "branch feature/x"));
+
+            var node = new GitNode(new GitNodeParams
+            {
+                RepoRoot = dir,
+                Operation = "pull",
+                Branch = "feature/x"
+            });
+
+            Assert.AreEqual("pull origin feature/x", node.BuildArguments());
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch { /* 清理失败不影响断言 */ }
+        }
+    }
+
+    [TestMethod]
+    public void GitNode_RemoteTrackingBranchOfANonDefaultRemote_UsesThatRemote()
+    {
+        // 只有真仓库才知道 upstream 是远端名（与 feature/x 的形状完全一样）
+        var dir = CreateTempRepo();
+        if (dir == null) { Assert.Inconclusive("环境缺少 git，跳过真实仓库用例。"); return; }
+
+        try
+        {
+            Assert.IsTrue(Git(dir, "remote add upstream https://example.invalid/x.git"));
+
+            var node = new GitNode(new GitNodeParams
+            {
+                RepoRoot = dir,
+                Operation = "pull",
+                Branch = "upstream/main"
+            });
+
+            Assert.AreEqual("pull upstream main", node.BuildArguments());
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch { /* 清理失败不影响断言 */ }
+        }
+    }
+
+    [TestMethod]
     public void ListBranches_RealRepository_MarksTheCurrentBranch()
     {
         var dir = CreateTempRepo();
@@ -235,6 +287,55 @@ public class GitBranchOptionsTests
             CollectionAssert.AreEqual(
                 options.Select(o => o.Value).ToArray(),
                 again!.Select(o => o.Value).ToArray());
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch { /* 清理失败不影响断言 */ }
+        }
+    }
+
+    /// <summary>模拟「被阻塞的 UI 线程」：Post 进来的续体永远不会被执行。</summary>
+    private sealed class NonPumpingSynchronizationContext : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback d, object? state) { /* 故意丢弃 */ }
+    }
+
+    [TestMethod]
+    public void ListBranches_DoesNotDeadlock_WhenCalledWithASynchronizationContext()
+    {
+        // 面板在 UI 线程上**同步**调用 GetOptions → ListBranches（sync-over-async）。
+        // 若 RunGitAsync 的 await 捕获了 SynchronizationContext，它的续体会被投递回
+        // 那个已经被阻塞的线程 → 永久死锁（界面卡死、无超时）。
+        var dir = CreateTempRepo();
+        if (dir == null) { Assert.Inconclusive("环境缺少 git，跳过真实仓库用例。"); return; }
+
+        var finished = new ManualResetEventSlim();
+        Exception? error = null;
+
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                SynchronizationContext.SetSynchronizationContext(new NonPumpingSynchronizationContext());
+                _ = GitService.ListBranches(dir);
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+            }
+            finally
+            {
+                finished.Set();
+            }
+        });
+        thread.IsBackground = true;
+        thread.Start();
+
+        try
+        {
+            Assert.IsTrue(finished.Wait(TimeSpan.FromSeconds(15)),
+                "ListBranches 在有 SynchronizationContext 的线程上死锁了 —— RunGitAsync 必须用 ConfigureAwait(false)。");
+            Assert.IsNull(error, error?.ToString());
         }
         finally
         {

@@ -12,7 +12,6 @@ public sealed class MSBuildNodeConfig : NodeConfig
     public string Verbosity { get; set; } = "minimal";
     public int TimeoutSeconds { get; set; } = 300;
     public string? OutputDirectory { get; set; }
-    public string? LogFilePath { get; set; }
 
     /// <summary>常用布尔开关的**多选**结果（如 <c>/m</c>、<c>/restore</c>、<c>/bl</c>）。</summary>
     public List<string> Switches { get; set; } = [];
@@ -45,7 +44,6 @@ public sealed class MSBuildNodeConfig : NodeConfig
         Verbosity = Verbosity,
         TimeoutSeconds = TimeoutSeconds,
         OutputDirectory = OutputDirectory,
-        LogFilePath = LogFilePath,
         Switches = [.. Switches]
     };
 }
@@ -53,6 +51,10 @@ public sealed class MSBuildNodeConfig : NodeConfig
 public sealed class GitNodeConfig : NodeConfig
 {
     public string RepoRoot { get; set; } = string.Empty;
+
+    /// <summary>远端名（如 origin）。仅当 <see cref="Branch"/> 只写了本地分支名时才用得上。</summary>
+    public string Remote { get; set; } = "origin";
+
     public string Operation { get; set; } = "pull"; // "pull" or "fetch"
     public string? Branch { get; set; }
     public bool Prune { get; set; } = true;
@@ -74,6 +76,7 @@ public sealed class GitNodeConfig : NodeConfig
     {
         NodeTypeId = NodeTypeId,
         RepoRoot = RepoRoot,
+        Remote = Remote,
         Operation = Operation,
         Branch = Branch,
         Prune = Prune,

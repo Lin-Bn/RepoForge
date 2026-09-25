@@ -27,15 +27,52 @@ public class GitService
     }
 
     /// <summary>
+    /// 转义要放进**双引号参数**里的文本（外层引号由调用方加）。
+    /// <para>
+    /// git 走 CRT 命令行解析：反斜杠**只在引号前特殊** —— <c>2n</c> 个反斜杠后跟引号会被解析成
+    /// <c>n</c> 个反斜杠 + 一个字面引号。因此要翻倍的只有「紧邻字面引号」和「紧邻参数末尾（即调用方那个收尾引号）」
+    /// 的反斜杠：否则以 <c>\</c> 结尾的文本会连着收尾引号一起被吃掉，<c>\"</c> 这类文本会丢字符；
+    /// 而普通 Windows 路径里的单个反斜杠**不能**翻倍，不然消息里的路径会被写坏。
+    /// </para>
+    /// </summary>
+    internal static string EscapeArg(string value)
+    {
+        var sb = new StringBuilder(value.Length + 8);
+        var backslashes = 0;
+
+        foreach (var c in value)
+        {
+            switch (c)
+            {
+                case '\\':
+                    backslashes++;
+                    continue;
+
+                case '"':
+                    sb.Append('\\', backslashes * 2 + 1).Append('"');
+                    backslashes = 0;
+                    continue;
+
+                default:
+                    sb.Append('\\', backslashes).Append(c);
+                    backslashes = 0;
+                    continue;
+            }
+        }
+
+        return sb.Append('\\', backslashes * 2).ToString();
+    }
+
+    /// <summary>
     /// Create an annotated or lightweight tag in the given repository.
     /// </summary>
     public async Task<bool> CreateTagAsync(string repoRoot, string tagName,
         string? message, Action<string> onOutput, CancellationToken cancellationToken = default)
     {
         string args = string.IsNullOrWhiteSpace(message)
-            ? $"tag \"{tagName}\""
-            : $"tag -a \"{tagName}\" -m \"{message}\"";
-        return await RunGitAsync(repoRoot, args, onOutput, cancellationToken);
+            ? $"tag \"{EscapeArg(tagName)}\""
+            : $"tag -a \"{EscapeArg(tagName)}\" -m \"{EscapeArg(message)}\"";
+        return await RunGitAsync(repoRoot, args, onOutput, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -43,7 +80,7 @@ public class GitService
     /// </summary>
     public async Task<bool> PushCommitsAsync(string repoRoot,
         Action<string> onOutput, CancellationToken cancellationToken = default)
-        => await RunGitAsync(repoRoot, "push", onOutput, cancellationToken);
+        => await RunGitAsync(repoRoot, "push", onOutput, cancellationToken).ConfigureAwait(false);
 
     /// <summary>
     /// Push a specific tag (or all tags) to the remote.
@@ -51,22 +88,30 @@ public class GitService
     public async Task<bool> PushTagAsync(string repoRoot, string? tagName,
         Action<string> onOutput, CancellationToken cancellationToken = default)
     {
-        string args = tagName is null ? "push --tags" : $"push origin \"{tagName}\"";
-        return await RunGitAsync(repoRoot, args, onOutput, cancellationToken);
+        string args = tagName is null ? "push --tags" : $"push origin \"{EscapeArg(tagName)}\"";
+        return await RunGitAsync(repoRoot, args, onOutput, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
     /// Stage a specific file and commit it with the given message.
-    /// Returns true on success. Treats "nothing to commit" as success (exit 0 is not guaranteed
-    /// across git versions when the working tree is clean).
+    /// Returns true on success. “Nothing to commit” 也算成功（例如版本号本来就没变），
+    /// 否则 pipeline 会在这里中断，后面的 Tag / Push 都不会执行。
     /// </summary>
     public async Task<bool> CommitAsync(string repoRoot, string filePath, string message,
         Action<string> onOutput, CancellationToken cancellationToken = default)
     {
         var relative = Path.GetRelativePath(repoRoot, filePath);
-        if (!await RunGitAsync(repoRoot, $"add \"{relative}\"", onOutput, cancellationToken))
+        if (!await RunGitAsync(repoRoot, $"add \"{EscapeArg(relative)}\"", onOutput, cancellationToken).ConfigureAwait(false))
             return false;
-        return await RunGitAsync(repoRoot, $"commit -m \"{message}\"", onOutput, cancellationToken);
+
+        // git diff --cached --quiet：退出码 0 = 暂存区相对 HEAD 无变化（没什么可提交），1 = 有变化。
+        if (await RunGitAsync(repoRoot, "diff --cached --quiet", onOutput, cancellationToken).ConfigureAwait(false))
+        {
+            onOutput($"No staged changes in '{relative}', skipping commit.");
+            return true;
+        }
+
+        return await RunGitAsync(repoRoot, $"commit -m \"{EscapeArg(message)}\"", onOutput, cancellationToken).ConfigureAwait(false);
     }
 
     internal static async Task<bool> RunGitAsync(string repoRoot, string arguments,
@@ -93,7 +138,10 @@ public class GitService
             process.ErrorDataReceived += (_, e) => { if (e.Data != null) onOutput($"[ERR] {e.Data}"); };
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
-            await process.WaitForExitAsync(cancellationToken);
+            // ConfigureAwait(false) 是**必需的**：ListBranches 会在 UI 线程上同步等待这个方法
+            //（属性面板的选项是同步 API）。若这里捕获了 SynchronizationContext，
+            // 被阻塞的 UI 线程永远无法执行续体 → 整个界面死锁。
+            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
             return process.ExitCode == 0;
         }
         catch (OperationCanceledException)
@@ -136,6 +184,21 @@ public class GitService
             CancellationToken.None).GetAwaiter().GetResult();
 
         return ok ? ParseBranches(lines) : [];
+    }
+
+    /// <summary>列出仓库的远端名（<c>git remote</c>）；git 不可用 / 不是仓库时返回空列表。</summary>
+    public static IReadOnlyList<string> ListRemotes(string repoRoot)
+    {
+        if (string.IsNullOrWhiteSpace(repoRoot) || !Directory.Exists(repoRoot))
+            return [];
+
+        var lines = new List<string>();
+        var ok = RunGitAsync(repoRoot, "remote", lines.Add, CancellationToken.None)
+            .GetAwaiter().GetResult();
+
+        return ok
+            ? [.. lines.Select(l => l.Trim()).Where(l => l.Length > 0)]
+            : [];
     }
 
     /// <summary>
