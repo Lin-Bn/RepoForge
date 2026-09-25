@@ -36,7 +36,7 @@ public sealed class PipelineExecutor
             foreach (var node in stage.Nodes)
             {
                 var stepNames = node is IStepNamesProvider snp ? snp.StepNames : [node.Name];
-                var task = _summary.OnNodeBegin(phase, node.Name, ResolveOperationType(node), stepNames);
+                var task = _summary.OnNodeBegin(phase, node, ResolveOperationType(node), stepNames);
                 nodeMetas.Add((node, task));
             }
             stageMetas.Add((stage, phase, nodeMetas));

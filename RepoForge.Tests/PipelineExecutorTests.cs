@@ -53,9 +53,9 @@ public class PipelineExecutorTests
             return phase;
         }
 
-        public TaskSummary OnNodeBegin(PhaseSummary phase, string nodeName, string operationType, IEnumerable<string> stepNames)
+        public TaskSummary OnNodeBegin(PhaseSummary phase, IPipelineNode node, string operationType, IEnumerable<string> stepNames)
         {
-            var task = new TaskSummary(nodeName, operationType);
+            var task = new TaskSummary(node.Name, operationType);
             foreach (var s in stepNames) task.Steps.Add(new StepSummary(s));
             phase.Tasks.Add(task);
             return task;

@@ -102,6 +102,7 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
             StatusText = "Running...";
             lock (_outputLock) OutputLines.Clear();
             ClearSummaries();
+            _modelOfNode.Clear();   // 本次运行会重新创建节点对象，旧映射不再需要
             AppendOutput($"[INFO] Pipeline run started · {DateTime.Now:HH:mm:ss}");
 
             var stages = Canvas.TopologicalStages(out var unordered);
@@ -258,7 +259,11 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
         }
     }
 
-    private IPipelineNode? CreateNode(PipelineNodeModel model)
+    /// <summary>
+    /// 用画布节点创建可执行节点。同时记下「节点对象 → 画布模型」的对应关系：
+    /// 运行状态必须按对象回写，因为画布上两个节点完全可以同名（同一工程 / 同一脚本）。
+    /// </summary>
+    internal IPipelineNode? CreateNode(PipelineNodeModel model)
     {
         try
         {
@@ -278,7 +283,9 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
                 return null;
             }
 
-            return type.CreateNode(config, BuildContext());
+            var node = type.CreateNode(config, BuildContext());
+            _modelOfNode[node] = model;
+            return node;
         }
         catch (Exception ex)
         {
@@ -334,18 +341,25 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
     private RunSummary? _currentRun;
     private PhaseSummary? _currentPhase;
 
-    // 并行阶段下摘要在工作线程上回调，必须用线程安全容器
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, TaskSummary> _activeTasks =
-        new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>节点对象 → 画布模型（本次运行创建的可执行节点）。按对象身份回写状态，不靠名字。</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<IPipelineNode, PipelineNodeModel> _modelOfNode = new();
+
+    /// <summary>正在执行的节点对应的画布模型（按 TaskSummary 实例索引，重名不冲突）。</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<TaskSummary, PipelineNodeModel> _modelOfTask = new();
+
     private int _runCounter;
 
     private void ClearSummaries()
     {
         lock (_summaryLock) SummaryEntries.Clear();
-        _activeTasks.Clear();
+        _modelOfTask.Clear();
         _currentRun = null;
         _currentPhase = null;
     }
+
+    /// <summary>按显示名找画布节点（仅供无法拿到节点对象的兼容调用；重名时会命中第一个）。</summary>
+    private PipelineNodeModel? FindCanvasNodeByName(string label)
+        => Canvas.Nodes.FirstOrDefault(n => n.DisplayName == label);
 
     RunSummary IPipelineSummaryCallback.OnRunBegin(string runLabel)
     {
@@ -364,14 +378,15 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
         return phase;
     }
 
-    TaskSummary IPipelineSummaryCallback.OnNodeBegin(PhaseSummary phase, string nodeName, string operationType, IEnumerable<string> stepNames)
+    TaskSummary IPipelineSummaryCallback.OnNodeBegin(PhaseSummary phase, IPipelineNode node, string operationType, IEnumerable<string> stepNames)
     {
-        var task = new TaskSummary(nodeName, operationType);
+        var model = _modelOfNode.TryGetValue(node, out var m) ? m : FindCanvasNodeByName(node.Name);
+        var task = new TaskSummary(model?.DisplayName ?? node.Name, operationType);
         foreach (var sn in stepNames) task.Steps.Add(new StepSummary(sn));
         lock (_summaryLock) phase.Tasks.Add(task);
-        _activeTasks[nodeName] = task;
+        if (model != null) _modelOfTask[task] = model;
 
-        SetCanvasRunState(nodeName, isRunning: true, runSuccess: null);
+        SetCanvasRunState(model, isRunning: true, runSuccess: null);
 
         return task;
     }
@@ -380,35 +395,41 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
 
     void IPipelineSummaryCallback.OnNodeComplete(TaskSummary task, bool success)
     {
-        _activeTasks.TryRemove(task.TaskLabel, out _);
+        var model = TakeModel(task);
         task.Complete(success);
-        SetCanvasRunState(task.TaskLabel, isRunning: false, runSuccess: success);
+        SetCanvasRunState(model, isRunning: false, runSuccess: success);
     }
 
     void IPipelineSummaryCallback.OnNodeCancel(TaskSummary task)
     {
-        _activeTasks.TryRemove(task.TaskLabel, out _);
+        var model = TakeModel(task);
         task.Cancel();
         // 取消不是失败：保持中性色，也不计入失败数
-        SetCanvasRunState(task.TaskLabel, isRunning: false, runSuccess: null);
+        SetCanvasRunState(model, isRunning: false, runSuccess: null);
     }
 
     void IPipelineSummaryCallback.OnNodeSkip(TaskSummary task, string? reason)
     {
-        _activeTasks.TryRemove(task.TaskLabel, out _);
+        var model = TakeModel(task);
         task.Skip(reason);
         // 跳过的节点根本没执行 → 不能画成失败（否则前序失败会把后续节点全部染红并虚增失败数）
-        SetCanvasRunState(task.TaskLabel, isRunning: false, runSuccess: null);
+        SetCanvasRunState(model, isRunning: false, runSuccess: null);
+    }
+
+    /// <summary>取出该任务对应的画布模型并清掉记录；取不到时退回按名字匹配。</summary>
+    private PipelineNodeModel? TakeModel(TaskSummary task)
+    {
+        if (_modelOfTask.TryRemove(task, out var model)) return model;
+        return FindCanvasNodeByName(task.TaskLabel);
     }
 
     void IPipelineSummaryCallback.OnPhaseComplete(PhaseSummary phase) => phase.CompleteFromTasks();
     void IPipelineSummaryCallback.OnRunComplete(RunSummary run) => run.CompleteFromPhases();
 
     /// <summary>把节点执行状态映射回画布节点（需在 UI 线程上修改绑定对象）。</summary>
-    private void SetCanvasRunState(string nodeLabel, bool isRunning, bool? runSuccess)
+    private void SetCanvasRunState(PipelineNodeModel? canvasNode, bool isRunning, bool? runSuccess)
         => OnUi(() =>
         {
-            var canvasNode = Canvas.Nodes.FirstOrDefault(n => n.DisplayName == nodeLabel);
             if (canvasNode == null) return;
 
             canvasNode.IsRunning = isRunning;

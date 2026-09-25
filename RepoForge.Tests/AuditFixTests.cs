@@ -131,6 +131,47 @@ public class AuditFixTests
         Assert.AreEqual(1, target.Nodes.Count);
     }
 
+    // ══ 缺陷：两个同名节点只刷新第一个（运行状态按显示名匹配） ═══════════════
+
+    [TestMethod]
+    public void Canvas_DuplicateTitles_EachNodeGetsItsOwnRunState()
+    {
+        var vm = new PipelineWindowViewModel();
+        vm.Canvas.Nodes.Clear();
+
+        var a = vm.Canvas.AddNode(PipelineNodeKind.Script, 0, 0);
+        var b = vm.Canvas.AddNode(PipelineNodeKind.Script, 200, 0);
+        var c = vm.Canvas.AddNode(PipelineNodeKind.Script, 400, 0);
+        Assert.AreEqual(a.DisplayName, b.DisplayName, "前置条件：两个节点必须同名。");
+        Assert.AreEqual(a.DisplayName, c.DisplayName);
+
+        // 真正创建可执行节点（与 ExecuteAsync 同一条路径），宿主由此建立「节点对象 → 画布模型」映射
+        var nodeA = vm.CreateNode(a);
+        var nodeB = vm.CreateNode(b);
+        var nodeC = vm.CreateNode(c);
+        Assert.IsNotNull(nodeA);
+        Assert.IsNotNull(nodeB);
+        Assert.IsNotNull(nodeC);
+
+        var cb = (IPipelineSummaryCallback)vm;
+        var run = cb.OnRunBegin("t");
+        var phase = cb.OnPhaseBegin(run, "stage");
+
+        var taskA = cb.OnNodeBegin(phase, nodeA!, "Script", ["go"]);
+        var taskB = cb.OnNodeBegin(phase, nodeB!, "Script", ["go"]);
+        var taskC = cb.OnNodeBegin(phase, nodeC!, "Script", ["go"]);
+        Assert.IsTrue(a.IsRunning && b.IsRunning && c.IsRunning, "三个同名节点都应为运行中。");
+
+        cb.OnNodeComplete(taskA, true);
+        cb.OnNodeComplete(taskB, false);
+        cb.OnNodeSkip(taskC, "Previous node failed");
+
+        Assert.IsTrue(a.RunSuccess, "第一个节点应记成功。");
+        Assert.IsFalse(b.RunSuccess, "第二个节点应记失败 —— 不能被同名匹配吃掉。");
+        Assert.IsNull(c.RunSuccess, "被跳过的节点保持中性（既不是成功也不是失败）。");
+        Assert.IsFalse(a.IsRunning || b.IsRunning || c.IsRunning);
+    }
+
     // ══ 缺陷 4：跳过的节点被画成失败并计入失败数 ═══════════════════════════
 
     private static (PipelineWindowViewModel Vm, PipelineNodeModel Node, IPipelineSummaryCallback Cb) EditorWithOneNode()
@@ -146,7 +187,15 @@ public class AuditFixTests
     {
         var run = cb.OnRunBegin("t");
         var phase = cb.OnPhaseBegin(run, "stage");
-        return cb.OnNodeBegin(phase, node.DisplayName, "MSBuild", ["step"]);
+        // 直接驱动回调（不经过执行器）→ 宿主拿不到节点对象，走按名字兼容的分支
+        return cb.OnNodeBegin(phase, new NamedNode(node.DisplayName), "MSBuild", ["step"]);
+    }
+
+    private sealed class NamedNode(string name) : IPipelineNode
+    {
+        public string Name => name;
+        public Task<NodeResult> ExecuteAsync(PipelineContext context, NodeExecutionEvents? events)
+            => Task.FromResult(NodeResult.Ok());
     }
 
     [TestMethod]

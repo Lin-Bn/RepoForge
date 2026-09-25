@@ -1035,8 +1035,10 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         return phase;
     }
 
-    TaskSummary IPipelineSummaryCallback.OnNodeBegin(PhaseSummary phase, string nodeName, string operationType, IEnumerable<string> stepNames)
+    TaskSummary IPipelineSummaryCallback.OnNodeBegin(PhaseSummary phase, IPipelineNode node, string operationType, IEnumerable<string> stepNames)
     {
+        // 主窗口按**项目名**索引运行状态（Git/MSBuild 节点的 Name 就是项目名）——这里保持该约定
+        var nodeName = node.Name;
         var task = new TaskSummary(nodeName, operationType);
         BindingOperations.EnableCollectionSynchronization(task.Steps, _summaryEntriesLock);
         foreach (var stepName in stepNames)

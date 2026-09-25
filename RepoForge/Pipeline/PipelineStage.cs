@@ -32,7 +32,14 @@ public sealed class PipelineStage
     /// <summary>当 <see cref="ExecutionMode"/> 为 <see cref="StageExecutionMode.ParallelBounded"/> 时生效，默认 4。</summary>
     public int MaxParallelism { get; init; } = 4;
 
-    /// <summary>当某节点失败时，是否继续执行其余节点（仅对并行模式有意义）。默认 false。</summary>
+    /// <summary>
+    /// 当某节点失败时，是否继续执行其余节点（仅对并行模式有意义）。默认 false。
+    /// <para>
+    /// 注意：<see cref="StageExecutionMode.Parallel"/> 是无界并发——所有节点在第一次失败能被观察到之前
+    /// 就已经全部启动了，因此该选项实际上只在 <see cref="StageExecutionMode.ParallelBounded"/>
+    /// （以及串行）下能真正拦住后续节点。
+    /// </para>
+    /// </summary>
     public bool ContinueOnFailure { get; init; } = false;
 
     public PipelineStage(string name, IEnumerable<IPipelineNode> nodes)
