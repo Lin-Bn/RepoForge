@@ -57,12 +57,16 @@ public sealed class GitNodeConfig : NodeConfig
     public string? Branch { get; set; }
     public bool Prune { get; set; } = true;
     public bool FetchTags { get; set; }
-    public int TimeoutSeconds { get; set; } = 120;
+
+    /// <summary>超时秒数；&lt;= 0 表示不超时。</summary>
+    public int TimeoutSeconds { get; set; } = 300;
 
     public override ValidationResult Validate()
     {
         if (string.IsNullOrWhiteSpace(RepoRoot))
             return ValidationResult.Fail("Repo root is required.");
+        if (Operation is not ("pull" or "fetch"))
+            return ValidationResult.Fail("Operation must be 'pull' or 'fetch'.");
         return ValidationResult.Ok();
     }
 
@@ -129,6 +133,9 @@ public sealed class GitPushNodeConfig : NodeConfig
     public string RepoRoot { get; set; } = string.Empty;
     public bool PushTags { get; set; } = true;
 
+    /// <summary>要推送的标签名；仅当 <see cref="PushTags"/> 为 true 且非空时才推送。</summary>
+    public string? TagName { get; set; }
+
     public override ValidationResult Validate()
     {
         if (string.IsNullOrWhiteSpace(RepoRoot))
@@ -140,7 +147,8 @@ public sealed class GitPushNodeConfig : NodeConfig
     {
         NodeTypeId = NodeTypeId,
         RepoRoot = RepoRoot,
-        PushTags = PushTags
+        PushTags = PushTags,
+        TagName = TagName
     };
 }
 

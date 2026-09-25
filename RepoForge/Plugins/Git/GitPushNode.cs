@@ -5,7 +5,7 @@ using System.IO;
 
 namespace RepoForge.Plugins.Git;
 
-public sealed class GitPushNodeParams
+internal sealed class GitPushNodeParams
 {
     public required string RepoRoot { get; init; }
     public string? TagName { get; init; }
@@ -13,7 +13,7 @@ public sealed class GitPushNodeParams
     public Action<string>? OnOutput { get; init; }
 }
 
-public sealed class GitPushNode : IPipelineNode, IOperationTypeProvider, IStepNamesProvider
+internal sealed class GitPushNode : IPipelineNode, IOperationTypeProvider, IStepNamesProvider
 {
     private readonly GitService _git = new();
     private readonly GitPushNodeParams _p;

@@ -1,6 +1,7 @@
 using RepoForge.Models.Pipeline;
 using RepoForge.Pipeline;
 using RepoForge.Plugins.Build;
+using RepoForge.Plugins.Git;
 using RepoForge.Plugins.Script;
 using RepoForge.Services;
 
@@ -17,7 +18,11 @@ public class LegacyNodeUpgraderTests
     private static NodeTypeCatalog Catalog() => new(new INodeType[]
     {
         new MSBuildNodeType(new BuildService()),
-        new ScriptNodeType()
+        new ScriptNodeType(),
+        new GitNodeType(),
+        new GitCommitNodeType(),
+        new GitTagNodeType(),
+        new GitPushNodeType()
     });
 
     // ── 已迁移 Kind：扁平字段 → Config ──────────────────────────────────────
@@ -106,12 +111,12 @@ public class LegacyNodeUpgraderTests
     {
         var node = new PipelineNodeModel
         {
-            Kind = PipelineNodeKind.Git,
-            RepoRoot = @"C:\repo"
+            Kind = PipelineNodeKind.VersionRead,
+            VersionFilePath = @"C:\repo\version.h"
         };
 
         Assert.IsFalse(LegacyNodeUpgrader.TryUpgrade(node, Catalog()),
-            "Git 尚未迁移，不应被升级。");
+            "Version 系列尚未迁移，不应被升级。");
         Assert.IsNull(node.Config);
     }
 
@@ -157,12 +162,86 @@ public class LegacyNodeUpgraderTests
         {
             new() { Kind = PipelineNodeKind.MSBuild, ProjectName = @"C:\repo\A.csproj" },
             new() { Kind = PipelineNodeKind.Script, ScriptPath = @"C:\repo\a.bat" },
-            new() { Kind = PipelineNodeKind.Git, RepoRoot = @"C:\repo" }   // 未迁移
+            new() { Kind = PipelineNodeKind.GitPush, RepoRoot = @"C:\repo" },
+            new() { Kind = PipelineNodeKind.VersionRead, VersionFilePath = @"C:\repo\v.h" }   // 未迁移
         };
 
-        Assert.AreEqual(2, LegacyNodeUpgrader.UpgradeAll(nodes, Catalog()));
+        Assert.AreEqual(3, LegacyNodeUpgrader.UpgradeAll(nodes, Catalog()));
         Assert.IsTrue(nodes[0].HasConfig);
         Assert.IsTrue(nodes[1].HasConfig);
-        Assert.IsFalse(nodes[2].HasConfig);
+        Assert.IsTrue(nodes[2].HasConfig);
+        Assert.IsFalse(nodes[3].HasConfig);
+    }
+
+    // ── Git 系列（含 Kind → Operation 的推导） ──────────────────────────────
+
+    [TestMethod]
+    public void GitPullAndGitFetch_MigrateToGitConfigWithMatchingOperation()
+    {
+        var pull = new PipelineNodeModel
+        {
+            Kind = PipelineNodeKind.GitPull,
+            RepoRoot = @"C:\repo",
+            Prune = true
+        };
+        var fetch = new PipelineNodeModel
+        {
+            Kind = PipelineNodeKind.GitFetch,
+            RepoRoot = @"C:\repo",
+            Prune = false
+        };
+
+        Assert.IsTrue(LegacyNodeUpgrader.TryUpgrade(pull, Catalog()));
+        Assert.IsTrue(LegacyNodeUpgrader.TryUpgrade(fetch, Catalog()));
+
+        var pullCfg = (GitNodeConfig)pull.Config!;
+        Assert.AreEqual("Git", pullCfg.NodeTypeId, "GitPull 应交由 GitNodeType 处理（AliasKinds）。");
+        Assert.AreEqual("pull", pullCfg.Operation);
+        Assert.IsTrue(pullCfg.Prune);
+
+        var fetchCfg = (GitNodeConfig)fetch.Config!;
+        Assert.AreEqual("fetch", fetchCfg.Operation, "原 Kind 为 GitFetch 时应迁移为 fetch。");
+        Assert.IsFalse(fetchCfg.Prune);
+    }
+
+    [TestMethod]
+    public void GitCommitAndGitTagAndGitPush_MigrateFlatFields()
+    {
+        var commit = new PipelineNodeModel
+        {
+            Kind = PipelineNodeKind.GitCommit,
+            RepoRoot = @"C:\repo",
+            VersionFilePath = @"C:\repo\version.h",
+            Message = "Release"
+        };
+        var tag = new PipelineNodeModel
+        {
+            Kind = PipelineNodeKind.GitTag,
+            RepoRoot = @"C:\repo",
+            VersionTagName = "v1.0.0",
+            Message = "Release 1.0"
+        };
+        var push = new PipelineNodeModel
+        {
+            Kind = PipelineNodeKind.GitPush,
+            RepoRoot = @"C:\repo",
+            VersionTagName = "v1.0.0"
+        };
+
+        Assert.IsTrue(LegacyNodeUpgrader.TryUpgrade(commit, Catalog()));
+        Assert.IsTrue(LegacyNodeUpgrader.TryUpgrade(tag, Catalog()));
+        Assert.IsTrue(LegacyNodeUpgrader.TryUpgrade(push, Catalog()));
+
+        var commitCfg = (GitCommitNodeConfig)commit.Config!;
+        Assert.AreEqual(@"C:\repo\version.h", commitCfg.FilePath);
+        Assert.AreEqual("Release", commitCfg.Message);
+
+        var tagCfg = (GitTagNodeConfig)tag.Config!;
+        Assert.AreEqual("v1.0.0", tagCfg.TagName);
+        Assert.AreEqual("Release 1.0", tagCfg.Message);
+
+        var pushCfg = (GitPushNodeConfig)push.Config!;
+        Assert.AreEqual("v1.0.0", pushCfg.TagName, "旧 VersionTagName 应迁移为 TagName（此前会丢失）。");
+        Assert.IsTrue(pushCfg.PushTags);
     }
 }

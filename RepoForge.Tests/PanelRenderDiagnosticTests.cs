@@ -3,6 +3,7 @@ using System.Windows;
 using RepoForge.Models.Pipeline;
 using RepoForge.Pipeline;
 using RepoForge.Plugins.Build;
+using RepoForge.Plugins.Git;
 using RepoForge.Plugins.Script;
 using RepoForge.Services;
 using RepoForge.ViewModels.Pipeline;
@@ -134,6 +135,61 @@ public class PanelRenderDiagnosticTests
             Assert.AreEqual(@"C:\repo\tools\build.ps1", cfg.ScriptPath,
                 "ScriptPath 被绑定写回破坏。");
             Assert.AreEqual("--fast", cfg.Arguments, "Arguments 被绑定写回破坏。");
+        });
+    }
+
+    [TestMethod]
+    public void Panel_WithGitNodeTypesSelected_RendersAndKeepsConfig()
+    {
+        RunOnSta(() =>
+        {
+            var canvas = new PipelineCanvasViewModel();
+            canvas.SetNodeTypes(new NodeTypeCatalog(new INodeType[]
+            {
+                new GitNodeType(),
+                new GitCommitNodeType(),
+                new GitTagNodeType(),
+                new GitPushNodeType()
+            }));
+
+            var selected = new List<(PipelineNodeModel Node, NodeConfig Cfg)>();
+            foreach (var kind in new[]
+                     {
+                         PipelineNodeKind.Git, PipelineNodeKind.GitCommit,
+                         PipelineNodeKind.GitTag, PipelineNodeKind.GitPush
+                     })
+            {
+                var node = canvas.AddNode(kind, 0, 0);
+                Assert.IsTrue(canvas.HasDataDrivenParams, $"{kind} 应走数据驱动面板。");
+                selected.Add((node, node.Config!));
+            }
+
+            var git = (GitNodeConfig)selected[0].Cfg;
+            git.RepoRoot = @"C:\repo\MyRepo";
+            git.Operation = "fetch";
+            git.TimeoutSeconds = 600;
+
+            var tag = (GitTagNodeConfig)selected[2].Cfg;
+            tag.TagName = "v9.9.9";
+
+            // 逐个选中并渲染，确保 4 个类型的面板都能实例化
+            var panel = new RepoForge.Views.Pipeline.NodePropertiesPanel { DataContext = canvas };
+            var host = new Window { Content = panel, Width = 300, Height = 700, ShowActivated = false };
+            host.Show();
+
+            foreach (var (node, _) in selected)
+            {
+                canvas.SelectedNode = node;
+                host.UpdateLayout();
+                panel.UpdateLayout();
+            }
+
+            host.Close();
+
+            Assert.AreEqual(@"C:\repo\MyRepo", git.RepoRoot, "RepoRoot 被绑定写回破坏。");
+            Assert.AreEqual("fetch", git.Operation, "Operation 被绑定写回破坏。");
+            Assert.AreEqual(600, git.TimeoutSeconds, "TimeoutSeconds 被绑定写回破坏。");
+            Assert.AreEqual("v9.9.9", tag.TagName, "TagName 被绑定写回破坏。");
         });
     }
 }

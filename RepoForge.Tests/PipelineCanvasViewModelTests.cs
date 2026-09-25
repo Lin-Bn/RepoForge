@@ -2,6 +2,7 @@ using System.Text.Json;
 using RepoForge.Models.Pipeline;
 using RepoForge.Pipeline;
 using RepoForge.Plugins.Build;
+using RepoForge.Plugins.Git;
 using RepoForge.Plugins.Script;
 using RepoForge.Services;
 using RepoForge.ViewModels.Pipeline;
@@ -305,5 +306,95 @@ public class PipelineCanvasViewModelTests
         vm.SelectedNode = vm.Nodes[1];
         Assert.IsTrue(vm.HasDataDrivenParams);
         Assert.IsTrue(vm.SelectedParameterGroups.Count > 0);
+    }
+
+    // ── Git 系列迁移后的画布集成 ────────────────────────────────────────────
+
+    private static PipelineCanvasViewModel CanvasWithAllMigratedTypes()
+    {
+        var vm = new PipelineCanvasViewModel();
+        vm.SetNodeTypes(new NodeTypeCatalog(new INodeType[]
+        {
+            new MSBuildNodeType(new BuildService()),
+            new ScriptNodeType(),
+            new GitNodeType(),
+            new GitCommitNodeType(),
+            new GitTagNodeType(),
+            new GitPushNodeType()
+        }));
+        return vm;
+    }
+
+    [TestMethod]
+    public void Toolbox_GitEntriesComeFromCatalogAndStayUnique()
+    {
+        var vm = CanvasWithAllMigratedTypes();
+
+        foreach (var kind in new[]
+                 {
+                     PipelineNodeKind.Git, PipelineNodeKind.GitCommit,
+                     PipelineNodeKind.GitTag, PipelineNodeKind.GitPush
+                 })
+        {
+            Assert.IsTrue(vm.ToolboxItems.Any(t => t.Kind == kind), $"{kind} 应出现在工具箱。");
+        }
+
+        CollectionAssert.AllItemsAreUnique(
+            vm.ToolboxItems.Select(t => t.Kind).ToList(),
+            "同一 Kind 不应同时来自目录与内置条目。");
+
+        // GitPull / GitFetch 已由 Git 覆盖（别名），不应再作为独立工具箱条目
+        Assert.IsFalse(vm.ToolboxItems.Any(t => t.Kind == PipelineNodeKind.GitPull));
+        Assert.IsFalse(vm.ToolboxItems.Any(t => t.Kind == PipelineNodeKind.GitFetch));
+    }
+
+    [TestMethod]
+    public void AddNode_GitKinds_AttachTheirOwnConfig()
+    {
+        var vm = CanvasWithAllMigratedTypes();
+
+        Assert.IsNotNull(vm.AddNode(PipelineNodeKind.Git, 0, 0).Config as GitNodeConfig);
+        Assert.IsNotNull(vm.AddNode(PipelineNodeKind.GitCommit, 0, 0).Config as GitCommitNodeConfig);
+        Assert.IsNotNull(vm.AddNode(PipelineNodeKind.GitTag, 0, 0).Config as GitTagNodeConfig);
+        Assert.IsNotNull(vm.AddNode(PipelineNodeKind.GitPush, 0, 0).Config as GitPushNodeConfig);
+    }
+
+    [TestMethod]
+    public void AddNode_GitKind_EditingRepoRoot_RenamesNode()
+    {
+        var vm = CanvasWithAllMigratedTypes();
+        var node = vm.AddNode(PipelineNodeKind.Git, 0, 0);
+
+        var repoRoot = vm.SelectedParameterGroups
+            .SelectMany(g => g.Parameters)
+            .Single(p => p.Key == nameof(GitNodeConfig.RepoRoot));
+        repoRoot.Value = @"C:\repo\MyRepo";
+
+        Assert.AreEqual("MyRepo", node.DisplayName, "选定仓库后节点标题应跟随仓库目录名。");
+    }
+
+    [TestMethod]
+    public void LoadLegacyTemplate_UpgradesGitPullToFetchOperation()
+    {
+        var vm = CanvasWithAllMigratedTypes();
+
+        var legacy = new PipelineCanvasModel
+        {
+            Nodes =
+            [
+                new PipelineNodeModel
+                {
+                    Kind = PipelineNodeKind.GitFetch,
+                    DisplayName = "Git Fetch",
+                    RepoRoot = @"C:\repo"
+                }
+            ]
+        };
+
+        vm.DeserializeFromJson(JsonSerializer.Serialize(legacy));
+
+        var cfg = vm.Nodes[0].Config as GitNodeConfig;
+        Assert.IsNotNull(cfg, "旧 GitFetch 节点应升级为 GitNodeConfig。");
+        Assert.AreEqual("fetch", cfg!.Operation, "Operation 必须由原 Kind 推导，否则会静默变成 pull。");
     }
 }

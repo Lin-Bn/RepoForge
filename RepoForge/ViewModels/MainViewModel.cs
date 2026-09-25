@@ -531,6 +531,32 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         return waves;
     }
 
+    /// <summary>
+    /// Git 操作的运行时上下文：注入项目集合（供 <c>ProjectsInRepo</c> 按仓库分组）
+    /// 与输出/状态回调。
+    /// </summary>
+    private NodeCreationContext GitContext() => new()
+    {
+        OnOutput = AppendOutput,
+        OnProjectGitOutput = AppendProjectGitOutput,
+        OnProjectStatus = ApplyGitStatus,
+        Projects = [.. Projects]
+    };
+
+    /// <summary>
+    /// Git 节点通过 <c>OnProjectStatus</c> 回调上报项目状态（旧 <c>GitPullNode</c> 是直接改
+    /// <see cref="ProjectItem.GitStatus"/>），这里映射回 <see cref="GitStatus"/>，
+    /// 保持主界面的配色与「成功/失败计数」不变。
+    /// </summary>
+    internal static void ApplyGitStatus(ProjectItem project, OperationStatus status)
+        => project.GitStatus = status switch
+        {
+            OperationStatus.Running   => GitStatus.Pulling,
+            OperationStatus.Succeeded => GitStatus.Success,
+            OperationStatus.Failed    => GitStatus.Failed,
+            _                         => GitStatus.Idle
+        };
+
     private async Task GitPullAsync()
     {
         var selected = Projects.Where(p => p.IsSelected).ToList();
@@ -553,7 +579,9 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         _ = RunElapsedTimerAsync(_cts.Token);
 
         // 按 git 仓库根目录分组，每组一个节点
-        var gitFactory = _pluginLoader.GetFactory<GitPullNodeParams>("GitPull")!;
+        var gitNodeType = _nodeTypes.Get(GitNodeType.TypeId)
+            ?? throw new InvalidOperationException($"节点类型 '{GitNodeType.TypeId}' 未注册。");
+        var gitContext = GitContext();
 
         var resolved = selected
             .Select(p => (Project: p, Root: GitService.FindGitRoot(p.FilePath)))
@@ -574,12 +602,13 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         AppendOutput($"Git pull — {repoGroups.Count} repository(-ies) to update.");
         AppendOutput(new string('─', 60));
 
-        var pullNodes = repoGroups.Select(g => gitFactory.Create(new GitPullNodeParams
+        var pullNodes = repoGroups.Select(g => gitNodeType.CreateNode(new GitNodeConfig
         {
+            NodeTypeId = GitNodeType.TypeId,
             RepoRoot = g.Key,
-            Projects = g.Select(x => x.Project).ToList(),
-            OnProjectGitOutput = AppendProjectGitOutput
-        }));
+            Operation = GitNodeType.OperationPull,
+            TimeoutSeconds = 0   // 程序化路径保持原有的「不超时」行为
+        }, gitContext));
 
         var definition = new PipelineDefinition("Git Pull",
         [
@@ -632,7 +661,9 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         _cts = new CancellationTokenSource();
         _ = RunElapsedTimerAsync(_cts.Token);
 
-        var fetchFactory = _pluginLoader.GetFactory<GitFetchNodeParams>("GitFetch")!;
+        var gitNodeType = _nodeTypes.Get(GitNodeType.TypeId)
+            ?? throw new InvalidOperationException($"节点类型 '{GitNodeType.TypeId}' 未注册。");
+        var gitContext = GitContext();
 
         var resolved = selected
             .Select(p => (Project: p, Root: GitService.FindGitRoot(p.FilePath)))
@@ -652,12 +683,13 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         AppendOutput($"Git fetch — {repoGroups.Count} repository(-ies) to fetch.");
         AppendOutput(new string('─', 60));
 
-        var fetchNodes = repoGroups.Select(g => fetchFactory.Create(new GitFetchNodeParams
+        var fetchNodes = repoGroups.Select(g => gitNodeType.CreateNode(new GitNodeConfig
         {
+            NodeTypeId = GitNodeType.TypeId,
             RepoRoot = g.Key,
-            Projects = g.Select(x => x.Project).ToList(),
-            OnProjectGitOutput = AppendProjectGitOutput
-        }));
+            Operation = GitNodeType.OperationFetch,
+            TimeoutSeconds = 0   // 程序化路径保持原有的「不超时」行为
+        }, gitContext));
 
         var definition = new PipelineDefinition("Git Fetch",
         [

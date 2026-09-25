@@ -272,10 +272,42 @@ Git 批涉及 D1/D7 两个最难的决策；Version 批最简单但依赖 D4-6/7
 
 | 批次 | 内容 | 状态 | commit |
 | --- | --- | --- | --- |
-| 1 | Script | ✅ 完成 | `本次` |
-| 2 | Git 系列（4 个类型） | ⬜ 未开始 | — |
+| 1 | Script | ✅ 完成 | `9898169` |
+| 2 | Git 系列（4 个类型） | ✅ 完成 | `本次` |
 | 3 | Version 系列（3 个类型） | ⬜ 未开始 | — |
 | 4 | 收尾清理 | ⬜ 未开始 | — |
+
+### 批次 2 交付明细（Git 系列）
+
+**新增**
+- `Plugins/Git/GitNodeType.cs` —— `Kind=Git` + `AliasKinds=[GitPull, GitFetch]`（D1）；
+  参数：RepoRoot / Operation / Branch / Prune / FetchTags / TimeoutSeconds
+- `Plugins/Git/GitCommitNodeType.cs` / `GitTagNodeType.cs` / `GitPushNodeType.cs`
+- `Tests/GitNodeTypeTests.cs`（31）
+
+**修改**
+- `INodeType.AliasKinds` + `NodeTypeCatalog.GetByKind` 支持别名（D1）
+- `GitNodeConfig`：`Validate` 增加 Operation 合法性；`TimeoutSeconds` 默认 120 → **300**（`<=0` 表示不超时）
+- `GitPushNodeConfig`：**补 `TagName`**（D4-1，此前 push-tag 分支永远不执行）
+- `GitNode`：`internal`；**`Prune` 接入 args**（D4-2，此前硬编码 `--prune`）；
+  **超时**（D4-3，链接 CTS + `CancelAfter` + 超时提示）；`StepNames` 由 `git` 改为 `git pull` / `git fetch`
+- `GitService.RunGitAsync`：取消 / 超时时**显式结束 git 子进程**（此前 `using` + OCE 不会 kill，git 会残留）
+- `MainViewModel`：新增 `GitContext()` 与 `ApplyGitStatus()`（D7 的关键：`GitNode` 走 `OnProjectStatus`
+  回调，旧 `GitPullNode` 是直接改 `GitStatus`，不补这个映射统计会静默变 0）；
+  GitPull/GitFetch 改经 `GitNodeType.CreateNode`，`TimeoutSeconds = 0` 保持原有的「不超时」行为
+- `PipelineWindowViewModel.BuildContext()`：**不再设置「按项目分流」回调** ——
+  那些回调是为主窗口的每项目面板准备的，在编辑器里与 `AppendOutput` 同目的地，会让每条输出**重复两次**
+- `GitCommitNode` / `GitTagNode` / `GitPushNode` + 各自 Params → `internal`
+
+**删除**
+- 6 个工厂（`GitNodeFactory` / `GitPullNodeFactory` / `GitFetchNodeFactory` /
+  `GitCommitNodeFactory` / `GitTagNodeFactory` / `GitPushNodeFactory`）
+- `GitPullNode.cs` / `GitFetchNode.cs`（已被 `GitNode` 覆盖）
+- `PipelineWindowViewModel` 的 5 个 `CreateGitXxxNode` 与 switch 分支
+- `NodePropertiesPanel.xaml` 的 4 段手写面板（Git / GitCommit / GitTag / GitPush）
+
+**测试**：`PluginHostingTests` 的「未迁移节点仍用工厂」样本改用 `VersionPlugin`
+（Git 已迁移，只剩 Version 系列还未迁移）
 
 ### 批次 1 交付明细（Script）
 

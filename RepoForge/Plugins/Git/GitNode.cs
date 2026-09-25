@@ -5,20 +5,21 @@ using RepoForge.Services;
 
 namespace RepoForge.Plugins.Git;
 
-/// <summary>合并 GitPull + GitFetch 的参数化节点。</summary>
-public sealed class GitNodeParams
+/// <summary>合并 GitPull + GitFetch 的参数化节点。由 <see cref="GitNodeType"/> 组装。</summary>
+internal sealed class GitNodeParams
 {
     public required string RepoRoot { get; init; }
     public string Operation { get; init; } = "pull"; // "pull" | "fetch"
     public string? Branch { get; init; }
     public bool Prune { get; init; } = true;
     public bool FetchTags { get; init; }
+    public int TimeoutSeconds { get; init; } = 120;
     public IReadOnlyList<ProjectItem> Projects { get; init; } = [];
     public Action<string, ProjectItem>? OnProjectGitOutput { get; init; }
     public Action<ProjectItem, OperationStatus>? OnProjectStatus { get; init; }
 }
 
-public sealed class GitNode : IPipelineNode, IOperationTypeProvider, IStepNamesProvider
+internal sealed class GitNode : IPipelineNode, IOperationTypeProvider, IStepNamesProvider
 {
     private readonly GitNodeParams _p;
 
@@ -28,7 +29,7 @@ public sealed class GitNode : IPipelineNode, IOperationTypeProvider, IStepNamesP
 
     public string OperationType => _p.Operation == "fetch" ? "GitFetch" : "GitPull";
 
-    public IEnumerable<string> StepNames { get; } = ["git"];
+    public IEnumerable<string> StepNames => [$"git {_p.Operation}"];
 
     public GitNode(GitNodeParams parameters) => _p = parameters;
 
@@ -57,15 +58,21 @@ public sealed class GitNode : IPipelineNode, IOperationTypeProvider, IStepNamesP
             _p.OnProjectStatus?.Invoke(p, OperationStatus.Running);
         }
 
-        var args = _p.Operation == "fetch" ? "fetch --prune" : "pull";
-        if (_p.Operation == "fetch" && _p.FetchTags) args += " --tags";
-        if (_p.Branch != null) args += $" {_p.Branch}";
+        var args = BuildArguments();
 
         var stepName = $"git {_p.Operation}";
         events?.StepRunning(stepName);
         output($"🔄  {_p.RepoRoot}  ({_p.Operation})");
 
-        bool ok = await GitService.RunGitAsync(_p.RepoRoot, args, output, context.CancellationToken);
+        // 超时（与 MSBuild 同构）：超时后 GitService 会结束 git 子进程
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
+        if (_p.TimeoutSeconds > 0)
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(_p.TimeoutSeconds));
+
+        bool ok = await GitService.RunGitAsync(_p.RepoRoot, args, output, timeoutCts.Token);
+
+        if (ok == false && timeoutCts.IsCancellationRequested && !context.IsCancelled)
+            output($"[ERR] git {_p.Operation} timed out after {_p.TimeoutSeconds}s — process killed.");
 
         if (context.IsCancelled)
         {
@@ -90,5 +97,18 @@ public sealed class GitNode : IPipelineNode, IOperationTypeProvider, IStepNamesP
         output(ok ? $"✔  Success." : $"✘  FAILED.");
         output(string.Empty);
         return ok ? NodeResult.Ok() : NodeResult.Fail();
+    }
+
+    /// <summary>把 Operation / Branch / Prune / FetchTags 拼成 git 命令行参数。</summary>
+    internal string BuildArguments()
+    {
+        var args = _p.Operation == "fetch"
+            ? $"fetch{(_p.Prune ? " --prune" : string.Empty)}"
+            : "pull";
+
+        if (_p.Operation == "fetch" && _p.FetchTags) args += " --tags";
+        if (!string.IsNullOrWhiteSpace(_p.Branch)) args += $" {_p.Branch.Trim()}";
+
+        return args;
     }
 }

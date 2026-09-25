@@ -240,17 +240,12 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
                     AppendOutput($"[ERROR] 未知节点类型 '{model.Config.NodeTypeId}'。");
                     return null;
                 }
-                return type.CreateNode(model.Config, BuildContext(model));
+                return type.CreateNode(model.Config, BuildContext());
             }
 
             // 未迁移节点：沿用既有工厂路径
             return model.Kind switch
             {
-                PipelineNodeKind.Git or PipelineNodeKind.GitPull => CreateGitPullNode(model),
-                PipelineNodeKind.GitFetch => CreateGitFetchNode(model),
-                PipelineNodeKind.GitCommit => CreateGitCommitNode(model),
-                PipelineNodeKind.GitTag => CreateGitTagNode(model),
-                PipelineNodeKind.GitPush => CreateGitPushNode(model),
                 PipelineNodeKind.VersionSave or PipelineNodeKind.Version => CreateVersionSaveNode(model),
                 PipelineNodeKind.VersionRead => CreateVersionReadNode(model),
                 PipelineNodeKind.VersionBump => CreateVersionBumpNode(model),
@@ -264,82 +259,12 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
         }
     }
 
-    /// <summary>为当前节点构造运行时上下文（编辑器路径不提供运行时对象集合）。</summary>
-    private NodeCreationContext BuildContext(PipelineNodeModel model) => new()
-    {
-        OnOutput = AppendOutput,
-        OnProjectBuildOutput = (msg, _) => AppendOutput($"[{model.DisplayName}] {msg}"),
-        OnProjectScriptOutput = (msg, _) => AppendOutput($"[{model.DisplayName}] {msg}"),
-        OnProjectGitOutput = (msg, _) => AppendOutput($"[{model.DisplayName}] {msg}")
-    };
-
-    private IPipelineNode CreateGitPullNode(PipelineNodeModel model)
-    {
-        if (string.IsNullOrWhiteSpace(model.RepoRoot))
-            throw new InvalidOperationException("Repo root not specified.");
-        var factory = _pluginLoader.GetFactory<GitPullNodeParams>("GitPull")!;
-        return factory.Create(new GitPullNodeParams
-        {
-            RepoRoot = model.RepoRoot,
-            Projects = [new ProjectItem { Name = model.DisplayName, FilePath = model.RepoRoot }],
-            OnProjectGitOutput = (msg, _) => AppendOutput($"[{model.DisplayName}] {msg}")
-        });
-    }
-
-    private IPipelineNode CreateGitFetchNode(PipelineNodeModel model)
-    {
-        if (string.IsNullOrWhiteSpace(model.RepoRoot))
-            throw new InvalidOperationException("Repo root not specified.");
-        var factory = _pluginLoader.GetFactory<GitFetchNodeParams>("GitFetch")!;
-        return factory.Create(new GitFetchNodeParams
-        {
-            RepoRoot = model.RepoRoot,
-            Projects = [new ProjectItem { Name = model.DisplayName, FilePath = model.RepoRoot }],
-            OnProjectGitOutput = (msg, _) => AppendOutput($"[{model.DisplayName}] {msg}")
-        });
-    }
-
-    private IPipelineNode CreateGitCommitNode(PipelineNodeModel model)
-    {
-        if (string.IsNullOrWhiteSpace(model.RepoRoot))
-            throw new InvalidOperationException("Repo root not specified.");
-        var factory = _pluginLoader.GetFactory<GitCommitNodeParams>("GitCommit")!;
-        return factory.Create(new GitCommitNodeParams
-        {
-            RepoRoot = model.RepoRoot,
-            FilePath = model.VersionFilePath ?? model.RepoRoot,
-            Message = $"Bump version",
-            OnOutput = msg => AppendOutput($"[{model.DisplayName}] {msg}")
-        });
-    }
-
-    private IPipelineNode CreateGitTagNode(PipelineNodeModel model)
-    {
-        if (string.IsNullOrWhiteSpace(model.RepoRoot))
-            throw new InvalidOperationException("Repo root not specified.");
-        var factory = _pluginLoader.GetFactory<GitTagNodeParams>("GitTag")!;
-        return factory.Create(new GitTagNodeParams
-        {
-            RepoRoot = model.RepoRoot,
-            TagName = model.VersionTagName ?? "v1.0.0",
-            Message = $"Release {model.VersionTagName ?? "v1.0.0"}",
-            OnOutput = msg => AppendOutput($"[{model.DisplayName}] {msg}")
-        });
-    }
-
-    private IPipelineNode CreateGitPushNode(PipelineNodeModel model)
-    {
-        if (string.IsNullOrWhiteSpace(model.RepoRoot))
-            throw new InvalidOperationException("Repo root not specified.");
-        var factory = _pluginLoader.GetFactory<GitPushNodeParams>("GitPush")!;
-        return factory.Create(new GitPushNodeParams
-        {
-            RepoRoot = model.RepoRoot,
-            TagName = model.VersionTagName,
-            PushTags = true,
-            OnOutput = msg => AppendOutput($"[{model.DisplayName}] {msg}")
-        });
-    }
+    /// <summary>
+    /// 为当前节点构造运行时上下文。编辑器路径不提供运行时对象集合，**也不设置「按项目分流」的回调**——
+    /// 那些回调是为主窗口的每项目输出面板准备的；在这里它们与 <see cref="AppendOutput"/> 同目的地，
+    /// 会让每条输出重复出现两次。
+    /// </summary>
+    private NodeCreationContext BuildContext() => new() { OnOutput = AppendOutput };
 
     private IPipelineNode CreateVersionSaveNode(PipelineNodeModel model)
     {

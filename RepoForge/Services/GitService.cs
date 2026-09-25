@@ -173,9 +173,12 @@ public class GitService
             StandardErrorEncoding = Encoding.UTF8
         };
 
+        Process? process = null;
         try
         {
-            using var process = Process.Start(psi)!;
+            process = Process.Start(psi);
+            if (process == null) return false;
+
             process.OutputDataReceived += (_, e) => { if (e.Data != null) onOutput(e.Data); };
             process.ErrorDataReceived += (_, e) => { if (e.Data != null) onOutput($"[ERR] {e.Data}"); };
             process.BeginOutputReadLine();
@@ -185,12 +188,18 @@ public class GitService
         }
         catch (OperationCanceledException)
         {
+            // 取消 / 超时：必须显式结束子进程，否则 git 会在后台继续跑
+            try { process?.Kill(entireProcessTree: true); } catch { }
             return false;
         }
         catch (Exception ex)
         {
             onOutput($"[ERR] Failed to run git {arguments.Split(' ')[0]}: {ex.Message}");
             return false;
+        }
+        finally
+        {
+            process?.Dispose();
         }
     }
 }

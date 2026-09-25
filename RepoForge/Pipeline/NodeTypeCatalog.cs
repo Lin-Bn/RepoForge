@@ -25,9 +25,9 @@ public sealed class NodeTypeCatalog
     public INodeType? Get(string? nodeTypeId)
         => !string.IsNullOrWhiteSpace(nodeTypeId) && _byId.TryGetValue(nodeTypeId, out var t) ? t : null;
 
-    /// <summary>按画布节点种类取节点类型（用于工具箱与画布集成）。</summary>
+    /// <summary>按画布节点种类取节点类型（用于工具箱与画布集成，别名 Kind 也可命中）。</summary>
     public INodeType? GetByKind(PipelineNodeKind kind)
-        => _ordered.FirstOrDefault(t => t.Kind == kind);
+        => _ordered.FirstOrDefault(t => t.Kind == kind || t.AliasKinds.Contains(kind));
 
     public bool IsEmpty => _ordered.Count == 0;
 }

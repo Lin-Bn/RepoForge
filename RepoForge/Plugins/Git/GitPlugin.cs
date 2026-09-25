@@ -7,11 +7,9 @@ public sealed class GitPlugin : IPlugin
 
     public void Activate(IPluginRegistry registry)
     {
-        registry.RegisterFactory(new GitPullNodeFactory());
-        registry.RegisterFactory(new GitFetchNodeFactory());
-        registry.RegisterFactory(new GitNodeFactory());
-        registry.RegisterFactory(new GitCommitNodeFactory());
-        registry.RegisterFactory(new GitTagNodeFactory());
-        registry.RegisterFactory(new GitPushNodeFactory());
+        registry.RegisterNodeType(new GitNodeType());          // Git / GitPull / GitFetch（别名）
+        registry.RegisterNodeType(new GitCommitNodeType());
+        registry.RegisterNodeType(new GitTagNodeType());
+        registry.RegisterNodeType(new GitPushNodeType());
     }
 }

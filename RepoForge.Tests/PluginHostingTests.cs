@@ -82,11 +82,11 @@ public class PluginHostingTests
     {
         var loader = new PluginLoader();
 
-        loader.Register(new GitPlugin());
+        loader.Register(new VersionPlugin());
 
-        Assert.IsNotNull(loader.GetFactory<GitPullNodeParams>("GitPull"),
+        Assert.IsNotNull(loader.GetFactory<VersionReadNodeParams>("VersionRead"),
             "尚未迁移到 INodeType 的节点应仍可通过工厂注册。");
-        Assert.AreEqual(0, loader.NodeTypes.Count, "Git 尚未迁移，不应产生节点类型。");
+        Assert.AreEqual(0, loader.NodeTypes.Count, "Version 尚未迁移，不应产生节点类型。");
     }
 
     [TestMethod]
@@ -96,12 +96,13 @@ public class PluginHostingTests
 
         loader.Register(new BuildPlugin(new BuildService()));   // 已迁移：INodeType
         loader.Register(new ScriptPlugin());                     // 已迁移：INodeType
-        loader.Register(new GitPlugin());                        // 未迁移：Factory
+        loader.Register(new GitPlugin());                        // 已迁移：INodeType
         loader.Register(new VersionPlugin());                    // 未迁移：Factory
 
         Assert.IsNotNull(loader.GetNodeType("MSBuild"));
         Assert.IsNotNull(loader.GetNodeType("Script"));
-        Assert.IsNotNull(loader.GetFactory<GitPullNodeParams>("GitPull"));
+        Assert.IsNotNull(loader.GetNodeType("Git"));
+        Assert.IsNotNull(loader.GetNodeType("GitPush"));
         Assert.IsNotNull(loader.GetFactory<VersionReadNodeParams>("VersionRead"));
     }
 

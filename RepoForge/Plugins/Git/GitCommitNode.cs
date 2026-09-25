@@ -5,7 +5,7 @@ using System.IO;
 
 namespace RepoForge.Plugins.Git;
 
-public sealed class GitCommitNodeParams
+internal sealed class GitCommitNodeParams
 {
     public required string RepoRoot { get; init; }
     public required string FilePath { get; init; }
@@ -13,7 +13,7 @@ public sealed class GitCommitNodeParams
     public Action<string>? OnOutput { get; init; }
 }
 
-public sealed class GitCommitNode : IPipelineNode, IOperationTypeProvider, IStepNamesProvider
+internal sealed class GitCommitNode : IPipelineNode, IOperationTypeProvider, IStepNamesProvider
 {
     private readonly GitService _git = new();
     private readonly GitCommitNodeParams _p;

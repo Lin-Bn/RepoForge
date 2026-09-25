@@ -23,6 +23,12 @@ public interface INodeType
     /// <summary>对应的既有节点种类，供画布与摘要复用。</summary>
     PipelineNodeKind Kind { get; }
 
+    /// <summary>
+    /// 可选：本类型同时覆盖的**其他**画布节点种类（如 <c>Git</c> 覆盖 <c>GitPull</c>/<c>GitFetch</c>）。
+    /// 宿主按 Kind 查类型（工具箱去重、旧模板升级）时会一并命中这些别名。
+    /// </summary>
+    IReadOnlyList<PipelineNodeKind> AliasKinds => [];
+
     /// <summary>创建一个该类型的默认配置。</summary>
     NodeConfig CreateDefaultConfig();
 
