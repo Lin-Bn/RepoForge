@@ -2,12 +2,13 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Navigation;
+using RepoForge.Plugins;
 
 namespace RepoForge.Views;
 
 public partial class AboutWindow : Window
 {
-    public AboutWindow()
+    public AboutWindow(IReadOnlyList<IPlugin>? plugins = null)
     {
         InitializeComponent();
 
@@ -16,7 +17,6 @@ public partial class AboutWindow : Window
         var version = asm.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
                       ?? asm.GetName().Version?.ToString()
                       ?? "—";
-        // Strip build metadata (e.g. +abc1234 appended by the SDK)
         var plusIndex = version.IndexOf('+');
         if (plusIndex >= 0) version = version[..plusIndex];
         VersionText.Text = $"Version {version}";
@@ -26,6 +26,9 @@ public partial class AboutWindow : Window
 
         var copyright = asm.GetCustomAttribute<AssemblyCopyrightAttribute>()?.Copyright ?? string.Empty;
         CopyrightText.Text = copyright;
+
+        if (plugins != null)
+            PluginList.ItemsSource = plugins;
     }
 
     private void OnNavigate(object sender, RequestNavigateEventArgs e)

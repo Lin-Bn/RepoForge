@@ -1,3 +1,4 @@
 <Solution>
   <Project Path="RepoForge/RepoForge.csproj" />
+  <Project Path="RepoForge.Tests/RepoForge.Tests.csproj" />
 </Solution>

@@ -5,6 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="clr-namespace:RepoForge.ViewModels"
         xmlns:models="clr-namespace:RepoForge.Models"
+        xmlns:pipeline="clr-namespace:RepoForge.Pipeline"
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
         Title="RepoForge — Multi-Project Build Manager"
@@ -19,6 +20,8 @@
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="Fill" Value="#9E9E9E"/>
         </Style>
+        <vm:StageExecutionModeConverter x:Key="ExecModeConverter"/>
+        <vm:ParallelBoundedVisibilityConverter x:Key="ParallelBoundedVisibility"/>
     </Window.Resources>
 
     <DockPanel>
@@ -37,6 +40,33 @@
                     <TextBlock Text="Git Pull"/>
                 </StackPanel>
             </Button>
+            <Button Command="{Binding GitFetchCommand}" Padding="6,2" ToolTip="Fetch (--prune) git repositories for selected projects">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="🔄" Foreground="#1565C0" Margin="0,0,4,0"/>
+                    <TextBlock Text="Git Fetch"/>
+                </StackPanel>
+            </Button>
+            <!-- Git execution mode -->
+            <TextBlock Text="Git 模式:" VerticalAlignment="Center" Margin="4,0,4,0" Foreground="#555555"
+                       ToolTip="Git Pull 阶段执行模式"/>
+            <ComboBox ItemsSource="{Binding AvailableExecutionModes}"
+                      SelectedItem="{Binding GitExecutionMode}"
+                      Width="130" VerticalAlignment="Center"
+                      ToolTip="Sequential: 逐个仓库&#x0a;Parallel: 全部并发&#x0a;Parallel (limited): 最多 N 个并发">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding Converter={StaticResource ExecModeConverter}}"/>
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+            <StackPanel Orientation="Horizontal"
+                        Visibility="{Binding GitExecutionMode, Converter={StaticResource ParallelBoundedVisibility}}"
+                        VerticalAlignment="Center" Margin="4,0,0,0">
+                <TextBlock Text="×" VerticalAlignment="Center" Margin="0,0,3,0" Foreground="#555555"/>
+                <TextBox Text="{Binding GitMaxParallelism, UpdateSourceTrigger=PropertyChanged}"
+                         Width="36" VerticalAlignment="Center" TextAlignment="Center" Padding="3,2"
+                         ToolTip="Git Pull 最大并发仓库数"/>
+            </StackPanel>
             <Separator/>
             <TextBlock Text="Config:" VerticalAlignment="Center" Margin="4,0,4,0" Foreground="#555555"/>
             <ComboBox ItemsSource="{Binding GlobalConfigurations}"
@@ -44,8 +74,30 @@
                       Width="120" VerticalAlignment="Center"
                       ToolTip="Apply this configuration to all projects"/>
             <Separator/>
-            <Button Command="{Binding BuildCommand}" Padding="6,2" ToolTip="Run build, rebuild, and scripts for selected projects">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <!-- Build execution mode -->
+            <TextBlock Text="Mode:" VerticalAlignment="Center" Margin="4,0,4,0" Foreground="#555555"
+                       ToolTip="Build stage execution mode: sequential or parallel"/>
+            <ComboBox ItemsSource="{Binding AvailableExecutionModes}"
+                      SelectedItem="{Binding BuildExecutionMode}"
+                      Width="130" VerticalAlignment="Center"
+                      ToolTip="Sequential: one project at a time&#x0a;Parallel: all at once&#x0a;Parallel (limited): up to N at a time">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding Converter={StaticResource ExecModeConverter}}"/>
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+            <!-- MaxParallelism — only visible when ParallelBounded is selected -->
+            <StackPanel Orientation="Horizontal"
+                        Visibility="{Binding BuildExecutionMode, Converter={StaticResource ParallelBoundedVisibility}}"
+                        VerticalAlignment="Center" Margin="4,0,0,0">
+                <TextBlock Text="×" VerticalAlignment="Center" Margin="0,0,3,0" Foreground="#555555"/>
+                <TextBox Text="{Binding BuildMaxParallelism, UpdateSourceTrigger=PropertyChanged}"
+                         Width="36" VerticalAlignment="Center" TextAlignment="Center" Padding="3,2"
+                         ToolTip="Maximum number of projects to build concurrently"/>
+            </StackPanel>
+            <Separator/>
+            <Button Command="{Binding BuildCommand}" Padding="6,2" ToolTip="Run build, rebuild, and scripts for selected projects">                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="▶" Foreground="#2E7D32" Margin="0,0,4,0"/>
                     <TextBlock Text="Run"/>
                 </StackPanel>
@@ -60,7 +112,16 @@
             <Button Command="{Binding ClearOutputCommand}" Padding="6,2" ToolTip="Clear build output">
                 <TextBlock Text="🗑 Clear"/>
             </Button>
+            <Button Command="{Binding SaveOutputCommand}" Padding="6,2" ToolTip="Save build output to .log file">
+                <TextBlock Text="💾 Save Log"/>
+            </Button>
             <Separator/>
+            <Button Command="{Binding OpenPipelineEditorCommand}" Padding="6,2" ToolTip="Open pipeline editor (visual node graph)">
+                <TextBlock Text="🔧 Pipeline"/>
+            </Button>
+            <Button Command="{Binding OpenRunHistoryCommand}" Padding="6,2" ToolTip="View past run history">
+                <TextBlock Text="📋 History"/>
+            </Button>
             <Button Command="{Binding OpenAboutCommand}" Padding="6,2" ToolTip="About RepoForge">
                 <TextBlock Text="ℹ About"/>
             </Button>
@@ -630,8 +691,35 @@
                                             Background="#EEEEEE" BorderBrush="#CCCCCC"
                                             BorderThickness="0,0,0,1" Padding="8,5">
                                         <TextBlock FontWeight="SemiBold" VerticalAlignment="Center"
-                                                   Text="{Binding SelectedRepo.Info.RepoName, FallbackValue='(select a project)'}"/>
+                                                   Text="Repos"/>
                                     </Border>
+                                    <!-- 仓库选择列表 -->
+                                    <ListBox DockPanel.Dock="Top"
+                                             ItemsSource="{Binding Repos}"
+                                             SelectedItem="{Binding SelectedRepo}"
+                                             MaxHeight="130"
+                                             BorderThickness="0,0,0,1"
+                                             BorderBrush="#CCCCCC"
+                                             Background="#FAFAFA">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal" Margin="0,2">
+                                                    <CheckBox IsChecked="{Binding IsChecked}"
+                                                              VerticalAlignment="Center"
+                                                              Margin="0,0,5,0"/>
+                                                    <TextBlock Text="{Binding Info.RepoName}"
+                                                               VerticalAlignment="Center"
+                                                               FontSize="11"/>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                        <ListBox.ItemContainerStyle>
+                                            <Style TargetType="ListBoxItem">
+                                                <Setter Property="Padding" Value="6,2"/>
+                                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                            </Style>
+                                        </ListBox.ItemContainerStyle>
+                                    </ListBox>
                                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                                         <StackPanel Margin="10,8" IsEnabled="{Binding HasSelectedRepo}">
                                             <TextBlock Text="Version:" FontSize="11" Foreground="#555555" Margin="0,0,0,4"/>
@@ -661,6 +749,21 @@
                                                 <Run Text="Tag: " Foreground="#555555"/>
                                                 <Run Text="{Binding SelectedRepo.Info.TagName, FallbackValue='—', Mode=OneWay}"
                                                      Foreground="#1565C0"/>
+                                            </TextBlock>
+                                            <!-- Version file path hint -->
+                                            <TextBlock Text="{Binding VersionFilePathDisplay}"
+                                                       FontSize="10" Foreground="#888888"
+                                                       TextWrapping="Wrap" Margin="0,4,0,0"
+                                                       ToolTip="{Binding VersionFilePathDisplay}">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding HasSelectedRepo}" Value="False">
+                                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
                                             </TextBlock>
                                             <Button Command="{Binding SetVersionToCheckedCommand}"
                                                     HorizontalAlignment="Stretch" Padding="6,4" Margin="0,6,0,0"

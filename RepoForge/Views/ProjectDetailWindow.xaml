@@ -201,6 +201,68 @@
                              ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
                 </DockPanel>
             </TabItem>
+
+            <!-- Dependencies -->
+            <TabItem>
+                <TabItem.Header>
+                    <TextBlock Text="🔗 Dependencies"/>
+                </TabItem.Header>
+                <DockPanel Background="#FAFAFA">
+                    <Border DockPanel.Dock="Top" Background="#EEEEEE" BorderBrush="#CCCCCC"
+                            BorderThickness="0,0,0,1" Padding="8,5">
+                        <TextBlock FontWeight="SemiBold" VerticalAlignment="Center"
+                                   Text="Build Dependencies"/>
+                    </Border>
+                    <Grid>
+                        <!-- Placeholder when empty -->
+                        <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Foreground="#AAAAAA" FontSize="12"
+                                   Text="No dependencies configured for this project.">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Dependencies.Count}" Value="0">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Dependencies.Count}" Value="0">
+                                            <!-- default -->
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <ListView ItemsSource="{Binding Dependencies}"
+                                  BorderThickness="0" Background="Transparent">
+                            <ListView.Style>
+                                <Style TargetType="ListView">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Dependencies.Count}" Value="0">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ListView.Style>
+                            <ListView.ItemContainerStyle>
+                                <Style TargetType="ListViewItem">
+                                    <Setter Property="Padding" Value="8,5"/>
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                </Style>
+                            </ListView.ItemContainerStyle>
+                            <ListView.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="→" Foreground="#1565C0" Margin="0,0,8,0"
+                                                   VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding}" FontSize="13"
+                                                   VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListView.ItemTemplate>
+                        </ListView>
+                    </Grid>
+                </DockPanel>
+            </TabItem>
         </TabControl>
     </DockPanel>
 </Window>

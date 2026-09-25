@@ -1,10 +1,14 @@
 # Build results
+# NOTE: bin/ and obj/ are unambiguous .NET project outputs, so they stay unanchored
+# (they match at any depth). The remaining names are common *source* folder names,
+# so they are anchored to the repository root to avoid silently ignoring source
+# directories such as RepoForge/Plugins/Build/.
 bin/
 obj/
-out/
-[Bb]uild/
-[Ll]og/
-artifacts/
+/out/
+/[Bb]uild/
+/[Ll]og/
+/artifacts/
 
 # Visual Studio files
 .vs/

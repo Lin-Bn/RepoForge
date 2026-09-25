@@ -1,0 +1,182 @@
+<UserControl x:Class="RepoForge.Views.Pipeline.PipelineCanvasView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:model="clr-namespace:RepoForge.Models.Pipeline"
+             x:Name="Root"
+             AllowDrop="True"
+             Background="Transparent">
+
+    <UserControl.Resources>
+
+        <!-- Node color by kind -->
+        <SolidColorBrush x:Key="BuildColor" Color="#4CAF50"/>
+        <SolidColorBrush x:Key="GitPullColor" Color="#2196F3"/>
+        <SolidColorBrush x:Key="GitFetchColor" Color="#1565C0"/>
+        <SolidColorBrush x:Key="ScriptColor" Color="#FF9800"/>
+        <SolidColorBrush x:Key="VersionColor" Color="#9C27B0"/>
+
+        <!-- Node template -->
+        <DataTemplate x:Key="NodeTemplate" DataType="{x:Type model:PipelineNodeModel}">
+            <Grid Width="152" Height="82">
+                <!-- Main body -->
+                <Border x:Name="NodeBody"
+                        Width="140" Height="70"
+                        Margin="6,6,6,6"
+                        BorderThickness="2"
+                        CornerRadius="6"
+                        Background="#FEFEFE"
+                        Cursor="SizeAll"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Top">
+
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="BorderBrush" Value="#BBBBBB"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                    <Setter Property="BorderBrush" Value="#1976D2"/>
+                                    <Setter Property="Effect">
+                                        <Setter.Value>
+                                            <DropShadowEffect BlurRadius="6" ShadowDepth="2" Opacity="0.3" Color="#1976D2"/>
+                                        </Setter.Value>
+                                    </Setter>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding RunSuccess}" Value="True">
+                                    <Setter Property="BorderBrush" Value="#4CAF50"/>
+                                    <Setter Property="Background" Value="#E8F5E9"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding RunSuccess}" Value="False">
+                                    <Setter Property="BorderBrush" Value="#F44336"/>
+                                    <Setter Property="Background" Value="#FFEBEE"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsRunning}" Value="True">
+                                    <Setter Property="BorderBrush" Value="#FF9800"/>
+                                    <Setter Property="Background" Value="#FFF3E0"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="22"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- Header -->
+                        <Border CornerRadius="4,4,0,0">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Background" Value="{StaticResource BuildColor}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Kind}" Value="GitPull">
+                                            <Setter Property="Background" Value="{StaticResource GitPullColor}"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Kind}" Value="GitFetch">
+                                            <Setter Property="Background" Value="{StaticResource GitFetchColor}"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Kind}" Value="Script">
+                                            <Setter Property="Background" Value="{StaticResource ScriptColor}"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Kind}" Value="Version">
+                                            <Setter Property="Background" Value="{StaticResource VersionColor}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <TextBlock Text="{Binding DisplayName}"
+                                       Foreground="White" FontSize="11" FontWeight="SemiBold"
+                                       Margin="6,0" VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"/>
+                        </Border>
+
+                        <!-- Body -->
+                        <StackPanel Grid.Row="1" Margin="6,3" VerticalAlignment="Center">
+                            <TextBlock FontSize="9" Foreground="#888888" TextTrimming="CharacterEllipsis">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Kind}" Value="Build">
+                                                <Setter Property="Text" Value="{Binding ProjectName, TargetNullValue='Build'}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Kind}" Value="GitPull">
+                                                <Setter Property="Text" Value="git pull"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Kind}" Value="GitFetch">
+                                                <Setter Property="Text" Value="git fetch"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Kind}" Value="Script">
+                                                <Setter Property="Text" Value="{Binding ScriptPath, TargetNullValue='script'}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Kind}" Value="Version">
+                                                <Setter Property="Text" Value="{Binding VersionFilePath, TargetNullValue='version'}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- Input port -->
+                <Ellipse HorizontalAlignment="Left" VerticalAlignment="Center"
+                         Margin="-8,0,0,0" Width="16" Height="16"
+                         Fill="#666" Stroke="White" StrokeThickness="2"
+                         Cursor="Cross" Tag="port-in"
+                         ToolTip="Input — drag from output here"/>
+
+                <!-- Output port -->
+                <Ellipse HorizontalAlignment="Right" VerticalAlignment="Center"
+                         Margin="0,0,-8,0" Width="16" Height="16"
+                         Fill="#1976D2" Stroke="White" StrokeThickness="2"
+                         Cursor="Cross" Tag="port-out"
+                         ToolTip="Output — click to start connection"/>
+            </Grid>
+        </DataTemplate>
+
+    </UserControl.Resources>
+
+    <!-- Root layout -->
+    <Grid Background="Transparent" AllowDrop="True">
+        <!-- Viewport transform group -->
+        <Grid.LayoutTransform>
+            <TransformGroup>
+                <TranslateTransform X="{Binding ViewportX}" Y="{Binding ViewportY}"/>
+                <ScaleTransform ScaleX="{Binding Zoom}" ScaleY="{Binding Zoom}"/>
+            </TransformGroup>
+        </Grid.LayoutTransform>
+
+        <!-- Edges layer (drawn imperatively in code-behind) -->
+        <Canvas x:Name="EdgesCanvas" IsHitTestVisible="False"/>
+
+        <!-- Nodes layer -->
+        <ItemsControl x:Name="NodesControl"
+                      ItemsSource="{Binding Nodes}"
+                      ItemTemplate="{StaticResource NodeTemplate}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <Canvas x:Name="NodeCanvas"/>
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemContainerStyle>
+                <Style TargetType="ContentPresenter">
+                    <Setter Property="Canvas.Left" Value="{Binding X}"/>
+                    <Setter Property="Canvas.Top"  Value="{Binding Y}"/>
+                </Style>
+            </ItemsControl.ItemContainerStyle>
+        </ItemsControl>
+
+        <!-- Temp connection line -->
+        <Path x:Name="TempLine" Stroke="#1976D2" StrokeThickness="2"
+              StrokeDashArray="4,3" Visibility="Collapsed"
+              StrokeEndLineCap="Round"/>
+
+        <!-- Selection rectangle -->
+        <Border x:Name="SelectionRect" BorderBrush="#1976D2"
+                BorderThickness="1" Background="#101976D2"
+                Visibility="Collapsed" IsHitTestVisible="False"
+                CornerRadius="2"
+                HorizontalAlignment="Left" VerticalAlignment="Top"/>
+    </Grid>
+</UserControl>

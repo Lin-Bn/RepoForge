@@ -5,22 +5,32 @@ using System.Windows;
 using System.Windows.Data;
 using System.Windows.Input;
 using RepoForge.Models;
+using RepoForge.Pipeline;
+using RepoForge.Plugins;
+using RepoForge.Plugins.Build;
+using RepoForge.Plugins.Git;
+using RepoForge.Plugins.Script;
+using RepoForge.Plugins.Version;
 using RepoForge.Services;
 using RepoForge.Views;
+using RepoForge.Views.Pipeline;
 
 namespace RepoForge.ViewModels;
 
-public class MainViewModel : ViewModelBase
+public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposable
 {
     private readonly ProjectConfigService _configService = new();
     private readonly BuildService _buildService = new();
     private readonly GitService _gitService = new();
+    private readonly RunHistoryService _runHistory = new();
+    private readonly PluginLoader _pluginLoader;
+    private readonly PipelineExecutor _pipelineExecutor;
     private readonly object _outputLinesLock = new();
     private readonly object _summaryEntriesLock = new();
     private RunSummary? _currentRun;
     private PhaseSummary? _currentPhase;
     private readonly Dictionary<string, TaskSummary> _activeTasks = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<(string ProjectName, string StepName), StepSummary> _activeSteps = [];
+    private readonly Dictionary<(TaskSummary Task, string StepName), StepSummary> _activeSteps = [];
     private int _runCounter;
     private ProjectItem? _selectedProject;
     private bool _isBuilding;
@@ -30,6 +40,11 @@ public class MainViewModel : ViewModelBase
     private VersionManagerViewModel? _versionVM;
     private HashSet<string>? _lastLoadedProjectNames;
     private bool _isVersionTabActive;
+    private StageExecutionMode _buildExecutionMode = StageExecutionMode.Sequential;
+    private int _buildMaxParallelism = 4;
+    private StageExecutionMode _gitExecutionMode = StageExecutionMode.Parallel;
+    private int _gitMaxParallelism = 4;
+    private bool _suppressSettingsSave;
     private readonly Dictionary<string, ProjectDetailViewModel> _projectDetails = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Window> _openDetailWindows = new(StringComparer.OrdinalIgnoreCase);
 
@@ -41,8 +56,40 @@ public class MainViewModel : ViewModelBase
     public string GlobalConfiguration
     {
         get => _globalConfiguration;
-        set { if (SetField(ref _globalConfiguration, value)) ApplyGlobalConfig(); }
+        set { if (SetField(ref _globalConfiguration, value)) { ApplyGlobalConfig(); SaveSettings(); } }
     }
+
+    /// <summary>构建阶段的节点执行模式（Sequential / Parallel / ParallelBounded）。可绑定到 UI 设置。</summary>
+    public StageExecutionMode BuildExecutionMode
+    {
+        get => _buildExecutionMode;
+        set { if (SetField(ref _buildExecutionMode, value)) SaveSettings(); }
+    }
+
+    /// <summary>当 <see cref="BuildExecutionMode"/> 为 ParallelBounded 时的最大并发数，默认 4。</summary>
+    public int BuildMaxParallelism
+    {
+        get => _buildMaxParallelism;
+        set { if (SetField(ref _buildMaxParallelism, value > 0 ? value : 1)) SaveSettings(); }
+    }
+
+    /// <summary>Git Pull 阶段的节点执行模式，默认并行（多仓库同时拉取）。</summary>
+    public StageExecutionMode GitExecutionMode
+    {
+        get => _gitExecutionMode;
+        set { if (SetField(ref _gitExecutionMode, value)) SaveSettings(); }
+    }
+
+    /// <summary>当 <see cref="GitExecutionMode"/> 为 ParallelBounded 时的最大并发数，默认 4。</summary>
+    public int GitMaxParallelism
+    {
+        get => _gitMaxParallelism;
+        set { if (SetField(ref _gitMaxParallelism, value > 0 ? value : 1)) SaveSettings(); }
+    }
+
+    /// <summary>可选：供 UI 绑定的执行模式枚举列表。</summary>
+    public IReadOnlyList<StageExecutionMode> AvailableExecutionModes { get; } =
+        [StageExecutionMode.Sequential, StageExecutionMode.Parallel, StageExecutionMode.ParallelBounded];
 
     public ProjectItem? SelectedProject
     {
@@ -106,9 +153,13 @@ public class MainViewModel : ViewModelBase
     public ICommand SetAllBuildCommand { get; }
     public ICommand SetAllRebuildCommand { get; }
     public ICommand ClearOutputCommand { get; }
+    public ICommand SaveOutputCommand { get; }
     public ICommand GitPullCommand { get; }
+    public ICommand GitFetchCommand { get; }
     public ICommand ClearSummaryCommand { get; }
     public ICommand OpenAboutCommand { get; }
+    public ICommand OpenRunHistoryCommand { get; }
+    public ICommand OpenPipelineEditorCommand { get; }
 
     /// <summary>
     /// Optional callback invoked before Build, Rebuild, or Run Scripts executes.
@@ -118,6 +169,29 @@ public class MainViewModel : ViewModelBase
 
     public MainViewModel()
     {
+        // 初始化插件系统（内置插件 + 外部插件目录扫描）
+        _pluginLoader = new PluginLoader();
+        _pluginLoader.Register(new BuildPlugin(_buildService));
+        _pluginLoader.Register(new GitPlugin());
+        _pluginLoader.Register(new ScriptPlugin());
+        _pluginLoader.Register(new VersionPlugin());
+
+        // 扫描应用程序目录下的 plugins\ 子目录以加载外部插件 DLL
+        var pluginsDir = System.IO.Path.Combine(
+            AppDomain.CurrentDomain.BaseDirectory, "plugins");
+        _pluginLoader.LoadFromDirectory(pluginsDir);
+        _pipelineExecutor = new PipelineExecutor(this);
+
+        // 加载持久化设置（在属性和命令初始化之后、LoadProjects 之前）
+        _suppressSettingsSave = true;
+        var s = _configService.LoadSettings();
+        _buildExecutionMode  = s.BuildExecutionMode;
+        _buildMaxParallelism = s.BuildMaxParallelism;
+        _gitExecutionMode    = s.GitExecutionMode;
+        _gitMaxParallelism   = s.GitMaxParallelism;
+        _globalConfiguration = s.GlobalConfiguration;
+        _suppressSettingsSave = false;
+
         OpenProjectManagerCommand = new RelayCommand(OpenProjectManager, () => !IsBuilding && !IsGitRunning);
         BuildCommand    = new AsyncRelayCommand(() => BuildAsync(), () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
         CancelBuildCommand = new RelayCommand(CancelBuild, () => IsBuilding || IsGitRunning);
@@ -127,19 +201,51 @@ public class MainViewModel : ViewModelBase
         SetAllBuildCommand     = new RelayCommand(() => { foreach (var p in Projects.Where(p => !p.GitOnly)) p.DoBuild   = true; });
         SetAllRebuildCommand   = new RelayCommand(() => { foreach (var p in Projects.Where(p => !p.GitOnly)) p.DoRebuild = true; });
         ClearOutputCommand = new RelayCommand(() => { lock (_outputLinesLock) OutputLines.Clear(); }, () => OutputLines.Count > 0);
+        SaveOutputCommand = new RelayCommand(SaveOutputToFile, () => OutputLines.Count > 0);
         ClearSummaryCommand = new RelayCommand(ClearSummaries, () => SummaryEntries.Count > 0);
         OpenAboutCommand = new RelayCommand(OpenAbout);
+        OpenRunHistoryCommand = new RelayCommand(OpenRunHistory);
+        OpenPipelineEditorCommand = new RelayCommand(OpenPipelineEditor);
         GitPullCommand         = new AsyncRelayCommand(GitPullAsync,
+                () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
+        GitFetchCommand        = new AsyncRelayCommand(GitFetchAsync,
                 () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
         BindingOperations.EnableCollectionSynchronization(OutputLines, _outputLinesLock);
         BindingOperations.EnableCollectionSynchronization(SummaryEntries, _summaryEntriesLock);
         LoadProjects();
     }
 
-    private static void OpenAbout()
+    private void OpenAbout()
     {
-        var win = new AboutWindow { Owner = Application.Current.MainWindow };
+        var win = new AboutWindow(_pluginLoader.Plugins) { Owner = Application.Current.MainWindow };
         win.ShowDialog();
+    }
+
+    private void OpenRunHistory()
+    {
+        var win = new RunHistoryWindow { Owner = Application.Current.MainWindow };
+        win.ShowDialog();
+    }
+
+    private void OpenPipelineEditor()
+    {
+        var win = new PipelineWindow { Owner = Application.Current.MainWindow };
+        win.ShowDialog();
+    }
+
+    private void SaveOutputToFile()
+    {
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Save Build Output",
+            Filter = "Log files (*.log)|*.log|Text files (*.txt)|*.txt|All files (*.*)|*.*",
+            FileName = $"repoforge-output-{DateTime.Now:yyyyMMdd-HHmmss}.log",
+            DefaultExt = ".log"
+        };
+        if (dlg.ShowDialog() != true) return;
+
+        var lines = OutputLines.Select(l => l.Text).ToArray();
+        System.IO.File.WriteAllLines(dlg.FileName, lines, System.Text.Encoding.UTF8);
     }
 
     private void OpenProjectManager()
@@ -170,47 +276,6 @@ public class MainViewModel : ViewModelBase
         SelectedProject = Projects.FirstOrDefault();
         RefreshGlobalConfigurations();
         SaveProjects();
-    }
-
-    private async Task<bool> RunScriptsAsync(IEnumerable<ScriptEntry> scripts, ProjectItem project, TaskSummary? task = null)
-    {
-        var workingDir = project.GitOnly
-            ? project.FilePath
-            : Path.GetDirectoryName(project.FilePath) ?? string.Empty;
-        void output(string line) { AppendOutput(line); AppendProjectScriptOutput(line, project); }
-        output($"Running scripts for: {project.Name}");
-        output(new string('─', 60));
-        bool allOk = true;
-        foreach (var script in scripts)
-        {
-            if (_cts!.Token.IsCancellationRequested) { allOk = false; break; }
-            output($"📜  Running '{script.Name}'...");
-            StepSummary? step = null;
-            if (task != null)
-            {
-                var key = (task.TaskLabel, $"Script: {script.Name}");
-                if (!_activeSteps.Remove(key, out step))
-                {
-                    step = new StepSummary($"Script: {script.Name}");
-                    lock (_summaryEntriesLock) task.Steps.Add(step);
-                }
-                step.Start();
-            }
-            bool ok = await ScriptService.RunScriptAsync(script, project.SelectedConfiguration, workingDir, AppendOutput, _cts.Token,
-                onDetailOutput: line => AppendProjectScriptOutput(line, project));
-            if (step != null)
-            {
-                if (_cts.Token.IsCancellationRequested) step.Cancel();
-                else step.Complete(ok);
-            }
-            output(ok
-                ? $"✔  '{script.Name}' — succeeded."
-                : $"✘  '{script.Name}' — FAILED.");
-            output(string.Empty);
-            if (!ok) { allOk = false; break; }
-        }
-        output(new string('─', 60));
-        return allOk;
     }
 
     private async Task LoadVersionDataAsync()
@@ -321,142 +386,132 @@ public class MainViewModel : ViewModelBase
         }
 
         IsBuilding = true;
+        var startedAt = DateTime.Now;
         lock (_outputLinesLock) OutputLines.Clear();
         ClearSummaries();
-        foreach (var p in ordered)
-        {
-            p.BuildOutputLines.Clear();
-            p.ScriptOutputLines.Clear();
-        }
-        foreach (var p in scriptsOnly)
-            p.ScriptOutputLines.Clear();
+        AppendHeading($"Build  ·  {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+        foreach (var p in ordered) { p.BuildOutputLines.Clear(); p.ScriptOutputLines.Clear(); }
+        foreach (var p in Projects) p.BuildStatus = BuildStatus.Idle;
+        foreach (var p in Projects.Where(p => p.IsSelected && p.GitOnly))
+            p.BuildStatus = BuildStatus.Skipped;
+
         _cts?.Dispose();
         _cts = new CancellationTokenSource();
         _ = RunElapsedTimerAsync(_cts.Token);
-        var run = BeginRun(ordered.Count > 0 ? "Run" : "Script Run");
 
-        // Pre-populate the entire expected tree before execution begins
-        PhaseSummary? buildPhase = null;
-        PhaseSummary? scriptsPhase = null;
+        // 构建阶段列表
+        var buildFactory = _pluginLoader.GetFactory<SingleProjectBuildNodeParams>("Build")!;
+        var scriptFactory = _pluginLoader.GetFactory<ScriptNodeParams>("Script")!;
+
+        var stages = new List<PipelineStage>();
 
         if (ordered.Count > 0)
         {
-            buildPhase = BeginPhase("Build");
-            foreach (var p in ordered)
+            var projectMap = ordered.ToDictionary(p => p.Name, StringComparer.OrdinalIgnoreCase);
+            var waves = BuildWaves(ordered, projectMap);
+
+            if (waves.Count == 1)
             {
-                var bt = BeginTask(p.Name, OperationType.Build, buildPhase);
-                BeginStep(p.DoRebuild ? "Rebuild" : "Compile", bt);
-                foreach (var s in p.Scripts.Where(s => s.RunAfterBuild && !string.IsNullOrWhiteSpace(s.ScriptPath)))
-                    BeginStep($"Script: {s.Name}", bt);
+                AppendOutput($"Build order: {string.Join(" → ", ordered.Select(p => p.Name))}");
+            }
+            else
+            {
+                AppendOutput($"Build waves ({waves.Count}):");
+                for (int i = 0; i < waves.Count; i++)
+                    AppendOutput($"  Wave {i + 1}: {string.Join(", ", waves[i].Select(p => p.Name))}");
+            }
+            if (scriptsOnly.Count > 0)
+                AppendOutput($"Scripts only: {string.Join(", ", scriptsOnly.Select(p => p.Name))}");
+            AppendOutput(new string('─', 60));
+
+            for (int wi = 0; wi < waves.Count; wi++)
+            {
+                var wave = waves[wi];
+                var stageName = waves.Count == 1 ? "Build" : $"Build Wave {wi + 1}";
+                var buildNodes = wave.Select(p => buildFactory.Create(new SingleProjectBuildNodeParams
+                {
+                    Project = p,
+                    OnBuildOutput = AppendProjectBuildOutput,
+                    OnScriptOutput = AppendProjectScriptOutput
+                }));
+                stages.Add(new PipelineStage(stageName, buildNodes)
+                {
+                    ExecutionMode  = BuildExecutionMode,
+                    MaxParallelism = BuildMaxParallelism
+                });
             }
         }
 
         if (scriptsOnly.Count > 0)
         {
-            scriptsPhase = BeginPhase("Scripts");
-            foreach (var p in scriptsOnly)
+            var scriptProjectEntries = scriptsOnly.Select(p =>
+                ((ProjectItem)p,
+                 (IReadOnlyList<ScriptEntry>)p.Scripts
+                    .Where(s => s.RunAfterBuild && !string.IsNullOrWhiteSpace(s.ScriptPath))
+                    .ToList()))
+                .ToList();
+
+            var scriptNode = scriptFactory.Create(new ScriptNodeParams
             {
-                var st = BeginTask(p.Name, OperationType.Script, scriptsPhase);
-                foreach (var s in p.Scripts.Where(s => s.RunAfterBuild && !string.IsNullOrWhiteSpace(s.ScriptPath)))
-                    BeginStep($"Script: {s.Name}", st);
-            }
+                ProjectScripts = scriptProjectEntries,
+                OnProjectScriptOutput = AppendProjectScriptOutput
+            });
+            stages.Add(new PipelineStage("Scripts", [scriptNode]));
         }
+
+        var definition = new PipelineDefinition(ordered.Count > 0 ? "Run" : "Script Run", stages);
 
         try
         {
-            foreach (var p in Projects) p.BuildStatus = BuildStatus.Idle;
-            foreach (var p in Projects.Where(p => p.IsSelected && p.GitOnly))
-                p.BuildStatus = BuildStatus.Skipped;
-
-            if (buildPhase != null)
-            {
-                buildPhase.Start();
-                AppendOutput($"Build order: {string.Join(" → ", ordered.Select(p => p.Name))}");
-                if (scriptsOnly.Count > 0)
-                    AppendOutput($"Scripts only: {string.Join(", ", scriptsOnly.Select(p => p.Name))}");
-                AppendOutput(new string('─', 60));
-                await _buildService.BuildAsync(ordered, AppendOutput, _cts.Token,
-                    p => p.DoRebuild,
-                    AppendProjectBuildOutput,
-                    onProjectStatus: HandleTaskStatus(OperationType.Build, buildPhase),
-                    onProjectScriptOutput: AppendProjectScriptOutput,
-                    onStepStatus: HandleStepStatus(buildPhase));
-
-                // Mark projects not reached (build broke on earlier failure)
-                foreach (var p in ordered.Where(p => p.BuildStatus == BuildStatus.Idle))
-                {
-                    p.BuildStatus = BuildStatus.Skipped;
-                    if (_activeTasks.TryGetValue(p.Name, out var t)) SkipTask(t, "Previous project failed");
-                }
-                buildPhase.CompleteFromTasks();
-            }
-
-            if (scriptsPhase != null)
-            {
-                if (!_cts.Token.IsCancellationRequested)
-                {
-                    scriptsPhase.Start();
-                    if (ordered.Count > 0) AppendOutput(string.Empty);
-                    AppendOutput("Running scripts for script-only projects:");
-                    AppendOutput(new string('─', 60));
-                    foreach (var p in scriptsOnly)
-                    {
-                        if (_cts.Token.IsCancellationRequested)
-                        {
-                            p.BuildStatus = BuildStatus.Skipped;
-                            if (_activeTasks.TryGetValue(p.Name, out var ct)) SkipTask(ct);
-                            continue;
-                        }
-                        p.BuildStatus = BuildStatus.Building;
-                        if (!_activeTasks.TryGetValue(p.Name, out var task)) continue;
-                        task.Start();
-                        var scripts = p.Scripts
-                            .Where(s => s.RunAfterBuild && !string.IsNullOrWhiteSpace(s.ScriptPath))
-                            .ToList();
-                        bool ok = await RunScriptsAsync(scripts, p, task);
-                        p.BuildStatus = _cts.Token.IsCancellationRequested
-                            ? BuildStatus.Skipped
-                            : (ok ? BuildStatus.Success : BuildStatus.Failed);
-                        if (_cts.Token.IsCancellationRequested) CancelTask(task);
-                        else FinishTask(task, ok);
-                    }
-                    // Mark any script-only projects that were never reached
-                    foreach (var p in scriptsOnly.Where(p => p.BuildStatus == BuildStatus.Idle))
-                    {
-                        p.BuildStatus = BuildStatus.Skipped;
-                        if (_activeTasks.TryGetValue(p.Name, out var t)) SkipTask(t);
-                    }
-                    scriptsPhase.CompleteFromTasks();
-                }
-                else
-                {
-                    foreach (var p in scriptsOnly)
-                        if (_activeTasks.TryGetValue(p.Name, out var t)) SkipTask(t);
-                    scriptsPhase.Skip();
-                }
-            }
+            await _pipelineExecutor.RunAsync(definition, AppendOutput, _cts.Token);
 
             AppendOutput(new string('─', 60));
             int succeeded = ordered.Count(p => p.BuildStatus == BuildStatus.Success)
                           + scriptsOnly.Count(p => p.BuildStatus == BuildStatus.Success);
             int failed    = ordered.Count(p => p.BuildStatus == BuildStatus.Failed)
                           + scriptsOnly.Count(p => p.BuildStatus == BuildStatus.Failed);
-            var label = ordered.Count > 0 ? "Run" : "Script run";
-            AppendOutput($"{label} complete — {succeeded} succeeded, {failed} failed.");
-            run.CompleteFromPhases();
+            var label2 = ordered.Count > 0 ? "Run" : "Script run";
+            AppendOutput($"{label2} complete — {succeeded} succeeded, {failed} failed.");
+
+            var projectNames = ordered.Select(p => p.Name).Concat(scriptsOnly.Select(p => p.Name)).ToList();
+            RecordRunHistory(ordered.Count > 0 ? "Build" : "Script Run", startedAt, projectNames, succeeded, failed);
         }
         finally
         {
             _cts?.Cancel();
             _cts?.Dispose();
             _cts = null;
-            CleanupPendingNodes(run);
-            if (run.Status == OperationStatus.Running) run.Cancel();
             IsBuilding = false;
         }
     }
 
     private void CancelBuild() => _cts?.Cancel();
+
+    /// <summary>
+    /// 将已拓扑排序的项目列表再分层：每一波内的项目互相无依赖，可并行执行。
+    /// </summary>
+    internal static List<List<ProjectItem>> BuildWaves(
+        IReadOnlyList<ProjectItem> ordered,
+        IReadOnlyDictionary<string, ProjectItem> projectMap)
+    {
+        var waves = new List<List<ProjectItem>>();
+        var assigned = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var p in ordered)
+        {
+            int waveIndex = p.DependencyNames
+                .Where(dep => assigned.ContainsKey(dep))
+                .Select(dep => assigned[dep])
+                .DefaultIfEmpty(-1)
+                .Max() + 1;
+
+            if (waveIndex >= waves.Count)
+                waves.Add([]);
+            waves[waveIndex].Add(p);
+            assigned[p.Name] = waveIndex;
+        }
+        return waves;
+    }
 
     private async Task GitPullAsync()
     {
@@ -468,48 +523,150 @@ public class MainViewModel : ViewModelBase
         }
 
         IsGitRunning = true;
+        var startedAt = DateTime.Now;
         lock (_outputLinesLock) OutputLines.Clear();
         ClearSummaries();
-        foreach (var p in selected)
-            p.GitOutputLines.Clear();
+        AppendHeading($"Git Pull  ·  {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+        foreach (var p in selected) p.GitOutputLines.Clear();
+        foreach (var p in Projects) p.GitStatus = GitStatus.Idle;
+
         _cts?.Dispose();
         _cts = new CancellationTokenSource();
         _ = RunElapsedTimerAsync(_cts.Token);
-        var run = BeginRun("Git Pull");
 
-        // Pre-populate the pull phase with all selected projects
-        var pullPhase = BeginPhase("Git Pull");
-        foreach (var p in selected)
+        // 按 git 仓库根目录分组，每组一个节点
+        var gitFactory = _pluginLoader.GetFactory<GitPullNodeParams>("GitPull")!;
+
+        var resolved = selected
+            .Select(p => (Project: p, Root: GitService.FindGitRoot(p.FilePath)))
+            .ToList();
+
+        // 无 git 根的项目直接标记跳过
+        foreach (var (proj, root) in resolved.Where(x => x.Root == null))
         {
-            var pt = BeginTask(p.Name, OperationType.GitPull, pullPhase);
-            BeginStep("git pull", pt);
+            proj.GitStatus = GitStatus.NotARepo;
+            AppendOutput($"⚠  {proj.Name} — not a git repository, skipped.");
         }
+
+        var repoGroups = resolved
+            .Where(x => x.Root != null)
+            .GroupBy(x => x.Root!, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        AppendOutput($"Git pull — {repoGroups.Count} repository(-ies) to update.");
+        AppendOutput(new string('─', 60));
+
+        var pullNodes = repoGroups.Select(g => gitFactory.Create(new GitPullNodeParams
+        {
+            RepoRoot = g.Key,
+            Projects = g.Select(x => x.Project).ToList(),
+            OnProjectGitOutput = AppendProjectGitOutput
+        }));
+
+        var definition = new PipelineDefinition("Git Pull",
+        [
+            new PipelineStage("Git Pull", pullNodes)
+            {
+                ExecutionMode  = GitExecutionMode,
+                MaxParallelism = GitMaxParallelism
+            }
+        ]);
 
         try
         {
-            foreach (var p in Projects) p.GitStatus = GitStatus.Idle;
-            pullPhase.Start();
+            await _pipelineExecutor.RunAsync(definition, AppendOutput, _cts.Token);
 
-            await _gitService.PullAsync(selected, AppendOutput, _cts.Token,
-                onProjectOutput: AppendProjectGitOutput,
-                onProjectStatus: HandleTaskStatus(OperationType.GitPull, pullPhase),
-                onStepStatus: HandleStepStatus(pullPhase));
-
-            pullPhase.CompleteFromTasks();
             AppendOutput(new string('─', 60));
             int succeeded = selected.Count(p => p.GitStatus == GitStatus.Success);
             int failed    = selected.Count(p => p.GitStatus == GitStatus.Failed);
             int skipped   = selected.Count(p => p.GitStatus == GitStatus.NotARepo);
             AppendOutput($"Git pull complete — {succeeded} succeeded, {failed} failed, {skipped} skipped (no repo).");
-            run.CompleteFromPhases();
+
+            RecordRunHistory("Git Pull", startedAt, selected.Select(p => p.Name).ToList(), succeeded, failed);
         }
         finally
         {
             _cts?.Cancel();
             _cts?.Dispose();
             _cts = null;
-            CleanupPendingNodes(run);
-            if (run.Status == OperationStatus.Running) run.Cancel();
+            IsGitRunning = false;
+        }
+    }
+
+    private async Task GitFetchAsync()
+    {
+        var selected = Projects.Where(p => p.IsSelected).ToList();
+        if (selected.Count == 0)
+        {
+            AppendOutput("No projects selected for git fetch.");
+            return;
+        }
+
+        IsGitRunning = true;
+        var startedAt = DateTime.Now;
+        lock (_outputLinesLock) OutputLines.Clear();
+        ClearSummaries();
+        AppendHeading($"Git Fetch  ·  {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+        foreach (var p in selected) p.GitOutputLines.Clear();
+        foreach (var p in Projects) p.GitStatus = GitStatus.Idle;
+
+        _cts?.Dispose();
+        _cts = new CancellationTokenSource();
+        _ = RunElapsedTimerAsync(_cts.Token);
+
+        var fetchFactory = _pluginLoader.GetFactory<GitFetchNodeParams>("GitFetch")!;
+
+        var resolved = selected
+            .Select(p => (Project: p, Root: GitService.FindGitRoot(p.FilePath)))
+            .ToList();
+
+        foreach (var (proj, root) in resolved.Where(x => x.Root == null))
+        {
+            proj.GitStatus = GitStatus.NotARepo;
+            AppendOutput($"⚠  {proj.Name} — not a git repository, skipped.");
+        }
+
+        var repoGroups = resolved
+            .Where(x => x.Root != null)
+            .GroupBy(x => x.Root!, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        AppendOutput($"Git fetch — {repoGroups.Count} repository(-ies) to fetch.");
+        AppendOutput(new string('─', 60));
+
+        var fetchNodes = repoGroups.Select(g => fetchFactory.Create(new GitFetchNodeParams
+        {
+            RepoRoot = g.Key,
+            Projects = g.Select(x => x.Project).ToList(),
+            OnProjectGitOutput = AppendProjectGitOutput
+        }));
+
+        var definition = new PipelineDefinition("Git Fetch",
+        [
+            new PipelineStage("Git Fetch", fetchNodes)
+            {
+                ExecutionMode  = GitExecutionMode,
+                MaxParallelism = GitMaxParallelism
+            }
+        ]);
+
+        try
+        {
+            await _pipelineExecutor.RunAsync(definition, AppendOutput, _cts.Token);
+
+            AppendOutput(new string('─', 60));
+            int succeeded = selected.Count(p => p.GitStatus == GitStatus.Success);
+            int failed    = selected.Count(p => p.GitStatus == GitStatus.Failed);
+            int skipped   = selected.Count(p => p.GitStatus == GitStatus.NotARepo);
+            AppendOutput($"Git fetch complete — {succeeded} succeeded, {failed} failed, {skipped} skipped (no repo).");
+
+            RecordRunHistory("Git Fetch", startedAt, selected.Select(p => p.Name).ToList(), succeeded, failed);
+        }
+        finally
+        {
+            _cts?.Cancel();
+            _cts?.Dispose();
+            _cts = null;
             IsGitRunning = false;
         }
     }
@@ -518,6 +675,12 @@ public class MainViewModel : ViewModelBase
     {
         lock (_outputLinesLock)
             OutputLines.Add(OutputLine.From(line));
+    }
+
+    private void AppendHeading(string text)
+    {
+        lock (_outputLinesLock)
+            OutputLines.Add(new OutputLine(text, OutputLineType.Heading));
     }
 
     // ── Per-project output dispatch ──────────────────────────────────────
@@ -531,150 +694,6 @@ public class MainViewModel : ViewModelBase
         => project.GitOutputLines.Add(OutputLine.From(line));
 
     // ── Summary output system ────────────────────────────────────────────
-    private RunSummary BeginRun(string label)
-    {
-        _activeTasks.Clear();
-        _activeSteps.Clear();
-        var run = new RunSummary(++_runCounter, label);
-        BindingOperations.EnableCollectionSynchronization(run.Phases, _summaryEntriesLock);
-        lock (_summaryEntriesLock)
-            SummaryEntries.Add(run);
-        _currentRun = run;
-        run.Start();
-        return run;
-    }
-
-    private PhaseSummary BeginPhase(string phaseName)
-    {
-        var phase = new PhaseSummary(phaseName);
-        BindingOperations.EnableCollectionSynchronization(phase.Tasks, _summaryEntriesLock);
-        lock (_summaryEntriesLock)
-            _currentRun!.Phases.Add(phase);
-        _currentPhase = phase;
-        return phase;
-    }
-
-    private TaskSummary BeginTask(string label, OperationType opType, PhaseSummary phase)
-    {
-        var task = new TaskSummary(label, opType);
-        BindingOperations.EnableCollectionSynchronization(task.Steps, _summaryEntriesLock);
-        lock (_summaryEntriesLock)
-            phase.Tasks.Add(task);
-        _activeTasks[label] = task;
-        return task;
-    }
-
-    private StepSummary BeginStep(string stepName, TaskSummary task)
-    {
-        var step = new StepSummary(stepName);
-        lock (_summaryEntriesLock)
-            task.Steps.Add(step);
-        _activeSteps[(task.TaskLabel, stepName)] = step;
-        return step;
-    }
-
-    /// <summary>Returns a callback that transitions pre-populated <see cref="TaskSummary"/> nodes for project-level status.</summary>
-    private Action<ProjectItem, OperationStatus> HandleTaskStatus(OperationType opType, PhaseSummary phase)
-    {
-        return (project, status) =>
-        {
-            var name = project.Name;
-            switch (status)
-            {
-                case OperationStatus.Running:
-                    if (_activeTasks.TryGetValue(name, out var t0)) t0.Start();
-                    break;
-                case OperationStatus.Succeeded:
-                    if (_activeTasks.TryGetValue(name, out var t1)) FinishTask(t1, true);
-                    break;
-                case OperationStatus.Failed:
-                    if (_activeTasks.TryGetValue(name, out var t2)) FinishTask(t2, false);
-                    break;
-                case OperationStatus.Skipped:
-                    if (_activeTasks.TryGetValue(name, out var t3)) SkipTask(t3);
-                    break;
-                case OperationStatus.Cancelled:
-                    if (_activeTasks.TryGetValue(name, out var t4)) CancelTask(t4);
-                    break;
-            }
-        };
-    }
-
-    /// <summary>Returns a callback that transitions pre-populated <see cref="StepSummary"/> nodes for step-level status.</summary>
-    private Action<ProjectItem, string, OperationStatus> HandleStepStatus(PhaseSummary phase)
-    {
-        return (project, stepName, status) =>
-        {
-            var key = (project.Name, stepName);
-            switch (status)
-            {
-                case OperationStatus.Running:
-                    if (_activeSteps.TryGetValue(key, out var s0)) s0.Start();
-                    break;
-                case OperationStatus.Succeeded:
-                    if (_activeSteps.Remove(key, out var s1)) s1.Complete(true);
-                    break;
-                case OperationStatus.Failed:
-                    if (_activeSteps.Remove(key, out var s2)) s2.Complete(false);
-                    break;
-                case OperationStatus.Cancelled:
-                    if (_activeSteps.Remove(key, out var s3)) s3.Cancel();
-                    break;
-                case OperationStatus.Skipped:
-                    if (_activeSteps.Remove(key, out var s4)) s4.Skip();
-                    break;
-            }
-        };
-    }
-
-    private void FinishTask(TaskSummary task, bool success)
-    {
-        foreach (var s in task.Steps.Where(s => s.Status == OperationStatus.Pending).ToList())
-        { _activeSteps.Remove((task.TaskLabel, s.StepName)); s.Skip(); }
-        _activeTasks.Remove(task.TaskLabel);
-        task.Complete(success);
-    }
-
-    private void CancelTask(TaskSummary task)
-    {
-        foreach (var s in task.Steps.ToList())
-        {
-            if (s.Status is OperationStatus.Pending or OperationStatus.Running)
-            {
-                _activeSteps.Remove((task.TaskLabel, s.StepName));
-                if (s.Status == OperationStatus.Pending) s.Skip(); else s.Cancel();
-            }
-        }
-        _activeTasks.Remove(task.TaskLabel);
-        task.Cancel();
-    }
-
-    private void SkipTask(TaskSummary task, string? reason = null)
-    {
-        foreach (var s in task.Steps.Where(s => s.Status == OperationStatus.Pending).ToList())
-        { _activeSteps.Remove((task.TaskLabel, s.StepName)); s.Skip(); }
-        _activeTasks.Remove(task.TaskLabel);
-        task.Skip(reason);
-    }
-
-    private void CleanupPendingNodes(RunSummary run)
-    {
-        foreach (var phase in run.Phases)
-        {
-            foreach (var task in phase.Tasks)
-            {
-                foreach (var s in task.Steps.ToList())
-                {
-                    if (s.Status == OperationStatus.Pending) s.Skip();
-                    else if (s.Status == OperationStatus.Running) s.Cancel();
-                }
-                if (task.Status == OperationStatus.Pending) task.Skip();
-                else if (task.Status == OperationStatus.Running) task.Cancel();
-            }
-            if (phase.Status == OperationStatus.Pending) phase.Skip();
-        }
-    }
-
     private void ClearSummaries()
     {
         lock (_summaryEntriesLock)
@@ -803,6 +822,19 @@ public class MainViewModel : ViewModelBase
         _configService.Save(config);
     }
 
+    private void SaveSettings()
+    {
+        if (_suppressSettingsSave) return;
+        _configService.SaveSettings(new AppSettings
+        {
+            GlobalConfiguration  = _globalConfiguration,
+            BuildExecutionMode   = _buildExecutionMode,
+            BuildMaxParallelism  = _buildMaxParallelism,
+            GitExecutionMode     = _gitExecutionMode,
+            GitMaxParallelism    = _gitMaxParallelism
+        });
+    }
+
     private void WireScriptAutoSave(ProjectItem project)
     {
         project.Scripts.CollectionChanged += (_, e) =>
@@ -881,5 +913,131 @@ public class MainViewModel : ViewModelBase
         win.Closed += (_, _) => _openDetailWindows.Remove(project.Name);
         _openDetailWindows[project.Name] = win;
         win.Show();
+    }
+
+    // ── IPipelineSummaryCallback 实现 ────────────────────────────────────
+
+    RunSummary IPipelineSummaryCallback.OnRunBegin(string runLabel)
+    {
+        _activeTasks.Clear();
+        _activeSteps.Clear();
+        var run = new RunSummary(++_runCounter, runLabel);
+        BindingOperations.EnableCollectionSynchronization(run.Phases, _summaryEntriesLock);
+        lock (_summaryEntriesLock)
+            SummaryEntries.Add(run);
+        _currentRun = run;
+        run.Start();
+        return run;
+    }
+
+    PhaseSummary IPipelineSummaryCallback.OnPhaseBegin(RunSummary run, string phaseName)
+    {
+        var phase = new PhaseSummary(phaseName);
+        BindingOperations.EnableCollectionSynchronization(phase.Tasks, _summaryEntriesLock);
+        lock (_summaryEntriesLock)
+            run.Phases.Add(phase);
+        _currentPhase = phase;
+        return phase;
+    }
+
+    TaskSummary IPipelineSummaryCallback.OnNodeBegin(PhaseSummary phase, string nodeName, string operationType, IEnumerable<string> stepNames)
+    {
+        var task = new TaskSummary(nodeName, operationType);
+        BindingOperations.EnableCollectionSynchronization(task.Steps, _summaryEntriesLock);
+        foreach (var stepName in stepNames)
+        {
+            var step = new StepSummary(stepName);
+            lock (_summaryEntriesLock) task.Steps.Add(step);
+            _activeSteps[(task, stepName)] = step;
+        }
+        lock (_summaryEntriesLock)
+            phase.Tasks.Add(task);
+        _activeTasks[nodeName] = task;
+        return task;
+    }
+
+    void IPipelineSummaryCallback.OnStepStatus(TaskSummary task, string stepName, OperationStatus status)
+    {
+        var key = (task, stepName);
+        switch (status)
+        {
+            case OperationStatus.Running:
+                if (_activeSteps.TryGetValue(key, out var s0)) s0.Start();
+                break;
+            case OperationStatus.Succeeded:
+                if (_activeSteps.Remove(key, out var s1)) s1.Complete(true);
+                break;
+            case OperationStatus.Failed:
+                if (_activeSteps.Remove(key, out var s2)) s2.Complete(false);
+                break;
+            case OperationStatus.Cancelled:
+                if (_activeSteps.Remove(key, out var s3)) s3.Cancel();
+                break;
+            case OperationStatus.Skipped:
+                if (_activeSteps.Remove(key, out var s4)) s4.Skip();
+                break;
+        }
+    }
+
+    void IPipelineSummaryCallback.OnNodeComplete(TaskSummary task, bool success)
+    {
+        foreach (var s in task.Steps.Where(s => s.Status == OperationStatus.Pending).ToList())
+        { _activeSteps.Remove((task, s.StepName)); s.Skip(); }
+        _activeTasks.Remove(task.TaskLabel);
+        task.Complete(success);
+    }
+
+    void IPipelineSummaryCallback.OnNodeCancel(TaskSummary task)
+    {
+        foreach (var s in task.Steps.ToList())
+        {
+            if (s.Status is OperationStatus.Pending or OperationStatus.Running)
+            {
+                _activeSteps.Remove((task, s.StepName));
+                if (s.Status == OperationStatus.Pending) s.Skip(); else s.Cancel();
+            }
+        }
+        _activeTasks.Remove(task.TaskLabel);
+        task.Cancel();
+    }
+
+    void IPipelineSummaryCallback.OnNodeSkip(TaskSummary task, string? reason)
+    {
+        foreach (var s in task.Steps.Where(s => s.Status == OperationStatus.Pending).ToList())
+        { _activeSteps.Remove((task, s.StepName)); s.Skip(); }
+        _activeTasks.Remove(task.TaskLabel);
+        task.Skip(reason);
+    }
+
+    void IPipelineSummaryCallback.OnPhaseComplete(PhaseSummary phase)
+        => phase.CompleteFromTasks();
+
+    void IPipelineSummaryCallback.OnRunComplete(RunSummary run)
+    {
+        run.CompleteFromPhases();
+    }
+
+    private void RecordRunHistory(string operation, DateTime startedAt,
+        IReadOnlyList<string> projectNames, int succeeded, int failed)
+    {
+        var elapsed = DateTime.Now - startedAt;
+        var status = failed > 0 ? (succeeded > 0 ? "Partial" : "Failed") : "Success";
+        _runHistory.Append(new RunHistoryEntry
+        {
+            Operation    = operation,
+            StartedAt    = startedAt,
+            Elapsed      = elapsed.TotalSeconds >= 60
+                ? $"{(int)elapsed.TotalMinutes}m {(int)elapsed.TotalSeconds % 60}s"
+                : $"{(int)elapsed.TotalSeconds}s",
+            Status       = status,
+            ProjectNames = [.. projectNames]
+        });
+    }
+
+    public void Dispose()
+    {
+        _cts?.Cancel();
+        _cts?.Dispose();
+        _cts = null;
     }
 }

@@ -111,7 +111,7 @@ public class BuildService
         }
     }
 
-    private static async Task<bool> BuildProjectAsync(string filePath, string configuration,
+    public static async Task<bool> BuildProjectAsync(string filePath, string configuration,
         Action<string> onOutput, CancellationToken cancellationToken, bool rebuild = false)
     {
         var parts = configuration.Split('|');

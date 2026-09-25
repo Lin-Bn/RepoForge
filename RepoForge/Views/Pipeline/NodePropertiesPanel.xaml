@@ -1,0 +1,328 @@
+<UserControl x:Class="RepoForge.Views.Pipeline.NodePropertiesPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:model="clr-namespace:RepoForge.Models.Pipeline">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="8">
+
+            <!-- No selection -->
+            <TextBlock Text="No node selected." Foreground="#999999" FontSize="12" Margin="4,10,0,0">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasSelection}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+
+            <!-- Selected node properties -->
+            <Grid>
+                <Grid.Style>
+                    <Style TargetType="Grid">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasSelection}" Value="False">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Grid.Style>
+
+                <StackPanel>
+                    <TextBlock Text="Node Properties" FontWeight="Bold" FontSize="13" Margin="0,0,0,10"/>
+
+                    <!-- Name (common to ALL types) -->
+                    <TextBlock Text="Name" FontSize="11" Foreground="#555" Margin="0,0,0,2"/>
+                    <TextBox Text="{Binding SelectedNode.DisplayName, UpdateSourceTrigger=PropertyChanged}"
+                             Margin="0,0,0,8" Padding="4,3"/>
+
+                    <!-- ========== MSBuild / Build ========== -->
+                    <StackPanel>
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SelectedNode.Kind}" Value="MSBuild">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding SelectedNode.Kind}" Value="Build">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                            </Style>
+                        </StackPanel.Style>
+
+                        <!-- Project Path + Browse -->
+                        <TextBlock Text="Project Path" FontSize="11" Foreground="#555" Margin="0,0,0,2"/>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="4"/>
+                                <ColumnDefinition Width="28"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox Grid.Column="0" Padding="4,3"
+                                     Text="{Binding SelectedNode.ProjectName, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="Path to .csproj or .sln file"/>
+                            <Button Grid.Column="2" Content="…" Width="28" Height="26"
+                                    FontWeight="Bold" ToolTip="Browse for project file"
+                                    Click="OnBrowseProjectClick"/>
+                        </Grid>
+
+                        <!-- Configuration -->
+                        <TextBlock Text="Configuration" FontSize="11" Foreground="#555" Margin="0,0,0,2"/>
+                        <ComboBox Margin="0,0,0,8" Padding="4,3" IsEditable="True"
+                                  ItemsSource="{Binding AvailableConfigurations}"
+                                  Text="{Binding SelectedNode.Configuration, UpdateSourceTrigger=PropertyChanged}"/>
+
+                        <!-- Platform -->
+                        <TextBlock Text="Platform" FontSize="11" Foreground="#555" Margin="0,0,0,2"/>
+                        <ComboBox Margin="0,0,0,8" Padding="4,3" IsEditable="True"
+                                  ItemsSource="{Binding AvailablePlatforms}"
+                                  Text="{Binding SelectedNode.Platform, UpdateSourceTrigger=PropertyChanged}"/>
+
+                        <!-- Target -->
+                        <TextBlock Text="Target" FontSize="11" Foreground="#555" Margin="0,0,0,2"/>
+                        <ComboBox Text="{Binding SelectedNode.Target, UpdateSourceTrigger=PropertyChanged}"
+                                  Margin="0,0,0,8" Padding="4,3" IsEditable="True">
+                            <ComboBoxItem>Build</ComboBoxItem>
+                            <ComboBoxItem>Rebuild</ComboBoxItem>
+                            <ComboBoxItem>Clean</ComboBoxItem>
+                            <ComboBoxItem>Publish</ComboBoxItem>
+                            <ComboBoxItem>Pack</ComboBoxItem>
+                            <ComboBoxItem>Restore</ComboBoxItem>
+                        </ComboBox>
+
+                        <!-- Verbosity -->
+                        <TextBlock Text="Verbosity" FontSize="11" Foreground="#555" Margin="0,0,0,2"/>
+                        <ComboBox Text="{Binding SelectedNode.Verbosity, UpdateSourceTrigger=PropertyChanged}"
+                                  Margin="0,0,0,8" Padding="4,3" IsEditable="False">
+                            <ComboBoxItem>minimal</ComboBoxItem>
+                            <ComboBoxItem>normal</ComboBoxItem>
+                            <ComboBoxItem>detailed</ComboBoxItem>
+                            <ComboBoxItem>diagnostic</ComboBoxItem>
+                        </ComboBox>
+
+                        <!-- Extra Arguments -->
+                        <TextBlock Text="Extra Arguments" FontSize="11" Foreground="#555" Margin="0,0,0,2"/>
+                        <TextBox Text="{Binding SelectedNode.ExtraArgs, UpdateSourceTrigger=PropertyChanged}"
+                                 Margin="0,0,0,8" Padding="4,3" Height="50"
+                                 AcceptsReturn="True" TextWrapping="Wrap"
+                                 ToolTip="Additional MSBuild arguments, e.g. /m /p:WarningLevel=4"/>
+
+                        <!-- Timeout -->
+                        <TextBlock Text="Timeout (seconds)" FontSize="11" Foreground="#555" Margin="0,0,0,2"/>
+                        <TextBox Text="{Binding SelectedNode.TimeoutSeconds, UpdateSourceTrigger=PropertyChanged}"
+                                 Margin="0,0,0,8" Padding="4,3"
+                                 ToolTip="Build timeout in seconds (default 300)"/>
+
+                    </StackPanel>
+
+                    <!-- ========== Git / GitPull / GitFetch ========== -->
+                    <StackPanel>
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SelectedNode.Kind}" Value="Git">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding SelectedNode.Kind}" Value="GitPull">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding SelectedNode.Kind}" Value="GitFetch">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                            </Style>
+                        </StackPanel.Style>
+
+                        <TextBlock Text="Repo Root" FontSize="11" Foreground="#555" Margin="0,0,0,2"/>
+                        <TextBox Text="{Binding SelectedNode.RepoRoot, UpdateSourceTrigger=PropertyChanged}"
+                                 Margin="0,0,0,8" Padding="4,3"/>
+                        <CheckBox IsChecked="{Binding SelectedNode.Prune}" Content="Prune" Margin="0,0,0,4"/>
+                    </StackPanel>
+
+                    <!-- ========== GitCommit ========== -->
+                    <StackPanel>
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SelectedNode.Kind}" Value="GitCommit">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                            </Style>
+                        </StackPanel.Style>
+                        <TextBlock Text="Repo Root" FontSize="11" Foreground="#555" Margin="0,0,0,2"/>
+                        <TextBox Text="{Binding SelectedNode.RepoRoot, UpdateSourceTrigger=PropertyChanged}"
+                                 Margin="0,0,0,8" Padding="4,3"/>
+                        <TextBlock Text="File to Commit" FontSize="11" Foreground="#555" Margin="0,0,0,2"/>
+                        <TextBox Text="{Binding SelectedNode.VersionFilePath, UpdateSourceTrigger=PropertyChanged}"
+                                 Margin="0,0,0,8" Padding="4,3"/>
+                        <TextBlock Text="Message" FontSize="11" Foreground="#555" Margin="0,0,0,2"/>
+                        <TextBox Text="{Binding SelectedNode.Message, UpdateSourceTrigger=PropertyChanged}"
+                                 Margin="0,0,0,8" Padding="4,3"/>
+                    </StackPanel>
+
+                    <!-- ========== GitTag ========== -->
+                    <StackPanel>
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SelectedNode.Kind}" Value="GitTag">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                            </Style>
+                        </StackPanel.Style>
+                        <TextBlock Text="Repo Root" FontSize="11" Foreground="#555" Margin="0,0,0,2"/>
+                        <TextBox Text="{Binding SelectedNode.RepoRoot, UpdateSourceTrigger=PropertyChanged}"
+                                 Margin="0,0,0,8" Padding="4,3"/>
+                        <TextBlock Text="Tag Name" FontSize="11" Foreground="#555" Margin="0,0,0,2"/>
+                        <TextBox Text="{Binding SelectedNode.VersionTagName, UpdateSourceTrigger=PropertyChanged}"
+                                 Margin="0,0,0,8" Padding="4,3"/>
+                        <TextBlock Text="Message" FontSize="11" Foreground="#555" Margin="0,0,0,2"/>
+                        <TextBox Text="{Binding SelectedNode.Message, UpdateSourceTrigger=PropertyChanged}"
+                                 Margin="0,0,0,8" Padding="4,3"/>
+                    </StackPanel>
+
+                    <!-- ========== GitPush ========== -->
+                    <StackPanel>
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SelectedNode.Kind}" Value="GitPush">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                            </Style>
+                        </StackPanel.Style>
+                        <TextBlock Text="Repo Root" FontSize="11" Foreground="#555" Margin="0,0,0,2"/>
+                        <TextBox Text="{Binding SelectedNode.RepoRoot, UpdateSourceTrigger=PropertyChanged}"
+                                 Margin="0,0,0,8" Padding="4,3"/>
+                        <TextBlock Text="Tag Name (optional)" FontSize="11" Foreground="#555" Margin="0,0,0,2"/>
+                        <TextBox Text="{Binding SelectedNode.VersionTagName, UpdateSourceTrigger=PropertyChanged}"
+                                 Margin="0,0,0,8" Padding="4,3"/>
+                    </StackPanel>
+
+                    <!-- ========== Script ========== -->
+                    <StackPanel>
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SelectedNode.Kind}" Value="Script">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                            </Style>
+                        </StackPanel.Style>
+
+                        <!-- Script Path + Browse -->
+                        <TextBlock Text="Script Path" FontSize="11" Foreground="#555" Margin="0,0,0,2"/>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="4"/>
+                                <ColumnDefinition Width="28"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox Grid.Column="0" Padding="4,3"
+                                     Text="{Binding SelectedNode.ScriptPath, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="Path to script file (.bat, .ps1, .py, .sh, .exe, ...)"/>
+                            <Button Grid.Column="2" Content="…" Width="28" Height="26"
+                                    FontWeight="Bold" ToolTip="Browse for script file"
+                                    Click="OnBrowseScriptClick"/>
+                        </Grid>
+
+                        <!-- Arguments -->
+                        <TextBlock Text="Arguments" FontSize="11" Foreground="#555" Margin="0,0,0,2"/>
+                        <TextBox Text="{Binding SelectedNode.ScriptArgs, UpdateSourceTrigger=PropertyChanged}"
+                                 Margin="0,0,0,8" Padding="4,3"
+                                 ToolTip="Arguments passed to the script"/>
+
+                    </StackPanel>
+
+                    <!-- ========== VersionSave / Version ========== -->
+                    <StackPanel>
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SelectedNode.Kind}" Value="VersionSave">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding SelectedNode.Kind}" Value="Version">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                            </Style>
+                        </StackPanel.Style>
+                        <TextBlock Text="Repo Root" FontSize="11" Foreground="#555" Margin="0,0,0,2"/>
+                        <TextBox Text="{Binding SelectedNode.RepoRoot, UpdateSourceTrigger=PropertyChanged}"
+                                 Margin="0,0,0,8" Padding="4,3"/>
+                        <!-- Version File Path + Browse -->
+                        <TextBlock Text="Version File Path" FontSize="11" Foreground="#555" Margin="0,0,0,2"/>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="4"/>
+                                <ColumnDefinition Width="28"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox Grid.Column="0" Padding="4,3"
+                                     Text="{Binding SelectedNode.VersionFilePath, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="Path to version header/template file"/>
+                            <Button Grid.Column="2" Content="…" Width="28" Height="26"
+                                    FontWeight="Bold" ToolTip="Browse for version file"
+                                    Click="OnBrowseVersionFileClick"/>
+                        </Grid>
+                        <TextBlock Text="Tag Name" FontSize="11" Foreground="#555" Margin="0,0,0,2"/>
+                        <TextBox Text="{Binding SelectedNode.VersionTagName, UpdateSourceTrigger=PropertyChanged}"
+                                 Margin="0,0,0,8" Padding="4,3"/>
+                    </StackPanel>
+
+                    <!-- ========== VersionRead ========== -->
+                    <StackPanel>
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SelectedNode.Kind}" Value="VersionRead">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                            </Style>
+                        </StackPanel.Style>
+                        <TextBlock Text="File Path" FontSize="11" Foreground="#555" Margin="0,0,0,2"/>
+                        <TextBox Text="{Binding SelectedNode.VersionFilePath, UpdateSourceTrigger=PropertyChanged}"
+                                 Margin="0,0,0,8" Padding="4,3"/>
+                        <TextBlock Text="Output Key" FontSize="11" Foreground="#555" Margin="0,0,0,2"/>
+                        <TextBlock Text="CurrentVersion" FontSize="11" Foreground="#888" Margin="0,0,0,8"/>
+                    </StackPanel>
+
+                    <!-- ========== VersionBump (no editable fields) ========== -->
+                    <StackPanel>
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SelectedNode.Kind}" Value="VersionBump">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                            </Style>
+                        </StackPanel.Style>
+                        <TextBlock Text="Input Key: CurrentVersion" FontSize="11" Foreground="#888" Margin="0,0,0,4"/>
+                        <TextBlock Text="Strategy: patch" FontSize="11" Foreground="#888" Margin="0,0,0,4"/>
+                        <TextBlock Text="Output Key: BumpedVersion" FontSize="11" Foreground="#888"/>
+                    </StackPanel>
+
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

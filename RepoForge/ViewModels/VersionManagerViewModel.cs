@@ -43,10 +43,29 @@ public class VersionManagerViewModel : ViewModelBase
     public RepoRowViewModel? SelectedRepo
     {
         get => _selectedRepo;
-        set { if (SetField(ref _selectedRepo, value)) OnPropertyChanged(nameof(HasSelectedRepo)); }
+        set
+        {
+            if (SetField(ref _selectedRepo, value))
+            {
+                OnPropertyChanged(nameof(HasSelectedRepo));
+                OnPropertyChanged(nameof(VersionFilePathDisplay));
+            }
+        }
     }
 
     public bool HasSelectedRepo => _selectedRepo != null;
+
+    /// <summary>Friendly display of the version file path for the currently selected repo.</summary>
+    public string VersionFilePathDisplay
+    {
+        get
+        {
+            var info = _selectedRepo?.Info;
+            if (info == null) return string.Empty;
+            var path = info.VersionFilePath ?? info.TemplatePath;
+            return path ?? "(no version file configured)";
+        }
+    }
 
     public bool IsRunning
     {

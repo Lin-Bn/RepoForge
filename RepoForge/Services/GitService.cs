@@ -159,7 +159,7 @@ public class GitService
         Action<string> onOutput, CancellationToken cancellationToken)
         => await RunGitAsync(repoRoot, "pull", onOutput, cancellationToken);
 
-    private static async Task<bool> RunGitAsync(string repoRoot, string arguments,
+    internal static async Task<bool> RunGitAsync(string repoRoot, string arguments,
         Action<string> onOutput, CancellationToken cancellationToken)
     {
         var psi = new ProcessStartInfo("git", arguments)

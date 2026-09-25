@@ -25,6 +25,10 @@ public class ProjectDetailViewModel : ViewModelBase
     public ObservableCollection<OutputLine> ScriptOutput => Project.ScriptOutputLines;
     public ObservableCollection<OutputLine> GitOutput => Project.GitOutputLines;
 
+    // ── Dependencies ──────────────────────────────────────────────────────────
+    /// <summary>Names of projects this project depends on (configured in Project Manager).</summary>
+    public IReadOnlyList<string> Dependencies => Project.DependencyNames;
+
     // ── Active tab ────────────────────────────────────────────────────────────
     /// <summary>Index of the currently selected tab: 0 = Build, 1 = Script, 2 = Git.</summary>
     public int ActiveTab

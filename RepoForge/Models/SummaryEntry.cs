@@ -120,7 +120,7 @@ public class TaskSummary : SummaryNode
     private bool _isExpanded = true;
 
     public string TaskLabel { get; }
-    public OperationType OperationType { get; }
+    public string OperationType { get; }
     public ObservableCollection<StepSummary> Steps { get; } = [];
 
     public bool IsExpanded
@@ -136,7 +136,7 @@ public class TaskSummary : SummaryNode
         Complete(success);
     }
 
-    public TaskSummary(string taskLabel, OperationType operationType)
+    public TaskSummary(string taskLabel, string operationType)
     {
         TaskLabel = taskLabel;
         OperationType = operationType;

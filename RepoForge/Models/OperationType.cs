@@ -5,7 +5,8 @@ public enum OperationType
 {
     Build,
     Script,
-    GitPull
+    GitPull,
+    Version
 }
 
 /// <summary>Lifecycle status of a single operation shown in the summary panel.</summary>

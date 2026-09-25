@@ -38,6 +38,7 @@ namespace RepoForge
             SearchNextButton.Click += (_, _) => NavigateSearch(forward: true);
             SearchCloseButton.Click += (_, _) => HideSearch();
             MainTabControl.SelectionChanged += OnMainTabControlSelectionChanged;
+            Closing += OnWindowClosing;
         }
 
         private void OnMainTabControlSelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -61,6 +62,18 @@ namespace RepoForge
             if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
             {
                 ShowSearch();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.F5 && Keyboard.Modifiers == ModifierKeys.None)
+            {
+                if (DataContext is MainViewModel vm && vm.BuildCommand.CanExecute(null))
+                    vm.BuildCommand.Execute(null);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.G && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
+            {
+                if (DataContext is MainViewModel vm && vm.GitPullCommand.CanExecute(null))
+                    vm.GitPullCommand.Execute(null);
                 e.Handled = true;
             }
             else if (e.Key == Key.Escape && SearchPanel.Visibility == Visibility.Visible)
@@ -147,6 +160,12 @@ namespace RepoForge
         }
 
         private VersionManagerViewModel? _prevVersionVM;
+
+        private void OnWindowClosing(object? sender, CancelEventArgs e)
+        {
+            if (DataContext is MainViewModel vm)
+                vm.Dispose();
+        }
 
         private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
         {

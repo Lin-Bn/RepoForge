@@ -25,4 +25,8 @@
     <Resource Include="Assets\AppIcon.ico"/>
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="RepoForge.Tests" />
+  </ItemGroup>
+
 </Project>
