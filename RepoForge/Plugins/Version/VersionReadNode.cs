@@ -21,25 +21,35 @@ internal sealed class VersionReadNode : IPipelineNode, IOperationTypeProvider, I
 
     public VersionReadNode(VersionReadNodeParams parameters) => _p = parameters;
 
-    public Task<NodeResult> ExecuteAsync(PipelineContext context, NodeExecutionEvents? events)
+    public async Task<NodeResult> ExecuteAsync(PipelineContext context, NodeExecutionEvents? events)
     {
         events?.StepRunning("read");
         context.OnOutput($"📖  Reading version from {_p.FilePath}");
 
         try
         {
-            var content = System.IO.File.ReadAllText(_p.FilePath);
+            // 流水线在 UI 线程上启动，同步读盘会把界面卡住（慢盘/网络盘更明显）
+            var content = await Task.Run(
+                () => System.IO.File.ReadAllText(_p.FilePath),
+                context.CancellationToken).ConfigureAwait(false);
             var (major, minor, patch) = VersionService.ParseVersion(content);
             context.Set(_p.OutputKey, (major, minor, patch));
             context.OnOutput($"✔  Version: {major}.{minor}.{patch}");
             events?.StepSucceeded("read");
-            return Task.FromResult(NodeResult.Ok());
+            return NodeResult.Ok();
+        }
+        catch (OperationCanceledException) when (context.IsCancelled)
+        {
+            // 取消不是失败：与 PipelineExecutor / SummaryEntry 的语义保持一致
+            context.OnOutput("⏹  Cancelled.");
+            events?.StepCancelled("read");
+            return NodeResult.Cancelled();
         }
         catch (Exception ex)
         {
             context.OnOutput($"✘  Failed: {ex.Message}");
             events?.StepFailed("read");
-            return Task.FromResult(NodeResult.Fail(ex.Message));
+            return NodeResult.Fail(ex.Message);
         }
     }
 }

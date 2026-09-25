@@ -127,7 +127,7 @@ public sealed class ScriptNodeType : INodeType
         var script = new ScriptEntry
         {
             Name = project.Name,
-            ScriptPath = cfg.ScriptPath,
+            ScriptPath = cfg.ScriptPath?.Trim() ?? string.Empty,
             RunAfterBuild = true
         };
 
@@ -139,9 +139,13 @@ public sealed class ScriptNodeType : INodeType
         return [(project, (IReadOnlyList<ScriptEntry>)[script])];
     }
 
+    /// <summary>由脚本文件名推导节点/项目名；路径为空（如模板里写成 null）时退回 "Script"。</summary>
     private static string DeriveName(ScriptNodeConfig cfg)
     {
-        var name = Path.GetFileNameWithoutExtension(cfg.ScriptPath.Trim());
+        var path = cfg.ScriptPath?.Trim();
+        if (string.IsNullOrEmpty(path)) return "Script";
+
+        var name = Path.GetFileNameWithoutExtension(path);
         return string.IsNullOrWhiteSpace(name) ? "Script" : name;
     }
 }
