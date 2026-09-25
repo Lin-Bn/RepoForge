@@ -60,8 +60,11 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
         _nodeTypes = new NodeTypeCatalog(_pluginLoader.NodeTypes);
         Canvas.SetNodeTypes(_nodeTypes);
 
-        // 始终可点击：空画布 / 无有效节点时给出明确提示，避免"按钮灰着像没反应"
-        ExecuteCommand = new RelayCommand(async () => await ExecuteAsync(), () => !IsExecuting);
+        // 始终可点击：空画布 / 无有效节点时给出明确提示，避免"按钮灰着像没反应"。
+        // 用 AsyncRelayCommand 而非 RelayCommand(async …)：
+        //   1) 执行期间自带重入保护，避免连点并发跑同一条流水线；
+        //   2) await 语义正确，配合 ExecuteAsync 内部的 try/catch 兜底，异常不会逃逸成 async void 未观察异常。
+        ExecuteCommand = new AsyncRelayCommand(ExecuteAsync, () => !IsExecuting);
         SaveCommand = new RelayCommand(SaveTemplate);
         LoadCommand = new RelayCommand(LoadTemplate);
         ClearOutputCommand = new RelayCommand(() => { lock (_outputLock) OutputLines.Clear(); });
