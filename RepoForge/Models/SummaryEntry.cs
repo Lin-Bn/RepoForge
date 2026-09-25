@@ -160,12 +160,21 @@ public class PhaseSummary : SummaryNode
         set { _isExpanded = value; OnPropertyChanged(); }
     }
 
-    /// <summary>Completes this phase by deriving success from its child tasks.</summary>
+    /// <summary>Completes this phase by deriving status from its child tasks.</summary>
     public void CompleteFromTasks()
     {
-        bool anyFailed    = Tasks.Any(t => t.Status == OperationStatus.Failed);
-        bool anyCancelled = Tasks.Any(t => t.Status == OperationStatus.Cancelled);
-        Complete(!anyFailed && !anyCancelled);
+        bool anyFailed    = Tasks.Any(t => t.Status is OperationStatus.Failed);
+        bool anyCancelled = Tasks.Any(t => t.Status is OperationStatus.Cancelled);
+        bool anyExecuted  = Tasks.Any(t => t.Status is OperationStatus.Succeeded
+                                                     or OperationStatus.Failed
+                                                     or OperationStatus.Cancelled);
+
+        // 取消不应被渲染成 ✘（各项任务显示 ⏹，阶段也应一致）；
+        // 全部被跳过也不应记成 ✔ —— 那是「什么都没跑」
+        if (anyFailed) Complete(false);
+        else if (anyCancelled) Cancel();
+        else if (!anyExecuted) Skip("No node was executed");
+        else Complete(true);
     }
 
     public PhaseSummary(string phaseName) => PhaseName = phaseName;
@@ -189,12 +198,19 @@ public class RunSummary : SummaryNode
         set { _isExpanded = value; OnPropertyChanged(); }
     }
 
-    /// <summary>Completes this run by deriving success from its child phases.</summary>
+    /// <summary>Completes this run by deriving status from its child phases.</summary>
     public void CompleteFromPhases()
     {
-        bool anyFailed    = Phases.Any(p => p.Status == OperationStatus.Failed);
-        bool anyCancelled = Phases.Any(p => p.Status == OperationStatus.Cancelled);
-        Complete(!anyFailed && !anyCancelled);
+        bool anyFailed    = Phases.Any(p => p.Status is OperationStatus.Failed);
+        bool anyCancelled = Phases.Any(p => p.Status is OperationStatus.Cancelled);
+        bool anyExecuted  = Phases.Any(p => p.Status is OperationStatus.Succeeded
+                                                      or OperationStatus.Failed
+                                                      or OperationStatus.Cancelled);
+
+        if (anyFailed) Complete(false);
+        else if (anyCancelled) Cancel();
+        else if (!anyExecuted) Skip("Nothing was executed");
+        else Complete(true);
     }
 
     public RunSummary(int runIndex, string runLabel)

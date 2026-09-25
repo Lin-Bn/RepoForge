@@ -53,6 +53,8 @@ public sealed class PipelineExecutor
                     foreach (var (_, task) in nodeMetas)
                         _summary.OnNodeSkip(task);
                     phase.Skip();
+                    // 被取消的运行不能算成功（否则 Summary / 运行历史会显示 ✔）
+                    pipelineSuccess = false;
                     continue;
                 }
 
@@ -76,8 +78,18 @@ public sealed class PipelineExecutor
         }
         finally
         {
+            // 宿主（如 MainViewModel）会在 OnRunComplete 里按阶段重新聚合状态。
+            // 取消发生在阶段内部时，未启动的节点被标成 Skipped（而不是 Cancelled），
+            // 于是「一个成功 + 一个跳过」会被聚合渲染成 ✔ —— 聚合之后再让取消压过它。
             _summary.OnRunComplete(run);
+
+            if (cancellationToken.IsCancellationRequested)
+                run.Cancel();
         }
+
+        // 取消发生在阶段内部时也可能走到这里：仍然不能报成成功
+        if (cancellationToken.IsCancellationRequested)
+            pipelineSuccess = false;
 
         return pipelineSuccess;
     }
@@ -109,6 +121,7 @@ public sealed class PipelineExecutor
             if (context.IsCancelled)
             {
                 _summary.OnNodeSkip(task);
+                allSuccess = false;   // 取消不算成功
                 continue;
             }
 
@@ -137,6 +150,8 @@ public sealed class PipelineExecutor
     {
         using var semaphore = new SemaphoreSlim(maxParallelism);
         var results = new bool[nodeMetas.Count];
+        bool failureSeen = false;   // 闭包字段：跨并发任务共享
+
         var tasks = nodeMetas.Select(async (meta, index) =>
         {
             if (context.IsCancelled)
@@ -146,11 +161,32 @@ public sealed class PipelineExecutor
                 return;
             }
 
-            await semaphore.WaitAsync(context.CancellationToken).ConfigureAwait(false);
             try
             {
+                // 取消/重入时 WaitAsync 会抛 OperationCanceledException；
+                // 必须就地拦下，否则会沿 Task.WhenAll → RunAsync 一路逃逸成未处理异常
+                await semaphore.WaitAsync(context.CancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                _summary.OnNodeSkip(meta.Task);
+                results[index] = false;
+                return;
+            }
+
+            try
+            {
+                // ContinueOnFailure=false 时，已经出现失败就不再启动后续节点
+                if (!continueOnFailure && Volatile.Read(ref failureSeen))
+                {
+                    _summary.OnNodeSkip(meta.Task, "Previous node failed");
+                    results[index] = false;
+                    return;
+                }
+
                 var result = await ExecuteNodeAsync(meta.Node, meta.Task, context);
                 results[index] = result.Success;
+                if (!result.Success) Volatile.Write(ref failureSeen, true);
             }
             finally
             {
@@ -189,10 +225,17 @@ public sealed class PipelineExecutor
 
             return result;
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (context.IsCancelled)
         {
             _summary.OnNodeCancel(task);
             return NodeResult.Cancelled();
+        }
+        catch (OperationCanceledException ex)
+        {
+            // 节点自身的取消/超时（整条流水线并未被取消）→ 按失败上报，避免误导为「已取消」
+            context.OnOutput($"[ERROR] Node '{node.Name}' cancelled itself: {ex.Message}");
+            _summary.OnNodeComplete(task, false);
+            return NodeResult.Fail(ex.Message);
         }
         catch (Exception ex)
         {

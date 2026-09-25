@@ -6,7 +6,9 @@ namespace RepoForge.Pipeline;
 /// </summary>
 public sealed class PipelineContext
 {
-    private readonly Dictionary<string, object> _properties = new(StringComparer.OrdinalIgnoreCase);
+    // 并行阶段里节点会在不同线程上读写共享属性，必须用线程安全的容器
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, object> _properties =
+        new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>全局日志回调（写入主输出面板）。</summary>
     public Action<string> OnOutput { get; }
