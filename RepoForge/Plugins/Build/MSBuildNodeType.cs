@@ -193,7 +193,7 @@ public sealed class MSBuildNodeType : INodeType
         Target = string.IsNullOrWhiteSpace(node.Target) ? "Build" : node.Target,
         ExtraArguments = node.ExtraArgs,
         Verbosity = string.IsNullOrWhiteSpace(node.Verbosity) ? "minimal" : node.Verbosity,
-        TimeoutSeconds = node.TimeoutSeconds > 0 ? node.TimeoutSeconds : 300
+        TimeoutSeconds = node.TimeoutSeconds is > 0 ? node.TimeoutSeconds.Value : 300
     };
 
     // ── 动态选项：Configuration / Platform 由所选工程文件解析（不写死） ──────

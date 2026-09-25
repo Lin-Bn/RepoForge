@@ -118,92 +118,156 @@ public sealed class PipelineNodeModel : INotifyPropertyChanged
         set { if (_runSuccess != value) { _runSuccess = value; OnPropertyChanged(); } }
     }
 
+    // ══════════════════════════════════════════════════════════════════════════
+    // 旧模板（Step 1 之前）的扁平字段 —— **只读契约，不再写回**
+    //
+    // 用途只剩两个：
+    //   ① 反序列化旧模板（旧 JSON 把配置直接写在节点上，没有 Config）；
+    //   ② 供 INodeType.MigrateLegacy 把它们搬进 Config。
+    //
+    // 为让**新**模板不再携带这些噪声：字段全部可空（默认 null = 未设置）并加
+    // [JsonIgnore(WhenWritingNull)]；迁移成功后 LegacyNodeUpgrader 会调用 ClearLegacyFields()。
+    // 旧 JSON 的读取完全不受影响（WhenWritingNull 只作用于序列化）。
+    // ══════════════════════════════════════════════════════════════════════════
+
     private string? _projectName;
-    private string _configuration = "Debug";
+    private string? _configuration;
     private string? _platform;
-    private string _target = "Build";
+    private string? _target;
     private string? _extraArgs;
-    private string _verbosity = "minimal";
-    private int _timeoutSeconds = 300;
+    private string? _verbosity;
+    private int? _timeoutSeconds;
     private string? _repoRoot;
+    private bool? _prune;
     private string? _scriptPath;
     private string? _scriptArgs;
     private string? _versionFilePath;
     private string? _versionTagName;
     private string? _message;
 
-    // —— 类型专属配置 ——
     // MSBuild
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ProjectName
     {
         get => _projectName;
         set { if (_projectName != value) { _projectName = value; OnPropertyChanged(); } }
     }
-    public string Configuration
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Configuration
     {
         get => _configuration;
         set { if (_configuration != value) { _configuration = value; OnPropertyChanged(); } }
     }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Platform
     {
         get => _platform;
         set { if (_platform != value) { _platform = value; OnPropertyChanged(); } }
     }
-    public string Target
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Target
     {
         get => _target;
         set { if (_target != value) { _target = value; OnPropertyChanged(); } }
     }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ExtraArgs
     {
         get => _extraArgs;
         set { if (_extraArgs != value) { _extraArgs = value; OnPropertyChanged(); } }
     }
-    public string Verbosity
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Verbosity
     {
         get => _verbosity;
         set { if (_verbosity != value) { _verbosity = value; OnPropertyChanged(); } }
     }
-    public int TimeoutSeconds
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? TimeoutSeconds
     {
         get => _timeoutSeconds;
         set { if (_timeoutSeconds != value) { _timeoutSeconds = value; OnPropertyChanged(); } }
     }
-    public bool DoRebuild { get; set; }
+
     // Git
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? RepoRoot
     {
         get => _repoRoot;
         set { if (_repoRoot != value) { _repoRoot = value; OnPropertyChanged(); } }
     }
-    public bool Prune { get; set; } = true;
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Prune
+    {
+        get => _prune;
+        set { if (_prune != value) { _prune = value; OnPropertyChanged(); } }
+    }
+
     // Script
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ScriptPath
     {
         get => _scriptPath;
         set { if (_scriptPath != value) { _scriptPath = value; OnPropertyChanged(); } }
     }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ScriptArgs
     {
         get => _scriptArgs;
         set { if (_scriptArgs != value) { _scriptArgs = value; OnPropertyChanged(); } }
     }
+
     // Version
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? VersionFilePath
     {
         get => _versionFilePath;
         set { if (_versionFilePath != value) { _versionFilePath = value; OnPropertyChanged(); } }
     }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? VersionTagName
     {
         get => _versionTagName;
         set { if (_versionTagName != value) { _versionTagName = value; OnPropertyChanged(); } }
     }
+
     // GitCommit / GitTag
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Message
     {
         get => _message;
         set { if (_message != value) { _message = value; OnPropertyChanged(); } }
+    }
+
+    /// <summary>
+    /// 迁移完成后清空旧扁平字段，使节点重新序列化时不再携带它们。
+    /// 由 <see cref="RepoForge.Pipeline.LegacyNodeUpgrader"/> 在升级成功后调用。
+    /// </summary>
+    internal void ClearLegacyFields()
+    {
+        _projectName = null;
+        _configuration = null;
+        _platform = null;
+        _target = null;
+        _extraArgs = null;
+        _verbosity = null;
+        _timeoutSeconds = null;
+        _repoRoot = null;
+        _prune = null;
+        _scriptPath = null;
+        _scriptArgs = null;
+        _versionFilePath = null;
+        _versionTagName = null;
+        _message = null;
     }
     // ↓ 端口位置由 X/Y + 画布常量推导，属**派生值**，无需落盘（且无 setter，反序列化时本就忽略）
     [JsonIgnore]
@@ -223,33 +287,12 @@ public sealed class PipelineNodeModel : INotifyPropertyChanged
     /// <summary>返回 null 表示配置完整，否则返回缺失的字段描述。</summary>
     public string? Validate()
     {
-        // 已迁移节点：校验完全委托给配置（其实现由节点类型提供）
-        if (_config != null)
-        {
-            var result = _config.Validate();
-            return result.IsValid ? null : string.Join("; ", result.Errors);
-        }
+        // 校验完全委托给节点配置（其实现由节点类型提供）
+        if (_config == null)
+            return "节点缺少配置 —— 对应的插件可能未加载。";
 
-        return Kind switch
-        {
-            PipelineNodeKind.MSBuild or PipelineNodeKind.Build
-                when string.IsNullOrWhiteSpace(ProjectName)
-                => "Project name/path not configured.",
-            PipelineNodeKind.Git or PipelineNodeKind.GitPull or PipelineNodeKind.GitFetch
-                or PipelineNodeKind.GitCommit or PipelineNodeKind.GitPush
-                when string.IsNullOrWhiteSpace(RepoRoot)
-                => "Repo root not configured.",
-            PipelineNodeKind.GitTag when string.IsNullOrWhiteSpace(RepoRoot)
-                => "Repo root not configured.",
-            PipelineNodeKind.Script when string.IsNullOrWhiteSpace(ScriptPath)
-                => "Script path not configured.",
-            PipelineNodeKind.VersionSave or PipelineNodeKind.Version
-                when string.IsNullOrWhiteSpace(VersionFilePath) && string.IsNullOrWhiteSpace(RepoRoot)
-                => "Version file path or repo root not configured.",
-            PipelineNodeKind.VersionRead or PipelineNodeKind.VersionBump
-                => null, // 不需要特殊配置
-            _ => null
-        };
+        var result = _config.Validate();
+        return result.IsValid ? null : string.Join("; ", result.Errors);
     }
 
     public PipelineNodeModel Clone()
@@ -269,7 +312,6 @@ public sealed class PipelineNodeModel : INotifyPropertyChanged
             ExtraArgs = ExtraArgs,
             Verbosity = Verbosity,
             TimeoutSeconds = TimeoutSeconds,
-            DoRebuild = DoRebuild,
             RepoRoot = RepoRoot,
             Prune = Prune,
             ScriptPath = ScriptPath,

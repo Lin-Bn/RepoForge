@@ -41,15 +41,15 @@ public class PipelineCanvasViewModelTests
     // ── 工具箱 ──────────────────────────────────────────────────────────────
 
     [TestMethod]
-    public void Toolbox_IncludesCatalogTypeAndLegacyKinds()
+    public void Toolbox_ComesOnlyFromTheCatalog()
     {
         var vm = CanvasWithMsBuild();
 
-        Assert.IsTrue(vm.ToolboxItems.Any(t => t.Kind == PipelineNodeKind.MSBuild),
-            "已迁移类型应由节点目录提供。");
-        Assert.IsTrue(vm.ToolboxItems.Any(t => t.Kind == PipelineNodeKind.Git),
-            "目录里没有的类型应回退到内置条目（插件未加载时的保险）。");
-        Assert.IsTrue(vm.ToolboxItems.Any(t => t.Kind == PipelineNodeKind.Script));
+        Assert.AreEqual(1, vm.ToolboxItems.Count,
+            "工具箱完全由节点目录驱动：目录里只有 MSBuild 时不应再冒出内置回退条目。");
+        Assert.AreEqual(PipelineNodeKind.MSBuild, vm.ToolboxItems[0].Kind);
+        Assert.IsFalse(vm.ToolboxItems.Any(t => t.Kind == PipelineNodeKind.Git),
+            "Git 不再有内置回退条目。");
     }
 
     [TestMethod]
@@ -74,15 +74,14 @@ public class PipelineCanvasViewModelTests
     }
 
     [TestMethod]
-    public void Toolbox_WithoutCatalog_StillShowsLegacyKinds()
+    public void Toolbox_WithoutAnyType_IsEmpty()
     {
         var vm = new PipelineCanvasViewModel();
 
         vm.SetNodeTypes(new NodeTypeCatalog(Array.Empty<INodeType>()));
 
-        Assert.IsTrue(vm.ToolboxItems.Count > 0);
-        Assert.IsFalse(vm.ToolboxItems.Any(t => t.Kind == PipelineNodeKind.MSBuild),
-            "目录为空时 MSBuild 不再出现在工具箱（其条目已由目录接管）。");
+        Assert.AreEqual(0, vm.ToolboxItems.Count,
+            "没有任何节点类型时工具箱为空（不再有硬编码的内置条目）。");
     }
 
     // ── AddNode：默认配置挂载 ───────────────────────────────────────────────

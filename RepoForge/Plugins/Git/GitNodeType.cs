@@ -258,7 +258,7 @@ public sealed class GitNodeType : INodeType
         NodeTypeId = TypeId,
         RepoRoot = node.RepoRoot ?? string.Empty,
         Operation = node.Kind == PipelineNodeKind.GitFetch ? OperationFetch : OperationPull,
-        Prune = node.Prune
+        Prune = node.Prune ?? true
     };
 
     public IPipelineNode CreateNode(NodeConfig config, NodeCreationContext context)

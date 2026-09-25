@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
-using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Input;
@@ -41,7 +40,6 @@ public class PipelineCanvasViewModel : ViewModelBase
                 if (_selectedNode != null) _selectedNode.IsSelected = true;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(HasSelection));
-                RefreshConfigurationsForSelectedNode();
                 RefreshParameterGroups();
             }
         }
@@ -123,39 +121,6 @@ public class PipelineCanvasViewModel : ViewModelBase
         }
     }
 
-    private System.ComponentModel.PropertyChangedEventHandler? _nodePropertyChanged;
-
-    private void RefreshConfigurationsForSelectedNode()
-    {
-        // Unsubscribe old
-        if (_nodePropertyChanged != null && _selectedNode != null)
-            _selectedNode.PropertyChanged -= _nodePropertyChanged;
-
-        AvailableConfigurations.Clear();
-
-        if (_selectedNode == null) return;
-
-        // Subscribe to selected node's property changes
-        _nodePropertyChanged = (s, e) =>
-        {
-            if (e.PropertyName == nameof(PipelineNodeModel.ProjectName)
-                && _selectedNode is { Kind: PipelineNodeKind.MSBuild or PipelineNodeKind.Build }
-                && _selectedNode.ProjectName is not null
-                && File.Exists(_selectedNode.ProjectName))
-            {
-                LoadConfigurations(_selectedNode.ProjectName);
-            }
-        };
-        _selectedNode.PropertyChanged += _nodePropertyChanged;
-
-        // Initial load
-        if (_selectedNode is { Kind: PipelineNodeKind.MSBuild or PipelineNodeKind.Build, ProjectName: not null }
-            && File.Exists(_selectedNode.ProjectName))
-        {
-            LoadConfigurations(_selectedNode.ProjectName);
-        }
-    }
-
     public bool HasSelection => _selectedNode != null;
 
     public double ViewportX
@@ -192,23 +157,10 @@ public class PipelineCanvasViewModel : ViewModelBase
 
     private NodeTypeCatalog? _nodeTypes;
 
-    /// <summary>工具箱条目：由已注册节点类型 + 未迁移节点的内置条目合并而成。</summary>
+    /// <summary>工具箱条目：完全由已注册的节点类型驱动。</summary>
     public ObservableCollection<ToolboxItem> ToolboxItems { get; } = [];
 
-    /// <summary>尚未迁移到 <c>INodeType</c> 的节点类型的内置工具箱条目。</summary>
-    private static readonly ToolboxItem[] LegacyToolboxItems =
-    [
-        new() { Kind = PipelineNodeKind.Git,         Label = "Git",          Color = "#2196F3" },
-        new() { Kind = PipelineNodeKind.GitCommit,   Label = "Git Commit",   Color = "#1976D2" },
-        new() { Kind = PipelineNodeKind.GitTag,      Label = "Git Tag",      Color = "#1565C0" },
-        new() { Kind = PipelineNodeKind.GitPush,     Label = "Git Push",     Color = "#0D47A1" },
-        new() { Kind = PipelineNodeKind.Script,      Label = "Script",       Color = "#FF9800" },
-        new() { Kind = PipelineNodeKind.VersionSave, Label = "Version Save", Color = "#9C27B0" },
-        new() { Kind = PipelineNodeKind.VersionRead, Label = "Version Read", Color = "#7B1FA2" },
-        new() { Kind = PipelineNodeKind.VersionBump, Label = "Version Bump", Color = "#6A1B9A" }
-    ];
-
-    /// <summary>注入节点类型目录并刷新工具箱（已迁移类型优先，未迁移类型回退到内置条目）。</summary>
+    /// <summary>注入节点类型目录并刷新工具箱。</summary>
     public void SetNodeTypes(NodeTypeCatalog catalog)
     {
         _nodeTypes = catalog;
@@ -220,89 +172,21 @@ public class PipelineCanvasViewModel : ViewModelBase
     {
         ToolboxItems.Clear();
 
-        if (_nodeTypes != null)
-            foreach (var type in _nodeTypes.All)
-                ToolboxItems.Add(new ToolboxItem
-                {
-                    Kind = type.Kind,
-                    Label = type.DisplayName,
-                    Color = type.Color
-                });
+        if (_nodeTypes == null) return;
 
-        foreach (var legacy in LegacyToolboxItems)
-            if (ToolboxItems.All(t => t.Kind != legacy.Kind))
-                ToolboxItems.Add(legacy);
+        foreach (var type in _nodeTypes.All)
+            ToolboxItems.Add(new ToolboxItem
+            {
+                Kind = type.Kind,
+                Label = type.DisplayName,
+                Color = type.Color
+            });
     }
 
     // ── Commands ──────────────────────────────────────────────────────────
 
     public ICommand? DeleteSelectedNodeCommand { get; set; }
     public ICommand? ClearCanvasCommand { get; set; }
-
-    // ── MSBuild: Browse project & load configurations ─────────────────────
-
-    public ObservableCollection<string> AvailableConfigurations { get; } = [];
-    public ObservableCollection<string> AvailablePlatforms { get; } = ["Any CPU", "x64", "x86", "ARM64"];
-
-    public void BrowseAndLoadProject()
-    {
-        if (_selectedNode == null) return;
-
-        var dlg = new Microsoft.Win32.OpenFileDialog
-        {
-            Title = "Select MSBuild Project",
-            Filter = "Project files (*.csproj;*.sln;*.vbproj;*.fsproj;*.vcxproj)|*.csproj;*.sln;*.vbproj;*.fsproj;*.vcxproj|All files (*.*)|*.*"
-        };
-
-        if (dlg.ShowDialog() == true)
-        {
-            _selectedNode.ProjectName = dlg.FileName;
-            _selectedNode.DisplayName = System.IO.Path.GetFileNameWithoutExtension(dlg.FileName);
-            LoadConfigurations(dlg.FileName);
-        }
-    }
-
-    public void LoadConfigurations(string projectPath)
-    {
-        if (string.IsNullOrWhiteSpace(projectPath) || !File.Exists(projectPath)) return;
-
-        var allConfigs = Services.ConfigurationReader.Read(projectPath);
-
-        AvailableConfigurations.Clear();
-        AvailablePlatforms.Clear();
-        var cfgs = new HashSet<string>();
-        var plats = new HashSet<string>();
-
-        foreach (var entry in allConfigs)
-        {
-            var parts = entry.Split('|');
-            if (parts.Length == 2)
-            {
-                cfgs.Add(parts[0].Trim());
-                plats.Add(parts[1].Trim());
-            }
-            else
-            {
-                cfgs.Add(entry.Trim());
-            }
-        }
-
-        foreach (var c in cfgs.OrderBy(x => x)) AvailableConfigurations.Add(c);
-        foreach (var p in plats.OrderBy(x => x)) AvailablePlatforms.Add(p);
-
-        if (AvailablePlatforms.Count == 0)
-            foreach (var p in new[] { "Any CPU", "x64", "x86", "ARM64" })
-                AvailablePlatforms.Add(p);
-
-        // Auto-select first match for selected node
-        if (_selectedNode != null)
-        {
-            if (AvailableConfigurations.Count > 0 && !AvailableConfigurations.Contains(_selectedNode.Configuration))
-                _selectedNode.Configuration = AvailableConfigurations[0];
-            if (AvailablePlatforms.Count > 0 && _selectedNode.Platform == null)
-                _selectedNode.Platform = AvailablePlatforms[0];
-        }
-    }
 
     // ── Node operations ─────────────────────────────────────────────────────
 

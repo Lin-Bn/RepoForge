@@ -27,6 +27,8 @@ public static class LegacyNodeUpgrader
         if (config == null) return false;
 
         node.Config = config;
+        // 升级后清空旧扁平字段：重新序列化时不再携带它们（旧模板读取不受影响）
+        node.ClearLegacyFields();
         return true;
     }
 

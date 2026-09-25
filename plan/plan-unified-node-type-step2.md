@@ -12,7 +12,10 @@
 2. 以下过渡代码**全部删除**：
    - `PipelineWindowViewModel`：`CreateNode` 的 `switch` + 9 个 `CreateXxxNode`
    - `NodePropertiesPanel.xaml`：8 个手写 `StackPanel` 段；`.xaml.cs`：3 个 `Click` handler
-   - `PipelineNodeModel`：13 个扁平配置字段（`ProjectName`…`Message`）
+   - `PipelineNodeModel`：14 个扁平配置字段（`ProjectName`…`Message`）—— ⚠️ **实施中修正**：
+     这些字段是**旧模板的唯一读取入口**（`MigrateLegacy` 读它们），删除会导致旧模板无法迁移。
+     改为：全部可空 + `[JsonIgnore(WhenWritingNull)]`（不再落盘）+ 迁移后 `ClearLegacyFields()`，
+     并删除唯一无读者的 `DoRebuild`。详见 §10 批次 4。
    - 全部 `*NodeFactory`、`IPipelineNodeFactory`、`IPluginRegistry.RegisterFactory` /
      `PluginLoader` 的 `_factories` / `GetFactory`
    - `PipelineCanvasViewModel`：`BrowseAndLoadProject` / `BrowseAndLoadScript` /
@@ -127,7 +130,7 @@ IReadOnlyList<PipelineNodeKind> AliasKinds => [];
 | **1** | Script | `ScriptNodeType` | `ScriptNodeFactory`、`CreateScriptNode`、Script 手写面板段、`BrowseAndLoadScript`、`OnBrowseScriptClick` |
 | **2** | Git 系列 | `GitNodeType`(±Alias)、`GitCommitNodeType`、`GitTagNodeType`、`GitPushNodeType` | 6 个工厂、`GitPullNode`/`GitFetchNode`、4 个 `CreateXxx`、4 个手写面板段 |
 | **3** | Version 系列 | `VersionSaveNodeType`、`VersionReadNodeType`、`VersionBumpNodeType` | 3 个工厂、3 个 `CreateXxx`、3 个手写面板段、`BrowseVersionFile`、`OnBrowseVersionFileClick` |
-| **4** | 收尾清理 | — | `PipelineNodeModel` 13 个扁平字段、`PipelineWindowViewModel.CreateNode` 的 switch、`BrowseAndLoadProject`/`LoadConfigurations`/`AvailableConfigurations`、`RegisterFactory`/`IPipelineNodeFactory`/`GetFactory`、`BuildService.BuildAsync`、`GitService.PullAsync` |
+| **4** | 收尾清理 | — | `PipelineNodeModel` 的旧字段噪声（见 §10 修正）、`BrowseAndLoadProject`/`LoadConfigurations`/`AvailableConfigurations`/`AvailablePlatforms`/`LegacyToolboxItems`、`RegisterFactory`/`UnregisterFactory`/`IPipelineNodeFactory`/`GetFactory`、`BuildService.BuildAsync`、`GitService.PullAsync` |
 
 **顺序理由**：Script 只涉及 1 个类型且无 Kind 别名问题 → 先做可验证整套流程；
 Git 批涉及 D1/D7 两个最难的决策；Version 批最简单但依赖 D4-6/7 的结论；
@@ -245,7 +248,9 @@ Git 批涉及 D1/D7 两个最难的决策；Version 批最简单但依赖 D4-6/7
 
 - [ ] 9 个节点类型全部经 `INodeType.CreateNode` 创建（编辑器 + 程序化）
 - [ ] `grep -r "GetFactory\|RegisterFactory\|IPipelineNodeFactory\|CreateXxxNode" RepoForge/` 为空
-- [ ] `PipelineNodeModel` 只剩 `Id` / `Kind` / `Config` / `DisplayName` / `X` / `Y`
+- [x] **模板 JSON 的节点只剩 6 个字段**（`Id` / `Kind` / `Config` / `DisplayName` / `X` / `Y`）；
+      旧扁平字段保留为「只读契约」但不再落盘（见 §10 批次 4）
+- [x] `grep -r "GetFactory\|RegisterFactory\|IPipelineNodeFactory\|CreateXxxNode" RepoForge/` 为空
 - [ ] 模板 JSON 一个节点 ≤ 20 行
 - [ ] 旧模板（`GitPull`/`GitFetch`/`Version`，无 Config）载入 → 全部升级为已迁移节点且字段正确
 - [ ] `NodePropertiesPanel.xaml` 无 `DataTrigger Binding="{Binding SelectedNode.Kind}"`
@@ -275,7 +280,44 @@ Git 批涉及 D1/D7 两个最难的决策；Version 批最简单但依赖 D4-6/7
 | 1 | Script | ✅ 完成 | `9898169` |
 | 2 | Git 系列（4 个类型） | ✅ 完成 | `本次` |
 | 3 | Version 系列（3 个类型） | ✅ 完成 | `本次` |
-| 4 | 收尾清理 | ⬜ 未开始 | — |
+| 4 | 收尾清理 | ✅ 完成 | `本次` |
+
+### 批次 4 交付明细（收尾清理）
+
+**⚠️ 修正了一处计划前提：旧扁平字段不能删除**
+
+原计划要求「删除 `PipelineNodeModel` 的 13 个扁平字段」。实施时发现它们是
+**旧模板的唯一读取入口** —— `INodeType.MigrateLegacy(PipelineNodeModel)` 正是读这些字段
+（`node.ProjectName` / `node.RepoRoot` / `node.ScriptPath` / …）。删掉它们，旧模板就再也无法迁移。
+
+因此改为**「保留读取能力，消除落盘噪声」**：
+
+- 14 个字段全部改为**可空**（原本 `Configuration = "Debug"` / `Prune = true` / `TimeoutSeconds = 300`
+  这类非 null 默认值会让 `WhenWritingNull` 失效）
+- 每个字段加 `[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]`
+  —— 只作用于**序列化**，旧 JSON 的读取完全不受影响
+- 新增 `PipelineNodeModel.ClearLegacyFields()`；`LegacyNodeUpgrader` 在升级成功后调用它
+  → **载入旧模板 → 保存** 即自动变成新格式
+- 删除 `DoRebuild`（唯一一个零读者的字段）
+- `Validate()` 简化为「校验完全委托给 Config」；无 Config 时返回明确提示（而不是旧的 Kind switch）
+- 未升级的节点（插件未加载）**保留**扁平字段 → 重新保存不会静默丢配置
+
+**宿主与插件系统清理**
+
+- `PipelineCanvasViewModel`：删除 `BrowseAndLoadProject` / `LoadConfigurations` /
+  `RefreshConfigurationsForSelectedNode` / `AvailableConfigurations` / `AvailablePlatforms` /
+  `LegacyToolboxItems` —— **工具箱现在完全由节点目录驱动**
+- `NodePropertiesPanel.xaml.cs`：删除 `OnBrowseProjectClick`，代码后置文件不再含任何节点专属代码
+- `IPluginRegistry.RegisterFactory` / `UnregisterFactory` / `IPipelineNodeFactory.cs` /
+  `PluginLoader._factories` + `GetFactory` —— **过渡期通道彻底移除**
+- 死代码：`BuildService.BuildAsync`（被 `BuildProjectAsync(MSBuildRequest…)` 取代）、
+  `GitService.PullAsync` + `RunGitPullAsync`（被 `GitNode` 取代）
+
+**测试** 223 → 225
+- 新增「模板 JSON 只剩 6 个字段」端到端断言（序列化后按属性名集合比对），三个场景：
+  已迁移节点 / 升级后的旧节点 / **未升级的旧节点（必须保留扁平字段，无损重存）**
+- 工具箱测试改为「完全由目录驱动 / 无类型时为空」
+- 移除工厂通道相关用例
 
 ### 批次 3 交付明细（Version 系列）
 

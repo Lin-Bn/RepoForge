@@ -8,7 +8,6 @@ namespace RepoForge.Plugins;
 public sealed class PluginLoader : IPluginRegistry
 {
     private readonly List<IPlugin> _plugins = [];
-    private readonly Dictionary<string, object> _factories = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, INodeType> _nodeTypes = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<INodeType> _nodeTypesOrdered = [];
     private readonly List<AssemblyLoadContext> _loadContexts = [];
@@ -21,7 +20,7 @@ public sealed class PluginLoader : IPluginRegistry
         plugin.Activate(this);
     }
 
-    /// <summary>逻辑卸载插件。调用者应在此之前手动 UnregisterNodeType/UnregisterFactory。</summary>
+    /// <summary>逻辑卸载插件。调用者应在此之前手动 UnregisterNodeType。</summary>
     public void Unload(string pluginId)
     {
         var plugin = _plugins.FirstOrDefault(p =>
@@ -29,10 +28,6 @@ public sealed class PluginLoader : IPluginRegistry
         if (plugin == null) return;
         _plugins.Remove(plugin);
     }
-
-    /// <summary>移除一个已注册的工厂。</summary>
-    public void UnregisterFactory(string nodeTypeId)
-        => _factories.Remove(nodeTypeId);
 
     /// <summary>扫描目录加载外部 DLL 插件。</summary>
     public void LoadFromDirectory(string directory)
@@ -62,16 +57,6 @@ public sealed class PluginLoader : IPluginRegistry
             }
         }
     }
-
-    // ── Factory 注册表 ───────────────────────────────────────────────────
-
-    void IPluginRegistry.RegisterFactory<TParams>(IPipelineNodeFactory<TParams> factory)
-        => _factories[factory.NodeTypeId] = factory;
-
-    public IPipelineNodeFactory<TParams>? GetFactory<TParams>(string nodeTypeId)
-        => _factories.TryGetValue(nodeTypeId, out var f) && f is IPipelineNodeFactory<TParams> typed
-            ? typed
-            : null;
 
     // ── NodeType 注册表（统一建节点入口） ────────────────────────────────
 

@@ -1,6 +1,8 @@
 using System.Text.Json;
 using RepoForge.Models;
 using RepoForge.Models.Pipeline;
+using RepoForge.Pipeline;
+using RepoForge.Plugins.Script;
 
 namespace RepoForge.Tests;
 
@@ -233,5 +235,81 @@ public class PipelineNodeConfigTests
         Assert.IsFalse(node.IsSelected, "瞬态选中状态不应随模板还原（否则与 SelectedNode 不一致）。");
         Assert.IsFalse(node.IsRunning, "执行中标志不应随模板还原。");
         Assert.IsNull(node.RunSuccess, "上次执行结果不应随模板还原。");
+    }
+
+    // ── 模板 JSON 只剩 6 个字段（批次 4 目标） ──────────────────────────────
+
+    private static string[] PersistedPropertyNames(PipelineNodeModel node)
+    {
+        var json = JsonSerializer.Serialize(new PipelineCanvasModel { Nodes = [node] });
+        using var doc = JsonDocument.Parse(json);
+
+        return doc.RootElement.GetProperty("Nodes")[0]
+            .EnumerateObject().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+    }
+
+    [TestMethod]
+    public void Json_MigratedNode_PersistsOnlySixFields()
+    {
+        var node = new PipelineNodeModel
+        {
+            Kind = PipelineNodeKind.MSBuild,
+            DisplayName = "App",
+            X = 1,
+            Y = 2,
+            Config = new MSBuildNodeConfig { NodeTypeId = "MSBuild", ProjectPath = @"C:\repo\App.csproj" }
+        };
+
+        CollectionAssert.AreEquivalent(
+            new[] { "Id", "Kind", "Config", "DisplayName", "X", "Y" },
+            PersistedPropertyNames(node),
+            "旧扁平字段已改为 [JsonIgnore(WhenWritingNull)]，不再落盘。");
+    }
+
+    [TestMethod]
+    public void Json_UpgradedLegacyNode_DropsTheFlatFields()
+    {
+        // 旧模板：配置全在节点上；升级后应清空扁平字段，重新保存即是新格式
+        var node = new PipelineNodeModel
+        {
+            Kind = PipelineNodeKind.Script,
+            DisplayName = "Run Script",
+            ScriptPath = @"C:\repo\tools\build.ps1",
+            ScriptArgs = "--fast",
+            Configuration = "Debug",
+            Target = "Build",
+            Prune = true,
+            TimeoutSeconds = 300
+        };
+
+        var catalog = new NodeTypeCatalog([new ScriptNodeType()]);
+        Assert.IsTrue(LegacyNodeUpgrader.TryUpgrade(node, catalog));
+
+        Assert.IsNull(node.ScriptPath, "升级后旧扁平字段应被清空。");
+        Assert.AreEqual("--fast", ((ScriptNodeConfig)node.Config!).Arguments,
+            "清空之前必须先完成迁移。");
+
+        CollectionAssert.AreEquivalent(
+            new[] { "Id", "Kind", "Config", "DisplayName", "X", "Y" },
+            PersistedPropertyNames(node),
+            "升级后的节点不应再写出任何旧扁平字段。");
+    }
+
+    [TestMethod]
+    public void Json_NotUpgradedLegacyNode_KeepsTheFlatFieldsForLosslessResave()
+    {
+        // 插件未加载时保持原样：重新保存不会静默丢掉旧配置
+        var node = new PipelineNodeModel
+        {
+            Kind = PipelineNodeKind.Script,
+            DisplayName = "Run Script",
+            ScriptPath = @"C:\repo\tools\build.ps1"
+        };
+
+        Assert.IsFalse(LegacyNodeUpgrader.TryUpgrade(node, catalog: null));
+
+        var names = PersistedPropertyNames(node);
+        CollectionAssert.Contains(names, "ScriptPath");
+        Assert.IsTrue(names.Length > 6, "未升级的旧节点应保留其扁平字段。");
     }
 }

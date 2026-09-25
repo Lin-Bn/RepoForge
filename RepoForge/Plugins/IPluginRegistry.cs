@@ -15,7 +15,4 @@ public interface IPluginRegistry
 
     /// <summary>注销一个节点类型。</summary>
     void UnregisterNodeType(string nodeTypeId);
-
-    /// <summary>[过渡期] 注册有类型参数的节点工厂，供尚未迁移到 <see cref="INodeType"/> 的节点使用。</summary>
-    void RegisterFactory<TParams>(IPipelineNodeFactory<TParams> factory);
 }

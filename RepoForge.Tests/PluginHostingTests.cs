@@ -75,10 +75,10 @@ public class PluginHostingTests
         Assert.AreEqual(0, loader.NodeTypes.Count);
     }
 
-    // ── 内置插件已全部迁移；工厂通道仅剩外置插件 ─────────────────────────────
+    // ── 内置插件全部注册节点类型 ─────────────────────────────────────────────
 
     [TestMethod]
-    public void BuiltInPlugins_RegisterOnlyNodeTypes()
+    public void BuiltInPlugins_RegisterOneNodeTypePerKind()
     {
         var loader = new PluginLoader();
 
@@ -87,52 +87,18 @@ public class PluginHostingTests
         loader.Register(new GitPlugin());
         loader.Register(new VersionPlugin());
 
-        Assert.AreEqual(9, loader.NodeTypes.Count,
-            "MSBuild / Script / Git / GitCommit / GitTag / GitPush / VersionSave / VersionRead / VersionBump。");
+        CollectionAssert.AreEquivalent(
+            new[]
+            {
+                "MSBuild", "Script", "Git", "GitCommit", "GitTag",
+                "GitPush", "VersionSave", "VersionRead", "VersionBump"
+            },
+            loader.NodeTypes.Select(t => t.NodeTypeId).ToArray(),
+            "9 个节点类型应全部经 INodeType 注册。");
 
-        // 内置插件不再使用工厂通道
-        Assert.IsNull(loader.GetFactory<VersionReadNodeParams>("VersionRead"));
-        Assert.IsNull(loader.GetFactory<VersionBumpNodeParams>("VersionBump"));
-    }
-
-    [TestMethod]
-    public void FactoryRegistry_ServesOutOfTreePlugins()
-    {
-        // [过渡期] 外置 DLL 插件仍可用工厂注册；该通道会在批次 4 的收尾清理中随
-        // IPluginNodeFactory / RegisterFactory 一起移除。
-        var loader = new PluginLoader();
-
-        loader.Register(new ExternalFactoryPlugin());
-
-        Assert.IsNotNull(loader.GetFactory<VersionBumpNodeParams>("ExternalDummy"));
-        Assert.AreEqual(0, loader.NodeTypes.Count);
-
-        loader.UnregisterFactory("ExternalDummy");
-        Assert.IsNull(loader.GetFactory<VersionBumpNodeParams>("ExternalDummy"));
-    }
-
-    private sealed class DummyNode : IPipelineNode
-    {
-        public string Name => "external-dummy";
-
-        public Task<NodeResult> ExecuteAsync(PipelineContext context, NodeExecutionEvents? events)
-            => Task.FromResult(NodeResult.Ok());
-    }
-
-    private sealed class DummyFactory : IPipelineNodeFactory<VersionBumpNodeParams>
-    {
-        public string NodeTypeId => "ExternalDummy";
-
-        public IPipelineNode Create(VersionBumpNodeParams parameters) => new DummyNode();
-    }
-
-    private sealed class ExternalFactoryPlugin : IPlugin
-    {
-        public string Id => "test.external";
-        public string DisplayName => "External test plugin";
-
-        public void Activate(IPluginRegistry registry)
-            => registry.RegisterFactory(new DummyFactory());
+        // Git 一个类型覆盖三个 Kind（别名）
+        Assert.IsNotNull(loader.GetNodeType("Git"));
+        Assert.AreEqual(PipelineNodeKind.Git, loader.GetNodeType("Git")!.Kind);
     }
 
     // ── 外部 DLL 扫描的健壮性 ────────────────────────────────────────────────
