@@ -27,7 +27,7 @@
 ## 2. 现状盘点
 
 | Kind | 工具箱 | 现有节点类 / 工厂 | 现有 Config 类 | 手写面板字段 | 程序化使用点 |
-|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- |
 | `Git` | ✅ "Git" | `GitNode` / `GitNodeFactory` | `GitNodeConfig` | `RepoRoot`, `Prune` | — |
 | `GitPull` | ❌（旧模板兼容） | `GitPullNode` / `GitPullNodeFactory` | 同上 | 同上 | `MainViewModel.GitPullAsync` |
 | `GitFetch` | ❌（旧模板兼容） | `GitFetchNode` / `GitFetchNodeFactory` | 同上 | 同上 | `MainViewModel.GitFetchAsync` |
@@ -52,9 +52,11 @@
 `NodeTypeCatalog.GetByKind` 现在是一对一，而 `GitNode` 一个类已经同时覆盖 pull/fetch。
 
 **✅ 结论**：`INodeType` 增加
+
 ```csharp
 IReadOnlyList<PipelineNodeKind> AliasKinds => [];
 ```
+
 `NodeTypeCatalog` 建 `kind → type` 索引时把 `AliasKinds` 也登记（首个注册者优先）。
 `GitNodeType.Kind = Git`，`AliasKinds = [GitPull, GitFetch]`。
 
@@ -74,7 +76,7 @@ IReadOnlyList<PipelineNodeKind> AliasKinds => [];
 ### D3 — 运行时对象解析（键 → 对象）
 
 | 节点类型 | Config 里的「键」 | 程序化路径（`ctx.Projects` 非空） | 编辑器路径（`ctx` 为空） |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `Git` | `RepoRoot` | `ctx.ProjectsInRepo(RepoRoot)`（已存在） | 合成 1 个 `ProjectItem{ Name=节点标题, FilePath=RepoRoot }` |
 | `Script` | **新增** `List<string> ProjectPaths` | 逐路径 `ctx.ResolveProject` → 取该项目的 `Scripts`（按 `RunAfterBuild` 过滤） | 合成 1 个 `ProjectItem` + 由 Config 合成 1 个 `ScriptEntry` |
 | `VersionSave` | `RepoRoot` / `VersionFilePath` | `ctx.ResolveRepo(RepoRoot)` | 合成 `RepoVersionInfo{ RepoRoot, TemplatePath=VersionFilePath, VersionFilePath=VersionFilePath }` |
@@ -85,7 +87,7 @@ IReadOnlyList<PipelineNodeKind> AliasKinds => [];
 ### D4 — 迁移时**必须补齐**的接线缺口（否则会出现「设了不生效」）
 
 | # | 缺口 | 现状 | 结论 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 1 | `GitPushNodeConfig` **缺 `TagName`** | `GitPushNodeParams.TagName` 被用（push tag），但 Config 里没有该字段 → 迁移后 `PushTags=true` 的分支永远不执行 | ✅ **补** `string? TagName` |
 | 2 | `GitNodeConfig.Prune` | `GitNode` 里硬编码 `fetch --prune`，`Prune` 字段完全没用 | ✅ 接进 args：`fetch` 时 `Prune ? "--prune" : ""` |
 | 3 | `GitNodeConfig.TimeoutSeconds` | `GitNodeParams` 无此字段、`GitService.RunGitAsync` 无超时 → 完全没用 | ✅ **实现超时**：`GitNodeParams.TimeoutSeconds` + 链接 CTS + `CancelAfter` + 超时杀进程并输出提示（与 MSBuild 同构） |
@@ -106,7 +108,7 @@ IReadOnlyList<PipelineNodeKind> AliasKinds => [];
 ### D7 — 程序化路径（`MainViewModel`）改造
 
 | 方法 | 现在 | 改为 |
-|---|---|---|
+| --- | --- | --- |
 | `GitPullAsync` | `GitPullNodeFactory` + `GitPullNodeParams` | `gitNodeType.CreateNode(new GitNodeConfig{ Operation="pull", RepoRoot=g.Key }, ctx)` |
 | `GitFetchAsync` | `GitFetchNodeFactory` + `GitFetchNodeParams` | 同上，`Operation="fetch"` |
 | `BuildAsync`（Scripts stage） | `ScriptNodeFactory` + `ScriptNodeParams` | `scriptNodeType.CreateNode(new ScriptNodeConfig{ ProjectPaths=[...] }, ctx)` |
@@ -121,7 +123,7 @@ IReadOnlyList<PipelineNodeKind> AliasKinds => [];
 ## 4. 迁移顺序（每批一个可独立回退的 commit）
 
 | 批次 | 内容 | 新增节点类型 | 删除 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | **1** | Script | `ScriptNodeType` | `ScriptNodeFactory`、`CreateScriptNode`、Script 手写面板段、`BrowseAndLoadScript`、`OnBrowseScriptClick` |
 | **2** | Git 系列 | `GitNodeType`(±Alias)、`GitCommitNodeType`、`GitTagNodeType`、`GitPushNodeType` | 6 个工厂、`GitPullNode`/`GitFetchNode`、4 个 `CreateXxx`、4 个手写面板段 |
 | **3** | Version 系列 | `VersionSaveNodeType`、`VersionReadNodeType`、`VersionBumpNodeType` | 3 个工厂、3 个 `CreateXxx`、3 个手写面板段、`BrowseVersionFile`、`OnBrowseVersionFileClick` |
@@ -138,7 +140,7 @@ Git 批涉及 D1/D7 两个最难的决策；Version 批最简单但依赖 D4-6/7
 ### 5.1 `GitNodeType`（Kind `Git`，别名 `GitPull`/`GitFetch`，色 `#2196F3`）
 
 | 组 | 参数 | 控件 | 备注 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Repository | `RepoRoot` | DirectoryPicker（必填） | 键 → `ctx.ProjectsInRepo` |
 | | `Operation` | ComboBox：pull / fetch | `{pull, fetch}` |
 | Remote | `Branch` | TextBox | 可选 |
@@ -149,7 +151,7 @@ Git 批涉及 D1/D7 两个最难的决策；Version 批最简单但依赖 D4-6/7
 ### 5.2 `GitCommitNodeType`（`#1976D2`）
 
 | 组 | 参数 | 控件 |
-|---|---|---|
+| --- | --- | --- |
 | Repository | `RepoRoot` | DirectoryPicker（必填） |
 | Commit | `FilePath` | FilePicker |
 | | `Message` | TextBox（空则 `"Bump version"`） |
@@ -157,7 +159,7 @@ Git 批涉及 D1/D7 两个最难的决策；Version 批最简单但依赖 D4-6/7
 ### 5.3 `GitTagNodeType`（`#1565C0`）
 
 | 组 | 参数 | 控件 |
-|---|---|---|
+| --- | --- | --- |
 | Repository | `RepoRoot` | DirectoryPicker（必填） |
 | Tag | `TagName` | TextBox（必填） |
 | | `Message` | TextBox（空则 `"Release {TagName}"`） |
@@ -165,7 +167,7 @@ Git 批涉及 D1/D7 两个最难的决策；Version 批最简单但依赖 D4-6/7
 ### 5.4 `GitPushNodeType`（`#0D47A1`）
 
 | 组 | 参数 | 控件 |
-|---|---|---|
+| --- | --- | --- |
 | Repository | `RepoRoot` | DirectoryPicker（必填） |
 | Push | `PushTags` | CheckBox |
 | | `TagName` | TextBox（**新增**，D4-1） |
@@ -173,7 +175,7 @@ Git 批涉及 D1/D7 两个最难的决策；Version 批最简单但依赖 D4-6/7
 ### 5.5 `ScriptNodeType`（`#FF9800`）
 
 | 组 | 参数 | 控件 | 备注 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Script | `ScriptPath` | FilePicker（必填） | 编辑器路径合成 `ScriptEntry` 用 |
 | | `Arguments` | **KeyValuePairs** | ✅ 已定：键 = 配置名（如 `Debug\|Any CPU`），值 = 参数 |
 | | `ProjectPaths` | MultiLineText（每行一个） | **新增**，程序化路径用；编辑器留空 |
@@ -182,7 +184,7 @@ Git 批涉及 D1/D7 两个最难的决策；Version 批最简单但依赖 D4-6/7
 ### 5.6 `VersionSaveNodeType`（`#9C27B0`）
 
 | 组 | 参数 | 控件 |
-|---|---|---|
+| --- | --- | --- |
 | Repository | `RepoRoot` | DirectoryPicker |
 | | `VersionFilePath` | FilePicker（必填） |
 | Version | `Major` / `Minor` / `Patch` | Number（✅ `int?`，三者全填才覆写） |
@@ -192,14 +194,14 @@ Git 批涉及 D1/D7 两个最难的决策；Version 批最简单但依赖 D4-6/7
 ### 5.7 `VersionReadNodeType`（`#7B1FA2`）
 
 | 组 | 参数 | 控件 |
-|---|---|---|
+| --- | --- | --- |
 | Version | `FilePath` | FilePicker（必填） |
 | | `OutputKey` | TextBox（默认 `CurrentVersion`） |
 
 ### 5.8 `VersionBumpNodeType`（`#6A1B9A`）
 
 | 组 | 参数 | 控件 |
-|---|---|---|
+| --- | --- | --- |
 | Version | `InputKey` | TextBox（默认 `CurrentVersion`） |
 | | `Strategy` | ComboBox：major / minor / patch |
 | | `OutputKey` | TextBox（默认 `BumpedVersion`） |
@@ -230,7 +232,7 @@ Git 批涉及 D1/D7 两个最难的决策；Version 批最简单但依赖 D4-6/7
 ## 7. 风险
 
 | 风险 | 等级 | 对策 |
-|---|---|---|
+| --- | --- | --- |
 | `FromLegacy` 映射遗漏字段 → 老模板**静默丢配置** | 🔴 高 | 每个 Kind 一个用例逐字段断言；映射只允许"字段一一对应"，不做推断 |
 | 删除手写面板段后某些字段"消失" | 🟡 中 | §5 表已逐项核对老面板字段；批次 4 前用 grep 确认旧字段零引用 |
 | `MainViewModel` 程序化路径行为回归（状态回调） | 🟡 中 | D7 先加 `OnProjectStatus` + 用例；并手工跑一次真实 Git pull |
@@ -255,7 +257,7 @@ Git 批涉及 D1/D7 两个最难的决策；Version 批最简单但依赖 D4-6/7
 ## 9. 决策记录（**已确认** · 2025-09-25）
 
 | 决策 | 结论 | 影响面 |
-|---|---|---|
+| --- | --- | --- |
 | **D1** Kind 一型多 Kind | ✅ 加 `INodeType.AliasKinds`，`Git` 覆盖 `GitPull`/`GitFetch` | `INodeType` + `NodeTypeCatalog` |
 | **D2** 老模板兼容 | ✅ 载入时「扁平字段 → 合成 Config」，自动升级 | `PipelineCanvasViewModel.FromModel` + 新增 `LegacyNodeConfigMapper` |
 | **D4-3** `Git.TimeoutSeconds` | ✅ 实现超时（`GitService.RunGitAsync` 加超时 + 杀进程） | `GitNode` / `GitNodeParams` / `GitService` |
@@ -269,7 +271,7 @@ Git 批涉及 D1/D7 两个最难的决策；Version 批最简单但依赖 D4-6/7
 ## 10. 实施进度
 
 | 批次 | 内容 | 状态 | commit |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 1 | Script | ✅ 完成 | `本次` |
 | 2 | Git 系列（4 个类型） | ⬜ 未开始 | — |
 | 3 | Version 系列（3 个类型） | ⬜ 未开始 | — |
@@ -278,12 +280,14 @@ Git 批涉及 D1/D7 两个最难的决策；Version 批最简单但依赖 D4-6/7
 ### 批次 1 交付明细（Script）
 
 **新增**
+
 - `Plugins/Script/ScriptNodeType.cs` —— 元数据 / 默认配置 / 参数面板 / 校验 / `GetNodeTitle` /
   `MigrateLegacy` / `CreateNode`（编辑器与程序化两条分支）
 - `Pipeline/LegacyNodeUpgrader.cs` —— 按 Kind 找节点类型，委托 `INodeType.MigrateLegacy`
 - `Tests/ScriptNodeTypeTests.cs`（19）、`Tests/LegacyNodeUpgraderTests.cs`（7）
 
 **修改**
+
 - `INodeType` 新增可选钩子 `MigrateLegacy(PipelineNodeModel)`
 - `ScriptNodeConfig`：删除 `WorkingDirectory` / `TimeoutSeconds` / `ContinueOnFailure`；
   新增 `List<string> ProjectPaths`（程序化键列表，**不暴露给面板**）；校验改为「有 ProjectPaths 时无需 ScriptPath」
@@ -296,6 +300,7 @@ Git 批涉及 D1/D7 两个最难的决策；Version 批最简单但依赖 D4-6/7
   （防止把面板上的文本写进集合属性而抛 `ArgumentException`）
 
 **删除**
+
 - `Plugins/Script/ScriptNodeFactory.cs`、`PipelineWindowViewModel.CreateScriptNode` 与 switch 分支、
   `NodePropertiesPanel.xaml` 的 Script 手写段、`OnBrowseScriptClick`、`BrowseAndLoadScript`
 
