@@ -258,8 +258,10 @@ public sealed class ParameterItemViewModel : ViewModelBase
         {
             if (_property == null) return;
 
-            // ComboBox 在重建项源 / 清空选择时会写回 null（或空串），不应据此清空配置（如 ProjectPath）
-            if (string.IsNullOrEmpty(value) && ValueType == PropertyValueType.ComboBox) return;
+            // ComboBox 在重建项源 / 清空选择时会写回 null（或空串），不应据此清空配置。
+            // 例外：显式声明 AllowEmptyValue 的下拉 —— 其空值本身有语义（如 Git Branch = 当前分支）。
+            if (string.IsNullOrEmpty(value) && ValueType == PropertyValueType.ComboBox && !Def.AllowEmptyValue)
+                return;
 
             var target = Nullable.GetUnderlyingType(_property.PropertyType) ?? _property.PropertyType;
 

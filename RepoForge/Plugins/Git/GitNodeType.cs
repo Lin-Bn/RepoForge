@@ -2,6 +2,7 @@ using System.IO;
 using RepoForge.Models;
 using RepoForge.Models.Pipeline;
 using RepoForge.Pipeline;
+using RepoForge.Services;
 
 namespace RepoForge.Plugins.Git;
 
@@ -72,8 +73,9 @@ public sealed class GitNodeType : INodeType
                 {
                     Key = nameof(GitNodeConfig.Branch),
                     DisplayName = "Branch",
-                    Description = "留空表示使用当前分支",
-                    ValueType = PropertyValueType.TextBox,
+                    Description = "留空 = 跟随当前分支；选项来自仓库（本地 + 远端跟踪），解析不到仓库时退回手输",
+                    ValueType = PropertyValueType.ComboBox,
+                    AllowEmptyValue = true,   // 空值有语义：跟随当前分支
                     Order = 0
                 },
                 new ParameterDef
@@ -110,6 +112,132 @@ public sealed class GitNodeType : INodeType
         => config is GitNodeConfig c
             ? c.Validate()
             : ValidationResult.Fail($"Git 节点需要 {nameof(GitNodeConfig)}，实际为 {config.GetType().Name}。");
+
+    // ── 按 Operation 隐藏无效参数 ───────────────────────────────────────────
+    // Prune / FetchTags 只对 fetch 生效（见 GitNode.BuildArguments）；
+    // Operation = pull 时显示它们会让用户以为勾了就有效。
+
+    public bool IsParameterVisible(NodeConfig config, ParameterDef def)
+    {
+        if (config is not GitNodeConfig cfg || cfg.Operation != OperationPull) return true;
+
+        return def.Key is not (nameof(GitNodeConfig.Prune) or nameof(GitNodeConfig.FetchTags));
+    }
+
+    // ── 动态选项：Branch 从仓库解析（本地 + 远端跟踪），带失效戳缓存 ─────────
+
+    /// <summary>
+    /// 「当前分支」选项：值为**空串**，<see cref="GitNode.BuildArguments"/> 会跳过空分支 → 语义上跟随当前分支。
+    /// </summary>
+    internal static readonly SelectOption CurrentBranchOption =
+        new() { Value = string.Empty, Display = "（当前分支）" };
+
+    private readonly Dictionary<string, (BranchStamp Stamp, IReadOnlyList<SelectOption> Options)> _branchCache =
+        new(StringComparer.OrdinalIgnoreCase);
+    private readonly object _branchLock = new();
+
+    /// <summary>
+    /// Branch 的可选项来自仓库（本地分支 + 远端跟踪分支，当前分支排在最前）。
+    /// 未选仓库 / 路径不存在 / git 不可用 / 不是仓库时返回 <c>null</c>
+    /// → 面板自动退化为文本框，用户仍可手输。
+    /// </summary>
+    public IReadOnlyList<SelectOption>? GetOptions(NodeConfig config, ParameterDef def)
+    {
+        if (config is not GitNodeConfig cfg) return null;
+        if (def.Key != nameof(GitNodeConfig.Branch)) return null;
+        if (string.IsNullOrWhiteSpace(cfg.RepoRoot) || !Directory.Exists(cfg.RepoRoot)) return null;
+
+        return LoadBranchOptions(cfg.RepoRoot);
+    }
+
+    private IReadOnlyList<SelectOption>? LoadBranchOptions(string repoRoot)
+    {
+        // 面板每次参数写入都会重算选项（TextBox 是逐字触发的），所以必须缓存：
+        // 命中时只有几次 stat，未命中才真正 spawn git。
+        var stamp = BranchStamp.For(repoRoot);
+        lock (_branchLock)
+            if (_branchCache.TryGetValue(repoRoot, out var hit) && hit.Stamp == stamp)
+                return hit.Options;
+
+        var branches = GitService.ListBranches(repoRoot);
+        if (branches.Count == 0) return null;   // 不是可用仓库 → 保持文本框
+
+        var options = new List<SelectOption> { CurrentBranchOption };
+        options.AddRange(branches.Select(b => new SelectOption
+        {
+            Value = b.Name,
+            Display = b.IsCurrent ? $"{b.Name}（当前）" : b.Name
+        }));
+
+        lock (_branchLock) _branchCache[repoRoot] = (stamp, options);
+        return options;
+    }
+
+    /// <summary>
+    /// 分支列表的失效戳：建 / 删分支会改动 <c>refs/heads</c>（或 <c>refs/remotes</c>）目录的 mtime，
+    /// 切换分支改动 <c>HEAD</c>，pack 引用改动 <c>packed-refs</c>。
+    /// worktree / submodule 的 <c>.git</c> 是指向真实 git 目录的**文件**，此处会解析其 gitdir。
+    /// </summary>
+    /// <remarks>
+    /// 刻意**不**包含仓库根目录的时间戳 —— 构建等与分支无关的写入会造成无谓失效，
+    /// 从而在逐字输入时反复 spawn git。
+    /// （linked worktree 的 refs 位于 common dir，其 mtime 不在戳内：极端情况下列表会滞后，
+    /// 重新选择一次 Repo Root 即可强制刷新。）
+    /// </remarks>
+    private readonly record struct BranchStamp(
+        DateTime Head, DateTime LocalRefs, DateTime RemoteRefs, DateTime PackedRefs)
+    {
+        public static BranchStamp For(string repoRoot)
+        {
+            var gitDir = ResolveGitDir(repoRoot);
+            return new BranchStamp(
+                LastWrite(Path.Combine(gitDir, "HEAD")),
+                LastWrite(Path.Combine(gitDir, "refs", "heads")),
+                LastWrite(Path.Combine(gitDir, "refs", "remotes")),
+                LastWrite(Path.Combine(gitDir, "packed-refs")));
+        }
+
+        /// <summary>常规仓库的 <c>.git</c> 是目录；worktree / submodule 则是指向真实 git 目录的文件。</summary>
+        private static string ResolveGitDir(string repoRoot)
+        {
+            var dotGit = Path.Combine(repoRoot, ".git");
+            if (!File.Exists(dotGit)) return dotGit;
+
+            try
+            {
+                const string prefix = "gitdir:";
+                var text = File.ReadAllText(dotGit).Trim();
+                if (text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    var target = text[prefix.Length..].Trim();
+                    return Path.IsPathRooted(target)
+                        ? target
+                        : Path.GetFullPath(Path.Combine(repoRoot, target));
+                }
+            }
+            catch
+            {
+                // 读不到就退回默认路径，最坏情况是缓存不失效
+            }
+
+            return dotGit;
+        }
+
+        private static DateTime LastWrite(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path)) return Directory.GetLastWriteTimeUtc(path);
+                if (File.Exists(path)) return File.GetLastWriteTimeUtc(path);
+            }
+            catch
+            {
+                // 无权限等 → 视为无时间戳
+            }
+
+            return DateTime.MinValue;
+        }
+    }
 
     /// <summary>画布节点标题跟随仓库目录名。</summary>
     public string? GetNodeTitle(NodeConfig config)

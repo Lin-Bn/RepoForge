@@ -46,6 +46,12 @@ public sealed class ParameterDef
     // ComboBox
     public IReadOnlyList<SelectOption>? Options { get; init; }
 
+    /// <summary>
+    /// ComboBox 允许把空值写回配置（默认不允许）。
+    /// 用于「空值本身有语义」的下拉，例如 Git 的 Branch —— 空表示跟随当前分支。
+    /// </summary>
+    public bool AllowEmptyValue { get; init; }
+
     // FilePicker / DirectoryPicker
     public string? FileFilter { get; init; }
 

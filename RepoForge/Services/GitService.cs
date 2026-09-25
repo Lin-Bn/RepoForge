@@ -202,4 +202,56 @@ public class GitService
             process?.Dispose();
         }
     }
+
+    // ── 分支枚举（供属性面板的 Branch 下拉使用） ────────────────────────────
+
+    /// <summary>一个分支（本地或远端跟踪）。</summary>
+    public sealed record GitBranch(string Name, bool IsCurrent);
+
+    /// <summary>
+    /// 列出仓库的本地分支与远端跟踪分支（按最近提交时间倒序）。
+    /// git 不可用 / 不是仓库 / 路径不存在时返回空列表。
+    /// </summary>
+    public static IReadOnlyList<GitBranch> ListBranches(string repoRoot)
+    {
+        if (string.IsNullOrWhiteSpace(repoRoot) || !Directory.Exists(repoRoot))
+            return [];
+
+        var lines = new List<string>();
+        // %(HEAD) 对当前分支输出 "*"，其余为空格 —— 一次调用同时拿到列表与当前分支
+        var ok = RunGitAsync(
+            repoRoot,
+            "for-each-ref --sort=-committerdate --format=\"%(HEAD)%(refname:short)\" refs/heads refs/remotes",
+            lines.Add,
+            CancellationToken.None).GetAwaiter().GetResult();
+
+        return ok ? ParseBranches(lines) : [];
+    }
+
+    /// <summary>
+    /// 解析 <c>for-each-ref --format="%(HEAD)%(refname:short)"</c> 的输出。
+    /// 行首 <c>*</c> 表示当前分支；过滤 <c>origin/HEAD</c> 这类符号引用与空行。
+    /// </summary>
+    internal static IReadOnlyList<GitBranch> ParseBranches(IEnumerable<string> lines)
+    {
+        var branches = new List<GitBranch>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var raw in lines)
+        {
+            var line = raw?.Trim();
+            if (string.IsNullOrEmpty(line)) continue;
+
+            var isCurrent = line.StartsWith('*');
+            var name = isCurrent ? line[1..].Trim() : line;
+            if (name.Length == 0) continue;
+
+            // origin/HEAD 之类的符号引用不是可用分支
+            if (name.EndsWith("/HEAD", StringComparison.OrdinalIgnoreCase)) continue;
+
+            if (seen.Add(name)) branches.Add(new GitBranch(name, isCurrent));
+        }
+
+        return branches;
+    }
 }
