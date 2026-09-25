@@ -262,23 +262,6 @@ public class PipelineCanvasViewModel : ViewModelBase
         }
     }
 
-    public void BrowseAndLoadScript()
-    {
-        if (_selectedNode == null) return;
-
-        var dlg = new Microsoft.Win32.OpenFileDialog
-        {
-            Title = "Select Script File",
-            Filter = "Script files (*.bat;*.cmd;*.ps1;*.py;*.sh;*.exe)|*.bat;*.cmd;*.ps1;*.py;*.sh;*.exe|All files (*.*)|*.*"
-        };
-
-        if (dlg.ShowDialog() == true)
-        {
-            _selectedNode.ScriptPath = dlg.FileName;
-            _selectedNode.DisplayName = System.IO.Path.GetFileNameWithoutExtension(dlg.FileName);
-        }
-    }
-
     public void BrowseVersionFile()
     {
         if (_selectedNode == null) return;
@@ -490,6 +473,9 @@ public class PipelineCanvasViewModel : ViewModelBase
         ViewportY = model.ViewportY;
         Zoom = model.ViewportZoom;
         TemplateName = model.TemplateName;
+
+        // 旧模板（扁平字段、无 Config）自动升级为 Config 驱动；未迁移的 Kind 保持原样
+        LegacyNodeUpgrader.UpgradeAll(Nodes, _nodeTypes);
     }
 
     public string SerializeToJson()

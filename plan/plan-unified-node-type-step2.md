@@ -89,7 +89,7 @@ IReadOnlyList<PipelineNodeKind> AliasKinds => [];
 | 1 | `GitPushNodeConfig` **缺 `TagName`** | `GitPushNodeParams.TagName` 被用（push tag），但 Config 里没有该字段 → 迁移后 `PushTags=true` 的分支永远不执行 | ✅ **补** `string? TagName` |
 | 2 | `GitNodeConfig.Prune` | `GitNode` 里硬编码 `fetch --prune`，`Prune` 字段完全没用 | ✅ 接进 args：`fetch` 时 `Prune ? "--prune" : ""` |
 | 3 | `GitNodeConfig.TimeoutSeconds` | `GitNodeParams` 无此字段、`GitService.RunGitAsync` 无超时 → 完全没用 | ✅ **实现超时**：`GitNodeParams.TimeoutSeconds` + 链接 CTS + `CancelAfter` + 超时杀进程并输出提示（与 MSBuild 同构） |
-| 4 | `ScriptNodeConfig.Arguments`（`string?`） | `ScriptService` 按 `ScriptEntry.Arguments[configuration]` 取值（`Dictionary<string,string>`，键是 `"Debug\|Any CPU"`）→ 类型对不上 | ✅ **改为 `Dictionary<string,string>`**，面板用现有 `KeyValuePairs` 控件（键 = 配置名，值 = 参数） |
+| 4 | `ScriptNodeConfig.Arguments`（`string?`） | `ScriptService` 按 `ScriptEntry.Arguments[configuration]` 取值（`Dictionary<string,string>`，键是 `"Debug\|Any CPU"`）→ 类型对不上 | ⚠️ **实施中修正**：`PropertyValueType.KeyValuePairs` 只有枚举声明、**无任何实现**（面板会当 TextBox 并在写回时抛 `ArgumentException`）。故批次 1 保留 `string?`，`CreateNode` 合成脚本项时把它映到**当前配置键**上；字典化 + 补 `KeyValuePairs` 控件留作独立任务（顺带修掉那个潜伏崩溃点） |
 | 5 | `ScriptNodeConfig.WorkingDirectory` / `TimeoutSeconds` / `ContinueOnFailure` | `ScriptService` **均不支持**（WorkingDirectory 由脚本自身目录决定；无超时；无 continue-on-failure） | ✅ **本轮删除这 3 个字段**，避免"设了不生效"；需要时另开任务实现 |
 | 6 | `VersionSaveNodeConfig.Major/Minor/Patch`（默认 `0/0/1`） | 编辑器路径原来传 `TargetVersion = null`（用各 repo 现值），只有程序化路径才指定 → 无法区分"未指定"与"指定 0" | ✅ 改为 **`int?` 三件套**；三者都有值才覆写 `RepoVersionInfo` |
 | 7 | `VersionSaveNodeConfig.TagPrefix`（默认 `"V"`） | `RepoVersionInfo.TagName` 硬编码 `$"V{Major}.{Minor}.{Patch}"` | ✅ **从 Config 删除**（不牵连 VersionManager 的版本列表 UI） |
@@ -259,7 +259,7 @@ Git 批涉及 D1/D7 两个最难的决策；Version 批最简单但依赖 D4-6/7
 | **D1** Kind 一型多 Kind | ✅ 加 `INodeType.AliasKinds`，`Git` 覆盖 `GitPull`/`GitFetch` | `INodeType` + `NodeTypeCatalog` |
 | **D2** 老模板兼容 | ✅ 载入时「扁平字段 → 合成 Config」，自动升级 | `PipelineCanvasViewModel.FromModel` + 新增 `LegacyNodeConfigMapper` |
 | **D4-3** `Git.TimeoutSeconds` | ✅ 实现超时（`GitService.RunGitAsync` 加超时 + 杀进程） | `GitNode` / `GitNodeParams` / `GitService` |
-| **D4-4** `Script.Arguments` | ✅ 改 `Dictionary<string,string>`（`KeyValuePairs` 控件） | `ScriptNodeConfig` + `ScriptNode` + 面板 |
+| **D4-4** `Script.Arguments` | ⚠️ 修正为：保留 `string?`，合成脚本项时映到当前配置键（`KeyValuePairs` 控件不存在） | `ScriptNodeConfig` + `ScriptNodeType.Synthesize` |
 | **D4-5** Script 三个未支持字段 | ✅ 删除 | `ScriptNodeConfig` |
 | **D4-6** `VersionSave` 版本号 | ✅ 改 `int?` 三件套，全填才覆写 | `VersionSaveNodeConfig` + `VersionNodeType` |
 | **D4-7** `VersionSave.TagPrefix` | ✅ 删除字段 | `VersionSaveNodeConfig` |
@@ -270,7 +270,34 @@ Git 批涉及 D1/D7 两个最难的决策；Version 批最简单但依赖 D4-6/7
 
 | 批次 | 内容 | 状态 | commit |
 |---|---|---|---|
-| 1 | Script | ⬜ 未开始 | — |
+| 1 | Script | ✅ 完成 | `本次` |
 | 2 | Git 系列（4 个类型） | ⬜ 未开始 | — |
 | 3 | Version 系列（3 个类型） | ⬜ 未开始 | — |
 | 4 | 收尾清理 | ⬜ 未开始 | — |
+
+### 批次 1 交付明细（Script）
+
+**新增**
+- `Plugins/Script/ScriptNodeType.cs` —— 元数据 / 默认配置 / 参数面板 / 校验 / `GetNodeTitle` /
+  `MigrateLegacy` / `CreateNode`（编辑器与程序化两条分支）
+- `Pipeline/LegacyNodeUpgrader.cs` —— 按 Kind 找节点类型，委托 `INodeType.MigrateLegacy`
+- `Tests/ScriptNodeTypeTests.cs`（19）、`Tests/LegacyNodeUpgraderTests.cs`（7）
+
+**修改**
+- `INodeType` 新增可选钩子 `MigrateLegacy(PipelineNodeModel)`
+- `ScriptNodeConfig`：删除 `WorkingDirectory` / `TimeoutSeconds` / `ContinueOnFailure`；
+  新增 `List<string> ProjectPaths`（程序化键列表，**不暴露给面板**）；校验改为「有 ProjectPaths 时无需 ScriptPath」
+- `MSBuildNodeType.MigrateLegacy` —— **顺带修复一个已经存在的回归**：Step 1 删掉 MSBuild 的
+  legacy 分支后，旧模板的 MSBuild 节点（无 `Config`）会静默变成「不可执行节点」
+- `ScriptNode` / `ScriptNodeParams` → `internal`；`ScriptPlugin` 改注册节点类型
+- `PipelineCanvasViewModel.FromModel` → 载入后 `LegacyNodeUpgrader.UpgradeAll`
+- `MainViewModel.BuildAsync` 的 Scripts stage → `ScriptNodeType.CreateNode`
+- `ParameterItemViewModel.Value` setter → 拒绝向 `string/int/double/bool` 之外的类型写回
+  （防止把面板上的文本写进集合属性而抛 `ArgumentException`）
+
+**删除**
+- `Plugins/Script/ScriptNodeFactory.cs`、`PipelineWindowViewModel.CreateScriptNode` 与 switch 分支、
+  `NodePropertiesPanel.xaml` 的 Script 手写段、`OnBrowseScriptClick`、`BrowseAndLoadScript`
+
+**测试**：`PluginHostingTests` 中「未迁移节点仍用工厂」的用例改用 `GitPlugin` / `VersionPlugin`
+（Script 已迁移，不再是「未迁移」样本）

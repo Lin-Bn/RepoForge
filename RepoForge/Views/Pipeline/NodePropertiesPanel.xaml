@@ -202,43 +202,6 @@
                                  Margin="0,0,0,8" Padding="4,3"/>
                     </StackPanel>
 
-                    <!-- ========== Script ========== -->
-                    <StackPanel>
-                        <StackPanel.Style>
-                            <Style TargetType="StackPanel">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding SelectedNode.Kind}" Value="Script">
-                                        <Setter Property="Visibility" Value="Visible"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                                <Setter Property="Visibility" Value="Collapsed"/>
-                            </Style>
-                        </StackPanel.Style>
-
-                        <!-- Script Path + Browse -->
-                        <TextBlock Text="Script Path" FontSize="11" Foreground="#555" Margin="0,0,0,2"/>
-                        <Grid Margin="0,0,0,8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="4"/>
-                                <ColumnDefinition Width="28"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBox Grid.Column="0" Padding="4,3"
-                                     Text="{Binding SelectedNode.ScriptPath, UpdateSourceTrigger=PropertyChanged}"
-                                     ToolTip="Path to script file (.bat, .ps1, .py, .sh, .exe, ...)"/>
-                            <Button Grid.Column="2" Content="…" Width="28" Height="26"
-                                    FontWeight="Bold" ToolTip="Browse for script file"
-                                    Click="OnBrowseScriptClick"/>
-                        </Grid>
-
-                        <!-- Arguments -->
-                        <TextBlock Text="Arguments" FontSize="11" Foreground="#555" Margin="0,0,0,2"/>
-                        <TextBox Text="{Binding SelectedNode.ScriptArgs, UpdateSourceTrigger=PropertyChanged}"
-                                 Margin="0,0,0,8" Padding="4,3"
-                                 ToolTip="Arguments passed to the script"/>
-
-                    </StackPanel>
-
                     <!-- ========== VersionSave / Version ========== -->
                     <StackPanel>
                         <StackPanel.Style>

@@ -3,6 +3,7 @@ using System.Windows;
 using RepoForge.Models.Pipeline;
 using RepoForge.Pipeline;
 using RepoForge.Plugins.Build;
+using RepoForge.Plugins.Script;
 using RepoForge.Services;
 using RepoForge.ViewModels.Pipeline;
 
@@ -84,7 +85,7 @@ public class PanelRenderDiagnosticTests
             {
                 new MSBuildNodeType(new BuildService())
             }));
-            canvas.AddNode(PipelineNodeKind.Script, 0, 0);   // 未迁移 → 手写面板段
+            canvas.AddNode(PipelineNodeKind.Git, 0, 0);   // 未迁移 → 手写面板段
 
             var panel = new RepoForge.Views.Pipeline.NodePropertiesPanel { DataContext = canvas };
             var host = new Window { Content = panel, Width = 300, Height = 700, ShowActivated = false };
@@ -93,6 +94,46 @@ public class PanelRenderDiagnosticTests
             host.UpdateLayout();
             panel.UpdateLayout();
             host.Close();
+        });
+    }
+
+    [TestMethod]
+    public void Panel_WithScriptNodeSelected_RendersWithoutRecursion()
+    {
+        RunOnSta(() =>
+        {
+            var canvas = new PipelineCanvasViewModel();
+            canvas.SetNodeTypes(new NodeTypeCatalog(new INodeType[]
+            {
+                new ScriptNodeType()
+            }));
+
+            // Script 已迁移 → 走数据驱动面板
+            var node = canvas.AddNode(PipelineNodeKind.Script, 0, 0);
+            Assert.IsTrue(canvas.HasDataDrivenParams);
+
+            var cfg = (ScriptNodeConfig)node.Config!;
+            cfg.ScriptPath = @"C:\repo\tools\build.ps1";
+            cfg.Arguments = "--fast";
+
+            var panel = new RepoForge.Views.Pipeline.NodePropertiesPanel { DataContext = canvas };
+            var host = new Window
+            {
+                Content = panel,
+                Width = 300,
+                Height = 700,
+                ShowActivated = false
+            };
+
+            host.Show();
+            host.UpdateLayout();
+            panel.UpdateLayout();
+            host.Close();
+
+            // 渲染过程不得改写配置（防止绑定把 null / 默认值写回）
+            Assert.AreEqual(@"C:\repo\tools\build.ps1", cfg.ScriptPath,
+                "ScriptPath 被绑定写回破坏。");
+            Assert.AreEqual("--fast", cfg.Arguments, "Arguments 被绑定写回破坏。");
         });
     }
 }

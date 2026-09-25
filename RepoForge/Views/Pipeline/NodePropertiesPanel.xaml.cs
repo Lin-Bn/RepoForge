@@ -17,11 +17,6 @@ public partial class NodePropertiesPanel : UserControl
         VM.BrowseAndLoadProject();
     }
 
-    private void OnBrowseScriptClick(object sender, System.Windows.RoutedEventArgs e)
-    {
-        VM.BrowseAndLoadScript();
-    }
-
     private void OnBrowseVersionFileClick(object sender, System.Windows.RoutedEventArgs e)
     {
         VM.BrowseVersionFile();

@@ -3,7 +3,9 @@ using RepoForge.Models.Pipeline;
 using RepoForge.Pipeline;
 using RepoForge.Plugins;
 using RepoForge.Plugins.Build;
+using RepoForge.Plugins.Git;
 using RepoForge.Plugins.Script;
+using RepoForge.Plugins.Version;
 using RepoForge.Services;
 
 namespace RepoForge.Tests;
@@ -80,11 +82,11 @@ public class PluginHostingTests
     {
         var loader = new PluginLoader();
 
-        loader.Register(new ScriptPlugin());
+        loader.Register(new GitPlugin());
 
-        Assert.IsNotNull(loader.GetFactory<ScriptNodeParams>("Script"),
+        Assert.IsNotNull(loader.GetFactory<GitPullNodeParams>("GitPull"),
             "尚未迁移到 INodeType 的节点应仍可通过工厂注册。");
-        Assert.AreEqual(0, loader.NodeTypes.Count, "Script 尚未迁移，不应产生节点类型。");
+        Assert.AreEqual(0, loader.NodeTypes.Count, "Git 尚未迁移，不应产生节点类型。");
     }
 
     [TestMethod]
@@ -93,10 +95,14 @@ public class PluginHostingTests
         var loader = new PluginLoader();
 
         loader.Register(new BuildPlugin(new BuildService()));   // 已迁移：INodeType
-        loader.Register(new ScriptPlugin());                     // 未迁移：Factory
+        loader.Register(new ScriptPlugin());                     // 已迁移：INodeType
+        loader.Register(new GitPlugin());                        // 未迁移：Factory
+        loader.Register(new VersionPlugin());                    // 未迁移：Factory
 
         Assert.IsNotNull(loader.GetNodeType("MSBuild"));
-        Assert.IsNotNull(loader.GetFactory<ScriptNodeParams>("Script"));
+        Assert.IsNotNull(loader.GetNodeType("Script"));
+        Assert.IsNotNull(loader.GetFactory<GitPullNodeParams>("GitPull"));
+        Assert.IsNotNull(loader.GetFactory<VersionReadNodeParams>("VersionRead"));
     }
 
     // ── 外部 DLL 扫描的健壮性 ────────────────────────────────────────────────

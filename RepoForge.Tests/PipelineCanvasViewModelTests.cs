@@ -1,6 +1,8 @@
+using System.Text.Json;
 using RepoForge.Models.Pipeline;
 using RepoForge.Pipeline;
 using RepoForge.Plugins.Build;
+using RepoForge.Plugins.Script;
 using RepoForge.Services;
 using RepoForge.ViewModels.Pipeline;
 
@@ -19,6 +21,17 @@ public class PipelineCanvasViewModelTests
         vm.SetNodeTypes(new NodeTypeCatalog(new INodeType[]
         {
             new MSBuildNodeType(new BuildService())
+        }));
+        return vm;
+    }
+
+    private static PipelineCanvasViewModel CanvasWithMsBuildAndScript()
+    {
+        var vm = new PipelineCanvasViewModel();
+        vm.SetNodeTypes(new NodeTypeCatalog(new INodeType[]
+        {
+            new MSBuildNodeType(new BuildService()),
+            new ScriptNodeType()
         }));
         return vm;
     }
@@ -204,4 +217,93 @@ public class PipelineCanvasViewModelTests
         => vm.SelectedParameterGroups
             .SelectMany(g => g.Parameters)
             .Single(p => p.Key == nameof(MSBuildNodeConfig.ProjectPath));
+
+    // ── Script 迁移后的画布集成 ──────────────────────────────────────────────
+
+    [TestMethod]
+    public void Toolbox_IncludesScriptFromCatalog()
+    {
+        var vm = CanvasWithMsBuildAndScript();
+
+        var item = vm.ToolboxItems.First(t => t.Kind == PipelineNodeKind.Script);
+        Assert.AreEqual("Script", item.Label, "Script 条目应来自节点目录而非内置回退。");
+    }
+
+    [TestMethod]
+    public void AddNode_ScriptKind_AttachesScriptConfig()
+    {
+        var vm = CanvasWithMsBuildAndScript();
+
+        var node = vm.AddNode(PipelineNodeKind.Script, 0, 0);
+
+        Assert.IsTrue(node.HasConfig);
+        Assert.IsNotNull(node.Config as ScriptNodeConfig);
+        Assert.IsTrue(vm.HasDataDrivenParams, "Script 应改为数据驱动参数面板。");
+        Assert.AreEqual(0, vm.SelectedParameterGroups
+            .SelectMany(g => g.Parameters)
+            .Count(p => p.Key == nameof(ScriptNodeConfig.ProjectPaths)),
+            "程序化专用的 ProjectPaths 不应出现在面板上。");
+    }
+
+    [TestMethod]
+    public void AddNode_ScriptKind_EditingScriptPath_RenamesNode()
+    {
+        var vm = CanvasWithMsBuildAndScript();
+        var node = vm.AddNode(PipelineNodeKind.Script, 0, 0);
+
+        var scriptPath = vm.SelectedParameterGroups
+            .SelectMany(g => g.Parameters)
+            .Single(p => p.Key == nameof(ScriptNodeConfig.ScriptPath));
+        scriptPath.Value = @"C:\repo\tools\build-all.ps1";
+
+        Assert.AreEqual("build-all", node.DisplayName,
+            "选定脚本后画布节点标题应跟随脚本文件名。");
+    }
+
+    // ── 旧模板载入：自动升级为 Config 驱动 ──────────────────────────────────
+
+    [TestMethod]
+    public void LoadLegacyTemplate_UpgradesFlatFieldNodesToConfig()
+    {
+        var vm = CanvasWithMsBuildAndScript();
+
+        // 模拟 Step 1 之前的模板：只有扁平字段，没有 Config
+        var legacy = new PipelineCanvasModel
+        {
+            Nodes =
+            [
+                new PipelineNodeModel
+                {
+                    Kind = PipelineNodeKind.MSBuild,
+                    DisplayName = "MSBuild",
+                    ProjectName = @"C:\repo\App\App.csproj"
+                },
+                new PipelineNodeModel
+                {
+                    Kind = PipelineNodeKind.Script,
+                    DisplayName = "Run Script",
+                    ScriptPath = @"C:\repo\tools\build.ps1",
+                    ScriptArgs = "--fast"
+                },
+                new PipelineNodeModel
+                {
+                    Kind = PipelineNodeKind.Git,
+                    DisplayName = "Git",
+                    RepoRoot = @"C:\repo"
+                }
+            ]
+        };
+
+        vm.DeserializeFromJson(JsonSerializer.Serialize(legacy));
+
+        Assert.IsTrue(vm.Nodes[0].HasConfig, "旧 MSBuild 节点应被升级。");
+        Assert.IsTrue(vm.Nodes[1].HasConfig, "旧 Script 节点应被升级。");
+        Assert.AreEqual("--fast", ((ScriptNodeConfig)vm.Nodes[1].Config!).Arguments);
+        Assert.IsFalse(vm.Nodes[2].HasConfig, "尚未迁移的 Git 节点应保持原样。");
+
+        // 升级后参数面板应立即可用
+        vm.SelectedNode = vm.Nodes[1];
+        Assert.IsTrue(vm.HasDataDrivenParams);
+        Assert.IsTrue(vm.SelectedParameterGroups.Count > 0);
+    }
 }

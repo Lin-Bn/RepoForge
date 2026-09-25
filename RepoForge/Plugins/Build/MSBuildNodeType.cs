@@ -180,6 +180,22 @@ public sealed class MSBuildNodeType : INodeType
         return Path.GetFileNameWithoutExtension(cfg.ProjectPath.Trim());
     }
 
+    /// <summary>
+    /// 旧模板升级：Step 1 之前 MSBuild 节点的配置存放在 <see cref="PipelineNodeModel"/> 的扁平字段上。
+    /// 不升级会导致这类模板变成「无 Config」节点 —— 而 MSBuild 已不再有 legacy 兜底分支。
+    /// </summary>
+    public NodeConfig? MigrateLegacy(PipelineNodeModel node) => new MSBuildNodeConfig
+    {
+        NodeTypeId = TypeId,
+        ProjectPath = node.ProjectName ?? string.Empty,
+        Configuration = string.IsNullOrWhiteSpace(node.Configuration) ? "Debug" : node.Configuration,
+        Platform = node.Platform,
+        Target = string.IsNullOrWhiteSpace(node.Target) ? "Build" : node.Target,
+        ExtraArguments = node.ExtraArgs,
+        Verbosity = string.IsNullOrWhiteSpace(node.Verbosity) ? "minimal" : node.Verbosity,
+        TimeoutSeconds = node.TimeoutSeconds > 0 ? node.TimeoutSeconds : 300
+    };
+
     // ── 动态选项：Configuration / Platform 由所选工程文件解析（不写死） ──────
 
     private sealed record ProjectOptions(

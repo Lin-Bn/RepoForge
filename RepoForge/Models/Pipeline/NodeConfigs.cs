@@ -146,14 +146,27 @@ public sealed class GitPushNodeConfig : NodeConfig
 
 public sealed class ScriptNodeConfig : NodeConfig
 {
+    /// <summary>脚本文件路径（编辑器路径下由用户选择）。</summary>
     public string ScriptPath { get; set; } = string.Empty;
+
+    /// <summary>
+    /// 追加到脚本命令行的参数。编辑器路径下会映射到合成脚本项的**当前配置**键上
+    /// （<see cref="ScriptEntry.Arguments"/> 是按配置名索引的字典）。
+    /// </summary>
     public string? Arguments { get; set; }
-    public string? WorkingDirectory { get; set; }
-    public bool ContinueOnFailure { get; set; }
-    public int TimeoutSeconds { get; set; } = 600;
+
+    /// <summary>
+    /// 程序化编排专用：参与执行的项目文件路径（键，由 <c>NodeCreationContext.ResolveProject</c> 解析）。
+    /// 非空时脚本来自各项目自身的 <see cref="ProjectItem.Scripts"/>，忽略 <see cref="ScriptPath"/>。
+    /// **不作为面板参数暴露**（集合类型无法由当前参数面板编辑）。
+    /// </summary>
+    public List<string> ProjectPaths { get; set; } = [];
 
     public override ValidationResult Validate()
     {
+        // 程序化路径：脚本来自身已配置好的项目，无需 ScriptPath
+        if (ProjectPaths.Count > 0) return ValidationResult.Ok();
+
         if (string.IsNullOrWhiteSpace(ScriptPath))
             return ValidationResult.Fail("Script path is required.");
         return ValidationResult.Ok();
@@ -164,9 +177,7 @@ public sealed class ScriptNodeConfig : NodeConfig
         NodeTypeId = NodeTypeId,
         ScriptPath = ScriptPath,
         Arguments = Arguments,
-        WorkingDirectory = WorkingDirectory,
-        ContinueOnFailure = ContinueOnFailure,
-        TimeoutSeconds = TimeoutSeconds
+        ProjectPaths = [.. ProjectPaths]
     };
 }
 

@@ -263,6 +263,12 @@ public sealed class ParameterItemViewModel : ViewModelBase
 
             var target = Nullable.GetUnderlyingType(_property.PropertyType) ?? _property.PropertyType;
 
+            // 集合 / 字典等复合类型不支持经面板编辑：强行写回会抛 ArgumentException。
+            // 这类参数不应出现在 ParameterGroups 中（例如 ScriptNodeConfig.ProjectPaths 只在程序化路径使用）。
+            if (target != typeof(string) && target != typeof(int) &&
+                target != typeof(double) && target != typeof(bool))
+                return;
+
             object? converted;
             if (target == typeof(int))
                 converted = int.TryParse(value, out var i) ? i : (Def.DefaultValue is int d ? d : 0);

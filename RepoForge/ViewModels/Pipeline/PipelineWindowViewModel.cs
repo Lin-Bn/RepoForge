@@ -251,7 +251,6 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
                 PipelineNodeKind.GitCommit => CreateGitCommitNode(model),
                 PipelineNodeKind.GitTag => CreateGitTagNode(model),
                 PipelineNodeKind.GitPush => CreateGitPushNode(model),
-                PipelineNodeKind.Script => CreateScriptNode(model),
                 PipelineNodeKind.VersionSave or PipelineNodeKind.Version => CreateVersionSaveNode(model),
                 PipelineNodeKind.VersionRead => CreateVersionReadNode(model),
                 PipelineNodeKind.VersionBump => CreateVersionBumpNode(model),
@@ -339,20 +338,6 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
             TagName = model.VersionTagName,
             PushTags = true,
             OnOutput = msg => AppendOutput($"[{model.DisplayName}] {msg}")
-        });
-    }
-
-    private IPipelineNode CreateScriptNode(PipelineNodeModel model)
-    {
-        if (string.IsNullOrWhiteSpace(model.ScriptPath))
-            throw new InvalidOperationException("Script path not specified.");
-        var factory = _pluginLoader.GetFactory<ScriptNodeParams>("Script")!;
-        var project = new ProjectItem { Name = model.DisplayName };
-        var script = new ScriptEntry { Name = model.DisplayName, ScriptPath = model.ScriptPath, RunAfterBuild = true };
-        return factory.Create(new ScriptNodeParams
-        {
-            ProjectScripts = [(project, (IReadOnlyList<ScriptEntry>)[script])],
-            OnProjectScriptOutput = (msg, _) => AppendOutput($"[{model.DisplayName}] {msg}")
         });
     }
 

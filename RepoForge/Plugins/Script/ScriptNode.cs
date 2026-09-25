@@ -5,9 +5,9 @@ using RepoForge.Services;
 namespace RepoForge.Plugins.Script;
 
 /// <summary>
-/// ScriptNode 的构造参数。
+/// ScriptNode 的构造参数。由 <see cref="ScriptNodeType"/> 组装，不再作为对外注册单元。
 /// </summary>
-public sealed class ScriptNodeParams
+internal sealed class ScriptNodeParams
 {
     /// <summary>要执行的项目及其脚本列表。</summary>
     public required IReadOnlyList<(ProjectItem Project, IReadOnlyList<ScriptEntry> Scripts)> ProjectScripts { get; init; }
@@ -22,7 +22,7 @@ public sealed class ScriptNodeParams
 /// <summary>
 /// 内置 Script 节点：为多个项目各自顺序执行其脚本列表。
 /// </summary>
-public sealed class ScriptNode : IPipelineNode, IOperationTypeProvider, IStepNamesProvider
+internal sealed class ScriptNode : IPipelineNode, IOperationTypeProvider, IStepNamesProvider
 {
     private readonly ScriptNodeParams _params;
 

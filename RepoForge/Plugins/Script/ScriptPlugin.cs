@@ -1,7 +1,7 @@
 namespace RepoForge.Plugins.Script;
 
 /// <summary>
-/// 内置 Script 插件。向宿主注册 ScriptNodeFactory。
+/// 内置 Script 插件。向宿主注册 <see cref="ScriptNodeType"/>。
 /// </summary>
 public sealed class ScriptPlugin : IPlugin
 {
@@ -10,6 +10,6 @@ public sealed class ScriptPlugin : IPlugin
 
     public void Activate(IPluginRegistry registry)
     {
-        registry.RegisterFactory(new ScriptNodeFactory());
+        registry.RegisterNodeType(new ScriptNodeType());
     }
 }

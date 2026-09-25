@@ -405,7 +405,8 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         // 构建阶段列表
         var buildNodeType = _nodeTypes.Get(MSBuildNodeType.TypeId)
             ?? throw new InvalidOperationException($"节点类型 '{MSBuildNodeType.TypeId}' 未注册。");
-        var scriptFactory = _pluginLoader.GetFactory<ScriptNodeParams>("Script")!;
+        var scriptNodeType = _nodeTypes.Get(ScriptNodeType.TypeId)
+            ?? throw new InvalidOperationException($"节点类型 '{ScriptNodeType.TypeId}' 未注册。");
         var buildContext = new NodeCreationContext
         {
             OnOutput = AppendOutput,
@@ -450,18 +451,11 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
 
         if (scriptsOnly.Count > 0)
         {
-            var scriptProjectEntries = scriptsOnly.Select(p =>
-                ((ProjectItem)p,
-                 (IReadOnlyList<ScriptEntry>)p.Scripts
-                    .Where(s => s.RunAfterBuild && !string.IsNullOrWhiteSpace(s.ScriptPath))
-                    .ToList()))
-                .ToList();
-
-            var scriptNode = scriptFactory.Create(new ScriptNodeParams
+            var scriptNode = scriptNodeType.CreateNode(new ScriptNodeConfig
             {
-                ProjectScripts = scriptProjectEntries,
-                OnProjectScriptOutput = AppendProjectScriptOutput
-            });
+                NodeTypeId = ScriptNodeType.TypeId,
+                ProjectPaths = [.. scriptsOnly.Select(p => p.FilePath)]
+            }, buildContext);
             stages.Add(new PipelineStage("Scripts", [scriptNode]));
         }
 

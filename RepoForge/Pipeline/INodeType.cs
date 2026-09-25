@@ -47,6 +47,12 @@ public interface INodeType
     /// </summary>
     string? GetNodeTitle(NodeConfig config) => null;
 
+    /// <summary>
+    /// 可选：把 Step 1 之前的「扁平字段」旧模板节点转成本类型的配置（旧模板自动升级）。
+    /// 返回 <c>null</c> 表示该 Kind 尚未迁移或不支持升级，宿主会保留其既有兜底路径。
+    /// </summary>
+    NodeConfig? MigrateLegacy(PipelineNodeModel node) => null;
+
     /// <summary>校验配置是否可执行。</summary>
     ValidationResult Validate(NodeConfig config);
 
