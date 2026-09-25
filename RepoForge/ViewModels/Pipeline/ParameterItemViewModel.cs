@@ -230,6 +230,9 @@ public sealed class ParameterItemViewModel : ViewModelBase
             // 项源已就地变化：重新通知选中项，让 ComboBox 按实例重新匹配（确定性恢复选中）
             OnPropertyChanged(nameof(IsOptions));
             OnPropertyChanged(nameof(SelectedOption));
+            // IsText 是由 IsOptions 派生的 —— 少了这条通知，选项从空变为非空时
+            // 文本框与下拉框会同时可见（旧文本框不会自行隐藏）
+            OnPropertyChanged(nameof(IsText));
 
             // 目标等变化后：可见性与多选状态都需重算
             RefreshVisibility();

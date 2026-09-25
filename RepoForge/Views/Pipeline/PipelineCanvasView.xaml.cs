@@ -107,6 +107,18 @@ public partial class PipelineCanvasView : UserControl
     {
         Keyboard.Focus(this);
 
+        // Ctrl+左键点边 = 删除该边。
+        // **必须在这里**（Preview/隧道阶段）处理：下面每条分支都会 Mouse.Capture + e.Handled = true，
+        // 而 WPF 的派发规则是「隧道事件被标记 Handled 后，配对的气泡事件根本不会派发」——
+        // 挂在边的 Path 上的 MouseDown 处理器永远等不到事件。
+        if (EdgeIdToDelete(Keyboard.IsKeyDown(Key.LeftCtrl) || Keyboard.IsKeyDown(Key.RightCtrl), e.OriginalSource) is { } edgeId)
+        {
+            VM.DeleteEdge(edgeId);
+            UpdateEdges();
+            e.Handled = true;
+            return;
+        }
+
         var screen = ToScreen(e);
         var canvas = ToCanvas(e);
         _lastMouseScreen = screen;
@@ -388,18 +400,28 @@ public partial class PipelineCanvasView : UserControl
                 IsHitTestVisible = true,
                 Tag = edge.Id
             };
-            path.MouseDown += (snd, arg) =>
+
+            // 2px 的曲线太难精准点中：额外叠一条透明粗线专门吃鼠标事件
+            // （点击由 OnCanvasMouseDown 在 Preview 阶段接住 —— 见那里的注释）
+            var hitArea = new Path
             {
-                if (Keyboard.IsKeyDown(Key.LeftCtrl))
-                {
-                    VM.DeleteEdge(edge.Id);
-                    UpdateEdges();
-                    arg.Handled = true;
-                }
+                Stroke = Brushes.Transparent,
+                StrokeThickness = 12,
+                Data = path.Data,
+                Tag = edge.Id
             };
+
             EdgesCanvas.Children.Add(path);
+            EdgesCanvas.Children.Add(hitArea);
         }
     }
+
+    /// <summary>
+    /// 命中元素是否是一条边（边的 Path 把 <see cref="PipelineEdgeModel.Id"/> 放在 <c>Tag</c> 上）。
+    /// 抽成纯函数是为了能在单测里验证（真实 Ctrl 键状态无法在单测里模拟）。
+    /// </summary>
+    internal static string? EdgeIdToDelete(bool ctrlPressed, object? originalSource)
+        => ctrlPressed && originalSource is Path { Tag: string id } ? id : null;
 
     private static double Distance(Point a, Point b)
         => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));

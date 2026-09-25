@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
+using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Input;
@@ -257,10 +258,21 @@ public class PipelineCanvasViewModel : ViewModelBase
 
     // ── Topological order from edges ────────────────────────────────────────
 
-    public List<List<PipelineNodeModel>> TopologicalStages()
+    public List<List<PipelineNodeModel>> TopologicalStages() => TopologicalStages(out _);
+
+    /// <summary>
+    /// 按连线做拓扑分层。
+    /// <paramref name="unordered"/> 返回**因循环依赖（或依赖了环中节点）而无法排序**的节点。
+    /// </summary>
+    /// <remarks>
+    /// 旧实现把这类节点当作「没连线」直接插到第 0 阶段，会让它们先于自己的依赖执行；
+    /// 现在交给调用方明确报错，绝不静默改变执行顺序。
+    /// </remarks>
+    public List<List<PipelineNodeModel>> TopologicalStages(out List<PipelineNodeModel> unordered)
     {
         if (Edges.Count == 0)
         {
+            unordered = [];
             return Nodes.Count > 0
                 ? [Nodes.ToList()]
                 : [];
@@ -307,12 +319,8 @@ public class PipelineCanvasViewModel : ViewModelBase
             queue = nextQueue;
         }
 
-        // Add any remaining nodes not connected by edges
-        var remaining = Nodes.Where(n => !processed.Contains(n.Id)).ToList();
-        if (remaining.Count > 0)
-        {
-            stages.Insert(0, remaining);
-        }
+        // 未被 Kahn 处理到的节点 = 存在循环依赖（或其上游有环）—— 位置无法确定，不得当成「无连线」前置
+        unordered = Nodes.Where(n => !processed.Contains(n.Id)).ToList();
 
         return stages;
     }
@@ -353,6 +361,18 @@ public class PipelineCanvasViewModel : ViewModelBase
 
     public void DeserializeFromJson(string json)
     {
+        // 先确认确实是流水线模板 **再** 动现有画布 ——
+        // 否则载入一个普通 JSON（projects.json 等）会把用户未保存的画布静默清空
+        using (var probe = JsonDocument.Parse(json))
+        {
+            if (probe.RootElement.ValueKind != JsonValueKind.Object ||
+                !probe.RootElement.TryGetProperty("Nodes", out var nodes) ||
+                nodes.ValueKind != JsonValueKind.Array)
+            {
+                throw new InvalidDataException("不是有效的流水线模板（缺少 Nodes 数组）。");
+            }
+        }
+
         var model = JsonSerializer.Deserialize<PipelineCanvasModel>(json);
         if (model != null) FromModel(model);
     }

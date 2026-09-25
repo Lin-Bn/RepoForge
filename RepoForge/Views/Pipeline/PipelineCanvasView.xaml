@@ -148,7 +148,9 @@
         </Grid.LayoutTransform>
 
         <!-- Edges layer (drawn imperatively in code-behind) -->
-        <Canvas x:Name="EdgesCanvas" IsHitTestVisible="False"/>
+        <!-- 不能设 IsHitTestVisible=False：父元素不可命中时子元素永远不可命中，Ctrl+Click 删连线会失效。
+             本层在节点层下方、且 Canvas 无 Background，因此不会遮挡画布的拖拽/右键。 -->
+        <Canvas x:Name="EdgesCanvas"/>
 
         <!-- Nodes layer -->
         <ItemsControl x:Name="NodesControl"

@@ -104,7 +104,18 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
             ClearSummaries();
             AppendOutput($"[INFO] Pipeline run started · {DateTime.Now:HH:mm:ss}");
 
-            var stages = Canvas.TopologicalStages();
+            var stages = Canvas.TopologicalStages(out var unordered);
+
+            // 循环依赖：位置无法确定。宁可拒绝运行，也不能按错误顺序执行
+            if (unordered.Count > 0)
+            {
+                AppendOutput($"[ERROR] 画布存在循环依赖，涉及 {unordered.Count} 个节点：" +
+                             string.Join("、", unordered.Select(n => n.DisplayName)));
+                AppendOutput("[ERROR] 请先断开形成环的连线，再运行。");
+                StatusText = "Cyclic dependency.";
+                return;
+            }
+
             if (stages.Count == 0)
             {
                 AppendOutput("[INFO] Canvas is empty — drag a node from the toolbox first.");
@@ -177,12 +188,17 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
 
             var definition = new PipelineDefinition("Pipeline", pipelineStages);
             using var cts = new CancellationTokenSource();
-            await _pipelineExecutor.RunAsync(definition, AppendOutput, cts.Token);
+            // 必须用 RunAsync 的返回值下结论：RunSuccess 为 null 的节点（校验不过被跳过、
+            // 或取消）在计数里既不是成功也不是失败，会把「什么都没跑成」显示成 “Done — 0 succeeded, 0 failed.”
+            bool succeeded = await _pipelineExecutor.RunAsync(definition, AppendOutput, cts.Token);
 
             int ok = Canvas.Nodes.Count(n => n.RunSuccess == true);
             int fail = Canvas.Nodes.Count(n => n.RunSuccess == false);
-            AppendOutput($"[INFO] Finished — {ok} succeeded, {fail} failed.");
-            StatusText = $"Done — {ok} succeeded, {fail} failed.";
+            int skipped = Canvas.Nodes.Count - ok - fail;
+            var verdict = succeeded ? "Done" : "Finished with failures";
+            var detail = $"{ok} succeeded, {fail} failed" + (skipped > 0 ? $", {skipped} skipped" : string.Empty);
+            AppendOutput($"[INFO] {verdict} — {detail}.");
+            StatusText = $"{verdict} — {detail}.";
         }
         catch (Exception ex)
         {
@@ -204,10 +220,18 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
             FileName = $"{Canvas.TemplateName}.pipeline",
             DefaultExt = ".pipeline.json"
         };
-        if (dlg.ShowDialog() == true)
+        if (dlg.ShowDialog() != true) return;
+
+        try
         {
             File.WriteAllText(dlg.FileName, Canvas.SerializeToJson(), System.Text.Encoding.UTF8);
             StatusText = $"Saved to {Path.GetFileName(dlg.FileName)}";
+        }
+        catch (Exception ex)
+        {
+            // 只读目录 / 被占用 / 权限不足等等：给出提示，不要让异常冒泡成「未处理异常」对话框
+            AppendOutput($"[ERROR] 保存失败：{ex.Message}");
+            StatusText = "Save failed.";
         }
     }
 
@@ -219,11 +243,18 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
             Filter = "Pipeline templates (*.pipeline.json)|*.pipeline.json|All files (*.*)|*.*",
             DefaultExt = ".pipeline.json"
         };
-        if (dlg.ShowDialog() == true)
+        if (dlg.ShowDialog() != true) return;
+
+        try
         {
-            var json = File.ReadAllText(dlg.FileName);
-            Canvas.DeserializeFromJson(json);
+            // 解析失败时 DeserializeFromJson 会抛异常，且**不会**动到现有画布
+            Canvas.DeserializeFromJson(File.ReadAllText(dlg.FileName));
             StatusText = $"Loaded — {Canvas.Nodes.Count} nodes, {Canvas.Edges.Count} connections.";
+        }
+        catch (Exception ex)
+        {
+            AppendOutput($"[ERROR] 载入失败：{ex.Message}");
+            StatusText = "Load failed — canvas unchanged.";
         }
     }
 
@@ -263,29 +294,55 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
     /// </summary>
     private NodeCreationContext BuildContext() => new() { OnOutput = AppendOutput };
 
+    /// <summary>
+    /// 输出行一律**排队**到 Dispatcher（没有 <see cref="Application"/> 时直接执行）。
+    /// 节点输出来自两条路径：进程输出回调（线程池）与流水线线程。原先 UI 线程上
+    /// 直接执行、其它线程排队，会让先发出的行反而后显示（FIFO 被打破）；统一排队才有序。
+    /// </summary>
     private void AppendOutput(string line)
     {
-        System.Windows.Application.Current.Dispatcher.BeginInvoke(
-            System.Windows.Threading.DispatcherPriority.Background,
-            new Action(() =>
-            {
-                lock (_outputLock) OutputLines.Add(OutputLine.From(line));
-            }));
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher == null)
+        {
+            lock (_outputLock) OutputLines.Add(OutputLine.From(line));
+            return;
+        }
+
+        dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,
+            () => { lock (_outputLock) OutputLines.Add(OutputLine.From(line)); });
+    }
+
+    /// <summary>
+    /// 在 UI 线程上执行动作。
+    /// 没有 <see cref="Application"/>（单元测试）或已在 UI 线程时直接执行，
+    /// 避免 <c>Application.Current</c> 为空时的 <see cref="NullReferenceException"/>。
+    /// </summary>
+    private static void OnUi(Action action)
+    {
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher == null || dispatcher.CheckAccess())
+        {
+            action();
+            return;
+        }
+
+        dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, action);
     }
 
     // ── IPipelineSummaryCallback ─────────────────────────────────────────
 
     private RunSummary? _currentRun;
     private PhaseSummary? _currentPhase;
-    private readonly Dictionary<string, TaskSummary> _activeTasks = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<(TaskSummary, string), StepSummary> _activeSteps = [];
+
+    // 并行阶段下摘要在工作线程上回调，必须用线程安全容器
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, TaskSummary> _activeTasks =
+        new(StringComparer.OrdinalIgnoreCase);
     private int _runCounter;
 
     private void ClearSummaries()
     {
         lock (_summaryLock) SummaryEntries.Clear();
         _activeTasks.Clear();
-        _activeSteps.Clear();
         _currentRun = null;
         _currentPhase = null;
     }
@@ -314,47 +371,47 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
         lock (_summaryLock) phase.Tasks.Add(task);
         _activeTasks[nodeName] = task;
 
-        Application.Current.Dispatcher.BeginInvoke(
-            System.Windows.Threading.DispatcherPriority.Background,
-            new Action(() =>
-            {
-                var canvasNode = Canvas.Nodes.FirstOrDefault(n => n.DisplayName == nodeName);
-                if (canvasNode != null) { canvasNode.IsRunning = true; canvasNode.RunSuccess = null; }
-            }));
+        SetCanvasRunState(nodeName, isRunning: true, runSuccess: null);
 
         return task;
     }
 
     void IPipelineSummaryCallback.OnStepStatus(TaskSummary task, string stepName, OperationStatus status) { }
+
     void IPipelineSummaryCallback.OnNodeComplete(TaskSummary task, bool success)
     {
-        _activeTasks.Remove(task.TaskLabel);
+        _activeTasks.TryRemove(task.TaskLabel, out _);
         task.Complete(success);
-        Application.Current.Dispatcher.BeginInvoke(
-            System.Windows.Threading.DispatcherPriority.Background,
-            new Action(() =>
-            {
-                var canvasNode = Canvas.Nodes.FirstOrDefault(n => n.DisplayName == task.TaskLabel);
-                if (canvasNode != null) { canvasNode.IsRunning = false; canvasNode.RunSuccess = success; }
-            }));
+        SetCanvasRunState(task.TaskLabel, isRunning: false, runSuccess: success);
     }
+
     void IPipelineSummaryCallback.OnNodeCancel(TaskSummary task)
     {
-        _activeTasks.Remove(task.TaskLabel);
+        _activeTasks.TryRemove(task.TaskLabel, out _);
         task.Cancel();
+        // 取消不是失败：保持中性色，也不计入失败数
+        SetCanvasRunState(task.TaskLabel, isRunning: false, runSuccess: null);
     }
+
     void IPipelineSummaryCallback.OnNodeSkip(TaskSummary task, string? reason)
     {
-        _activeTasks.Remove(task.TaskLabel);
+        _activeTasks.TryRemove(task.TaskLabel, out _);
         task.Skip(reason);
-        Application.Current.Dispatcher.BeginInvoke(
-            System.Windows.Threading.DispatcherPriority.Background,
-            new Action(() =>
-            {
-                var canvasNode = Canvas.Nodes.FirstOrDefault(n => n.DisplayName == task.TaskLabel);
-                if (canvasNode != null) { canvasNode.IsRunning = false; canvasNode.RunSuccess = false; }
-            }));
+        // 跳过的节点根本没执行 → 不能画成失败（否则前序失败会把后续节点全部染红并虚增失败数）
+        SetCanvasRunState(task.TaskLabel, isRunning: false, runSuccess: null);
     }
+
     void IPipelineSummaryCallback.OnPhaseComplete(PhaseSummary phase) => phase.CompleteFromTasks();
     void IPipelineSummaryCallback.OnRunComplete(RunSummary run) => run.CompleteFromPhases();
+
+    /// <summary>把节点执行状态映射回画布节点（需在 UI 线程上修改绑定对象）。</summary>
+    private void SetCanvasRunState(string nodeLabel, bool isRunning, bool? runSuccess)
+        => OnUi(() =>
+        {
+            var canvasNode = Canvas.Nodes.FirstOrDefault(n => n.DisplayName == nodeLabel);
+            if (canvasNode == null) return;
+
+            canvasNode.IsRunning = isRunning;
+            canvasNode.RunSuccess = runSuccess;
+        });
 }
