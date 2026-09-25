@@ -1,0 +1,155 @@
+using RepoForge.Models.Pipeline;
+using RepoForge.Pipeline;
+using RepoForge.Plugins.Build;
+using RepoForge.Services;
+using RepoForge.ViewModels.Pipeline;
+
+namespace RepoForge.Tests;
+
+/// <summary>
+/// 画布 ViewModel 的节点类型集成：工具箱由目录驱动、AddNode 自动挂默认配置、
+/// 选中节点驱动数据化参数面板。
+/// </summary>
+[TestClass]
+public class PipelineCanvasViewModelTests
+{
+    private static PipelineCanvasViewModel CanvasWithMsBuild()
+    {
+        var vm = new PipelineCanvasViewModel();
+        vm.SetNodeTypes(new NodeTypeCatalog(new INodeType[]
+        {
+            new MSBuildNodeType(new BuildService())
+        }));
+        return vm;
+    }
+
+    // ── 工具箱 ──────────────────────────────────────────────────────────────
+
+    [TestMethod]
+    public void Toolbox_IncludesCatalogTypeAndLegacyKinds()
+    {
+        var vm = CanvasWithMsBuild();
+
+        Assert.IsTrue(vm.ToolboxItems.Any(t => t.Kind == PipelineNodeKind.MSBuild),
+            "已迁移类型应由节点目录提供。");
+        Assert.IsTrue(vm.ToolboxItems.Any(t => t.Kind == PipelineNodeKind.Git),
+            "未迁移类型应回退到内置条目。");
+        Assert.IsTrue(vm.ToolboxItems.Any(t => t.Kind == PipelineNodeKind.Script));
+    }
+
+    [TestMethod]
+    public void Toolbox_HasNoDuplicateKinds()
+    {
+        var vm = CanvasWithMsBuild();
+
+        CollectionAssert.AllItemsAreUnique(
+            vm.ToolboxItems.Select(t => t.Kind).ToList(),
+            "同一 Kind 不应同时来自目录与内置条目。");
+    }
+
+    [TestMethod]
+    public void Toolbox_LabelComesFromNodeType()
+    {
+        var vm = CanvasWithMsBuild();
+
+        var item = vm.ToolboxItems.First(t => t.Kind == PipelineNodeKind.MSBuild);
+
+        Assert.AreEqual("MSBuild", item.Label);
+        Assert.IsFalse(string.IsNullOrWhiteSpace(item.Color));
+    }
+
+    [TestMethod]
+    public void Toolbox_WithoutCatalog_StillShowsLegacyKinds()
+    {
+        var vm = new PipelineCanvasViewModel();
+
+        vm.SetNodeTypes(new NodeTypeCatalog(Array.Empty<INodeType>()));
+
+        Assert.IsTrue(vm.ToolboxItems.Count > 0);
+        Assert.IsFalse(vm.ToolboxItems.Any(t => t.Kind == PipelineNodeKind.MSBuild),
+            "目录为空时 MSBuild 不再出现在工具箱（其条目已由目录接管）。");
+    }
+
+    // ── AddNode：默认配置挂载 ───────────────────────────────────────────────
+
+    [TestMethod]
+    public void AddNode_MigratedKind_AttachesDefaultConfig()
+    {
+        var vm = CanvasWithMsBuild();
+
+        var node = vm.AddNode(PipelineNodeKind.MSBuild, 10, 20);
+
+        Assert.IsTrue(node.HasConfig);
+        Assert.IsNotNull(node.Config as MSBuildNodeConfig);
+        Assert.AreEqual("MSBuild", node.DisplayName);
+    }
+
+    [TestMethod]
+    public void AddNode_LegacyKind_HasNoConfig()
+    {
+        var vm = CanvasWithMsBuild();
+
+        var node = vm.AddNode(PipelineNodeKind.Script, 0, 0);
+
+        Assert.IsFalse(node.HasConfig);
+        Assert.IsNull(node.Config);
+    }
+
+    [TestMethod]
+    public void AddNode_WithoutCatalog_MigratedKindFallsBackToLegacy()
+    {
+        var vm = new PipelineCanvasViewModel();
+        vm.SetNodeTypes(new NodeTypeCatalog(Array.Empty<INodeType>()));
+
+        var node = vm.AddNode(PipelineNodeKind.MSBuild, 0, 0);
+
+        Assert.IsFalse(node.HasConfig, "无节点类型注册时应退化为旧路径而非抛异常。");
+    }
+
+    // ── 参数面板联动 ────────────────────────────────────────────────────────
+
+    [TestMethod]
+    public void SelectingMigratedNode_BuildsParameterGroups()
+    {
+        var vm = CanvasWithMsBuild();
+
+        var node = vm.AddNode(PipelineNodeKind.MSBuild, 0, 0);   // AddNode 会选中该节点
+
+        Assert.AreSame(node, vm.SelectedNode);
+        Assert.IsTrue(vm.HasDataDrivenParams);
+        Assert.AreEqual(2, vm.SelectedParameterGroups.Count, "MSBuild 应有两组参数（Project / Build Options）。");
+        Assert.IsTrue(vm.SelectedParameterGroups
+            .SelectMany(g => g.Parameters)
+            .Any(p => p.Key == nameof(MSBuildNodeConfig.ProjectPath)));
+    }
+
+    [TestMethod]
+    public void SelectingLegacyNode_ClearsParameterGroups()
+    {
+        var vm = CanvasWithMsBuild();
+        vm.AddNode(PipelineNodeKind.MSBuild, 0, 0);
+
+        vm.SelectedNode = vm.AddNode(PipelineNodeKind.Script, 0, 0);
+
+        Assert.IsFalse(vm.HasDataDrivenParams);
+        Assert.AreEqual(0, vm.SelectedParameterGroups.Count);
+    }
+
+    [TestMethod]
+    public void ParameterEdit_WritesThroughToNodeConfig()
+    {
+        var vm = CanvasWithMsBuild();
+        var node = vm.AddNode(PipelineNodeKind.MSBuild, 0, 0);
+
+        var projectPath = vm.SelectedParameterGroups
+            .SelectMany(g => g.Parameters)
+            .Single(p => p.Key == nameof(MSBuildNodeConfig.ProjectPath));
+
+        projectPath.Value = @"C:\repo\App.csproj";
+
+        var cfg = (MSBuildNodeConfig)node.Config!;
+        Assert.AreEqual(@"C:\repo\App.csproj", cfg.ProjectPath,
+            "面板编辑应直接写入节点的配置对象。");
+        Assert.IsNull(node.Validate(), "填写后校验应通过。");
+    }
+}

@@ -1,0 +1,98 @@
+using System.Threading;
+using System.Windows;
+using RepoForge.Models.Pipeline;
+using RepoForge.Pipeline;
+using RepoForge.Plugins.Build;
+using RepoForge.Services;
+using RepoForge.ViewModels.Pipeline;
+
+namespace RepoForge.Tests;
+
+/// <summary>
+/// 在 STA 线程上真实加载并布局 <c>NodePropertiesPanel</c>，
+/// 以复现/防止「选中 MSBuild 节点时无限递归」这类 WPF 渲染期问题。
+/// </summary>
+[TestClass]
+public class PanelRenderDiagnosticTests
+{
+    private static void RunOnSta(Action action, int timeoutSeconds = 20)
+    {
+        Exception? error = null;
+        var thread = new Thread(() =>
+        {
+            try { action(); }
+            catch (Exception ex) { error = ex; }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.IsBackground = true;
+        thread.Start();
+
+        Assert.IsTrue(thread.Join(TimeSpan.FromSeconds(timeoutSeconds)),
+            $"渲染未在 {timeoutSeconds}s 内完成——疑似死循环/递归。");
+        Assert.IsNull(error, error?.ToString());
+    }
+
+    [TestMethod]
+    public void Panel_WithMsBuildNodeSelected_RendersWithoutRecursion()
+    {
+        RunOnSta(() =>
+        {
+            var canvas = new PipelineCanvasViewModel();
+            canvas.SetNodeTypes(new NodeTypeCatalog(new INodeType[]
+            {
+                new MSBuildNodeType(new BuildService())
+            }));
+
+            // 选中已迁移节点 → 参数分组非空 → 数据驱动面板首次渲染
+            var node = canvas.AddNode(PipelineNodeKind.MSBuild, 0, 0);
+            Assert.IsTrue(canvas.HasDataDrivenParams);
+            Assert.IsTrue(canvas.SelectedParameterGroups.Count > 0);
+
+            var cfg = (MSBuildNodeConfig)node.Config!;
+            cfg.ProjectPath = @"C:\repo\App.csproj";
+            cfg.Configuration = "Debug";
+            cfg.TimeoutSeconds = 120;
+
+            var panel = new RepoForge.Views.Pipeline.NodePropertiesPanel { DataContext = canvas };
+            var host = new Window
+            {
+                Content = panel,
+                Width = 300,
+                Height = 700,
+                ShowActivated = false
+            };
+
+            host.Show();
+            host.UpdateLayout();
+            panel.UpdateLayout();
+            host.Close();
+
+            // 渲染过程不得改写配置（防止绑定把 null / 默认值写回）
+            Assert.AreEqual(@"C:\repo\App.csproj", cfg.ProjectPath, "ProjectPath 被绑定写回破坏。");
+            Assert.AreEqual("Debug", cfg.Configuration, "Configuration 被绑定写回破坏。");
+            Assert.AreEqual(120, cfg.TimeoutSeconds, "TimeoutSeconds 被绑定写回破坏。");
+        });
+    }
+
+    [TestMethod]
+    public void Panel_WithLegacyNodeSelected_RendersWithoutRecursion()
+    {
+        RunOnSta(() =>
+        {
+            var canvas = new PipelineCanvasViewModel();
+            canvas.SetNodeTypes(new NodeTypeCatalog(new INodeType[]
+            {
+                new MSBuildNodeType(new BuildService())
+            }));
+            canvas.AddNode(PipelineNodeKind.Script, 0, 0);   // 未迁移 → 手写面板段
+
+            var panel = new RepoForge.Views.Pipeline.NodePropertiesPanel { DataContext = canvas };
+            var host = new Window { Content = panel, Width = 300, Height = 700, ShowActivated = false };
+
+            host.Show();
+            host.UpdateLayout();
+            panel.UpdateLayout();
+            host.Close();
+        });
+    }
+}
