@@ -3,7 +3,7 @@ using RepoForge.Services;
 namespace RepoForge.Plugins.Build;
 
 /// <summary>
-/// 内置 Build 插件。向宿主注册 BuildNodeFactory。
+/// 内置 Build 插件。向宿主注册 <see cref="MSBuildNodeType"/>。
 /// </summary>
 public sealed class BuildPlugin : IPlugin
 {
@@ -19,6 +19,6 @@ public sealed class BuildPlugin : IPlugin
 
     public void Activate(IPluginRegistry registry)
     {
-        registry.RegisterFactory(new BuildNodeFactory(_buildService));
+        registry.RegisterNodeType(new MSBuildNodeType(_buildService));
     }
 }

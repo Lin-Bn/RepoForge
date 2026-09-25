@@ -1,0 +1,53 @@
+using RepoForge.Models.Pipeline;
+
+namespace RepoForge.Pipeline;
+
+/// <summary>
+/// 节点类型契约：一个节点类型"声明一次"，同时提供元数据、默认配置、参数描述、校验与建节点逻辑。
+/// 宿主的工具箱、属性面板、建节点与校验全部由此驱动，因此新增节点类型无需改动宿主代码。
+/// </summary>
+public interface INodeType
+{
+    /// <summary>节点类型标识（如 "MSBuild"），与 <see cref="NodeConfig.NodeTypeId"/> 对应。</summary>
+    string NodeTypeId { get; }
+
+    /// <summary>工具箱 / 画布显示名。</summary>
+    string DisplayName { get; }
+
+    /// <summary>工具箱分组名。</summary>
+    string Category { get; }
+
+    /// <summary>画布节点主题色（#RRGGBB）。</summary>
+    string Color { get; }
+
+    /// <summary>对应的既有节点种类，供画布与摘要复用。</summary>
+    PipelineNodeKind Kind { get; }
+
+    /// <summary>创建一个该类型的默认配置。</summary>
+    NodeConfig CreateDefaultConfig();
+
+    /// <summary>属性面板的数据源（参数分组）。</summary>
+    IReadOnlyList<ParameterGroup> ParameterGroups { get; }
+
+    /// <summary>
+    /// 可选：为某个参数**动态**提供下拉选项（例如按所选工程文件解析 Configuration / Platform）。
+    /// 返回 <c>null</c> 表示使用 <see cref="ParameterDef.Options"/> 中声明的静态选项。
+    /// </summary>
+    IReadOnlyList<SelectOption>? GetOptions(NodeConfig config, ParameterDef def) => null;
+
+    /// <summary>
+    /// 可选：某参数在当前配置下是否应当显示（默认显示）。
+    /// 用于隐藏对当前 Target 无效的参数，避免用户设置一个不会生效的值。
+    /// </summary>
+    bool IsParameterVisible(NodeConfig config, ParameterDef def) => true;
+
+    /// <summary>校验配置是否可执行。</summary>
+    ValidationResult Validate(NodeConfig config);
+
+    /// <summary>
+    /// 用配置 + 运行时上下文创建可执行节点。
+    /// 程序化编排时 <see cref="NodeCreationContext"/> 提供运行时对象集合；
+    /// 模板/编辑器编排时配置由模板反序列化而来。
+    /// </summary>
+    IPipelineNode CreateNode(NodeConfig config, NodeCreationContext context);
+}

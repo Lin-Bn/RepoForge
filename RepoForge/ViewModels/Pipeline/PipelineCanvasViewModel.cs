@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Input;
 using RepoForge.Models.Pipeline;
+using RepoForge.Pipeline;
 
 namespace RepoForge.ViewModels.Pipeline;
 
@@ -41,7 +42,59 @@ public class PipelineCanvasViewModel : ViewModelBase
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(HasSelection));
                 RefreshConfigurationsForSelectedNode();
+                RefreshParameterGroups();
             }
+        }
+    }
+
+    // ── 数据驱动参数面板（已迁移节点） ──────────────────────────────────────
+
+    /// <summary>当前选中节点的参数分组（数据驱动属性面板的内容）。</summary>
+    public ObservableCollection<ParameterGroupViewModel> SelectedParameterGroups { get; } = [];
+
+    /// <summary>当前选中节点是否由节点类型驱动。</summary>
+    public bool HasDataDrivenParams => _selectedNode?.Config != null;
+
+    private void RefreshParameterGroups()
+    {
+        SelectedParameterGroups.Clear();
+
+        var config = _selectedNode?.Config;
+        var type = config == null ? null : _nodeTypes?.Get(config.NodeTypeId);
+        if (config != null && type != null)
+            foreach (var group in type.ParameterGroups)
+            {
+                var groupVm = new ParameterGroupViewModel(
+                    group, config,
+                    def => type.GetOptions(config, def),
+                    def => type.IsParameterVisible(config, def));
+
+                // 面板级联动：任一参数写入后刷新**所有**分组的动态选项与可见性
+                //（例如 Target 位于 "Build Options" 组，却决定 "Project" 组参数的显示与否）
+                foreach (var parameter in groupVm.Parameters)
+                    parameter.ValueCommitted = _ => RefreshParameterDynamicState();
+
+                SelectedParameterGroups.Add(groupVm);
+            }
+
+        OnPropertyChanged(nameof(HasDataDrivenParams));
+    }
+
+    private bool _refreshingParameterState;
+
+    /// <summary>跨分组刷新参数的动态选项与可见性（带重入保护）。</summary>
+    private void RefreshParameterDynamicState()
+    {
+        if (_refreshingParameterState) return;
+        _refreshingParameterState = true;
+        try
+        {
+            foreach (var group in SelectedParameterGroups)
+                group.RefreshOptions();
+        }
+        finally
+        {
+            _refreshingParameterState = false;
         }
     }
 
@@ -112,9 +165,14 @@ public class PipelineCanvasViewModel : ViewModelBase
 
     // ── Toolbox ──────────────────────────────────────────────────────────────
 
-    public IReadOnlyList<ToolboxItem> ToolboxItems { get; } =
+    private NodeTypeCatalog? _nodeTypes;
+
+    /// <summary>工具箱条目：由已注册节点类型 + 未迁移节点的内置条目合并而成。</summary>
+    public ObservableCollection<ToolboxItem> ToolboxItems { get; } = [];
+
+    /// <summary>尚未迁移到 <c>INodeType</c> 的节点类型的内置工具箱条目。</summary>
+    private static readonly ToolboxItem[] LegacyToolboxItems =
     [
-        new() { Kind = PipelineNodeKind.MSBuild,     Label = "MSBuild",      Color = "#4CAF50" },
         new() { Kind = PipelineNodeKind.Git,         Label = "Git",          Color = "#2196F3" },
         new() { Kind = PipelineNodeKind.GitCommit,   Label = "Git Commit",   Color = "#1976D2" },
         new() { Kind = PipelineNodeKind.GitTag,      Label = "Git Tag",      Color = "#1565C0" },
@@ -124,6 +182,32 @@ public class PipelineCanvasViewModel : ViewModelBase
         new() { Kind = PipelineNodeKind.VersionRead, Label = "Version Read", Color = "#7B1FA2" },
         new() { Kind = PipelineNodeKind.VersionBump, Label = "Version Bump", Color = "#6A1B9A" }
     ];
+
+    /// <summary>注入节点类型目录并刷新工具箱（已迁移类型优先，未迁移类型回退到内置条目）。</summary>
+    public void SetNodeTypes(NodeTypeCatalog catalog)
+    {
+        _nodeTypes = catalog;
+        RefreshToolbox();
+        RefreshParameterGroups();
+    }
+
+    private void RefreshToolbox()
+    {
+        ToolboxItems.Clear();
+
+        if (_nodeTypes != null)
+            foreach (var type in _nodeTypes.All)
+                ToolboxItems.Add(new ToolboxItem
+                {
+                    Kind = type.Kind,
+                    Label = type.DisplayName,
+                    Color = type.Color
+                });
+
+        foreach (var legacy in LegacyToolboxItems)
+            if (ToolboxItems.All(t => t.Kind != legacy.Kind))
+                ToolboxItems.Add(legacy);
+    }
 
     // ── Commands ──────────────────────────────────────────────────────────
 
@@ -239,6 +323,15 @@ public class PipelineCanvasViewModel : ViewModelBase
             X = x,
             Y = y
         };
+
+        // 已迁移节点：挂上由节点类型提供的默认配置（属性面板随之数据驱动）
+        var nodeType = _nodeTypes?.GetByKind(kind);
+        if (nodeType != null)
+        {
+            node.Config = nodeType.CreateDefaultConfig();
+            node.DisplayName = nodeType.DisplayName;
+        }
+
         Nodes.Add(node);
         SelectedNode = node;
         return node;

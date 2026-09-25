@@ -51,9 +51,29 @@ public sealed class PipelineNodeModel : INotifyPropertyChanged
     private bool _isRunning;
     private bool? _runSuccess;
     private string _displayName = string.Empty;
+    private NodeConfig? _config;
 
     public string Id { get; init; } = Guid.NewGuid().ToString("N")[..8];
     public PipelineNodeKind Kind { get; init; }
+
+    /// <summary>
+    /// 由节点类型驱动的配置（来自 <see cref="RepoForge.Pipeline.INodeType.CreateDefaultConfig"/>）。
+    /// 非 null 表示该节点已迁移：属性面板走数据驱动、校验与建节点均委托给节点类型。
+    /// </summary>
+    public NodeConfig? Config
+    {
+        get => _config;
+        set
+        {
+            if (ReferenceEquals(_config, value)) return;
+            _config = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasConfig));
+        }
+    }
+
+    /// <summary>是否由节点类型驱动（数据驱动属性面板的开关）。</summary>
+    public bool HasConfig => _config != null;
 
     public string DisplayName
     {
@@ -193,6 +213,13 @@ public sealed class PipelineNodeModel : INotifyPropertyChanged
     /// <summary>返回 null 表示配置完整，否则返回缺失的字段描述。</summary>
     public string? Validate()
     {
+        // 已迁移节点：校验完全委托给配置（其实现由节点类型提供）
+        if (_config != null)
+        {
+            var result = _config.Validate();
+            return result.IsValid ? null : string.Join("; ", result.Errors);
+        }
+
         return Kind switch
         {
             PipelineNodeKind.MSBuild or PipelineNodeKind.Build
@@ -221,6 +248,7 @@ public sealed class PipelineNodeModel : INotifyPropertyChanged
         {
             Id = Id,
             Kind = Kind,
+            _config = _config?.Clone(),
             _displayName = _displayName,
             _x = _x,
             _y = _y,

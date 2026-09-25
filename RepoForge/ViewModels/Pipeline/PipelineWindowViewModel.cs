@@ -30,6 +30,7 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
     private readonly GitService _gitService = new();
     private readonly PluginLoader _pluginLoader;
     private readonly PipelineExecutor _pipelineExecutor;
+    private readonly NodeTypeCatalog _nodeTypes;
 
     public bool IsExecuting
     {
@@ -56,8 +57,11 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
         _pluginLoader.Register(new ScriptPlugin());
         _pluginLoader.Register(new VersionPlugin());
         _pipelineExecutor = new PipelineExecutor(this);
+        _nodeTypes = new NodeTypeCatalog(_pluginLoader.NodeTypes);
+        Canvas.SetNodeTypes(_nodeTypes);
 
-        ExecuteCommand = new RelayCommand(async () => await ExecuteAsync(), () => !IsExecuting && Canvas.Nodes.Count > 0);
+        // 始终可点击：空画布 / 无有效节点时给出明确提示，避免"按钮灰着像没反应"
+        ExecuteCommand = new RelayCommand(async () => await ExecuteAsync(), () => !IsExecuting);
         SaveCommand = new RelayCommand(SaveTemplate);
         LoadCommand = new RelayCommand(LoadTemplate);
         ClearOutputCommand = new RelayCommand(() => { lock (_outputLock) OutputLines.Clear(); });
@@ -87,62 +91,69 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
 
     private async Task ExecuteAsync()
     {
-        var stages = Canvas.TopologicalStages();
-        if (stages.Count == 0)
+        // 约定：**每条提前返回的分支都必须留下可见输出**，否则用户会看到"点了没反应"。
+        // IsExecuting 由 finally 兜底复位，避免异常后按钮永久禁用。
+        try
         {
-            StatusText = "Canvas is empty. Drag nodes from the toolbox.";
-            return;
-        }
+            IsExecuting = true;
+            StatusText = "Running...";
+            lock (_outputLock) OutputLines.Clear();
+            ClearSummaries();
+            AppendOutput($"[INFO] Pipeline run started · {DateTime.Now:HH:mm:ss}");
 
-        // Reset run state
-        foreach (var stageNodes in stages)
-            foreach (var node in stageNodes)
-                node.RunSuccess = null;
-
-        // Validate and warn
-        var invalidNodes = Canvas.Nodes
-            .Select(n => (Node: n, Error: n.Validate()))
-            .Where(x => x.Error != null)
-            .ToList();
-
-        if (invalidNodes.Count > 0)
-        {
-            var result = MessageBox.Show(
-                $"{invalidNodes.Count} node(s) are not fully configured:\n\n" +
-                string.Join("\n", invalidNodes.Select(x => $"  • {x.Node.DisplayName}: {x.Error}")) +
-                "\n\nContinue with valid nodes only?",
-                "Configuration Warning",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Warning);
-
-            if (result != MessageBoxResult.Yes)
+            var stages = Canvas.TopologicalStages();
+            if (stages.Count == 0)
             {
-                StatusText = "Execution cancelled.";
+                AppendOutput("[INFO] Canvas is empty — drag a node from the toolbox first.");
+                StatusText = "Canvas is empty.";
                 return;
             }
 
-            // Mark invalid nodes as skipped
-            foreach (var (node, error) in invalidNodes)
+            // Reset run state
+            foreach (var stageNodes in stages)
+                foreach (var node in stageNodes)
+                    node.RunSuccess = null;
+
+            // Validate and warn
+            var invalidNodes = Canvas.Nodes
+                .Select(n => (Node: n, Error: n.Validate()))
+                .Where(x => x.Error != null)
+                .ToList();
+
+            if (invalidNodes.Count > 0)
             {
-                node.RunSuccess = false;
-                AppendOutput($"[SKIP] {node.DisplayName} — {error}");
+                var result = MessageBox.Show(
+                    $"{invalidNodes.Count} node(s) are not fully configured:\n\n" +
+                    string.Join("\n", invalidNodes.Select(x => $"  • {x.Node.DisplayName}: {x.Error}")) +
+                    "\n\nContinue with valid nodes only?",
+                    "Configuration Warning",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning);
+
+                if (result != MessageBoxResult.Yes)
+                {
+                    AppendOutput("[INFO] Execution cancelled by user.");
+                    StatusText = "Execution cancelled.";
+                    return;
+                }
+
+                foreach (var (node, _) in invalidNodes)
+                    node.RunSuccess = false;
             }
-        }
 
-        IsExecuting = true;
-        StatusText = "Running...";
-        lock (_outputLock) OutputLines.Clear();
-        ClearSummaries();
-
-        try
-        {
             var pipelineStages = new List<PipelineStage>();
             foreach (var stageNodes in stages)
             {
                 var nodes = new List<IPipelineNode>();
                 foreach (var model in stageNodes)
                 {
-                    if (model.Validate() != null) continue;
+                    var error = model.Validate();
+                    if (error != null)
+                    {
+                        AppendOutput($"[SKIP] {model.DisplayName} — {error}");
+                        continue;
+                    }
+
                     var node = CreateNode(model);
                     if (node != null) nodes.Add(node);
                 }
@@ -152,21 +163,27 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
 
             if (pipelineStages.Count == 0)
             {
-                StatusText = "All nodes were skipped — none are executable.";
+                AppendOutput("[WARN] No executable node — nothing was run. " +
+                             "Fill in the required fields (e.g. Project Path) and try again.");
+                StatusText = "Nothing to run.";
                 return;
             }
 
+            AppendOutput($"[INFO] Executing {pipelineStages.Sum(s => s.Nodes.Count)} node(s) " +
+                         $"in {pipelineStages.Count} stage(s).");
+
             var definition = new PipelineDefinition("Pipeline", pipelineStages);
-            var cts = new CancellationTokenSource();
+            using var cts = new CancellationTokenSource();
             await _pipelineExecutor.RunAsync(definition, AppendOutput, cts.Token);
 
             int ok = Canvas.Nodes.Count(n => n.RunSuccess == true);
             int fail = Canvas.Nodes.Count(n => n.RunSuccess == false);
+            AppendOutput($"[INFO] Finished — {ok} succeeded, {fail} failed.");
             StatusText = $"Done — {ok} succeeded, {fail} failed.";
         }
         catch (Exception ex)
         {
-            AppendOutput($"[ERROR] {ex.Message}");
+            AppendOutput($"[ERROR] {ex.GetType().Name}: {ex.Message}");
             StatusText = "Execution crashed.";
         }
         finally
@@ -211,9 +228,21 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
     {
         try
         {
+            // 已迁移节点：统一由节点类型创建（配置驱动，宿主无节点专属代码）
+            if (model.Config != null)
+            {
+                var type = _nodeTypes.Get(model.Config.NodeTypeId);
+                if (type == null)
+                {
+                    AppendOutput($"[ERROR] 未知节点类型 '{model.Config.NodeTypeId}'。");
+                    return null;
+                }
+                return type.CreateNode(model.Config, BuildContext(model));
+            }
+
+            // 未迁移节点：沿用既有工厂路径
             return model.Kind switch
             {
-                PipelineNodeKind.MSBuild or PipelineNodeKind.Build => CreateMSBuildNode(model),
                 PipelineNodeKind.Git or PipelineNodeKind.GitPull => CreateGitPullNode(model),
                 PipelineNodeKind.GitFetch => CreateGitFetchNode(model),
                 PipelineNodeKind.GitCommit => CreateGitCommitNode(model),
@@ -233,24 +262,14 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
         }
     }
 
-    private IPipelineNode CreateMSBuildNode(PipelineNodeModel model)
+    /// <summary>为当前节点构造运行时上下文（编辑器路径不提供运行时对象集合）。</summary>
+    private NodeCreationContext BuildContext(PipelineNodeModel model) => new()
     {
-        var project = new ProjectItem
-        {
-            Name = model.ProjectName ?? model.DisplayName,
-            FilePath = model.ProjectName ?? "",
-            DoRebuild = model.Target == "Rebuild",
-            SelectedConfiguration = model.Configuration
-        };
-
-        var factory = _pluginLoader.GetFactory<SingleProjectBuildNodeParams>("Build")!;
-        return factory.Create(new SingleProjectBuildNodeParams
-        {
-            Project = project,
-            OnBuildOutput = (msg, _) => AppendOutput($"[{model.DisplayName}] {msg}"),
-            OnScriptOutput = (msg, _) => AppendOutput($"[{model.DisplayName}] {msg}")
-        });
-    }
+        OnOutput = AppendOutput,
+        OnProjectBuildOutput = (msg, _) => AppendOutput($"[{model.DisplayName}] {msg}"),
+        OnProjectScriptOutput = (msg, _) => AppendOutput($"[{model.DisplayName}] {msg}"),
+        OnProjectGitOutput = (msg, _) => AppendOutput($"[{model.DisplayName}] {msg}")
+    };
 
     private IPipelineNode CreateGitPullNode(PipelineNodeModel model)
     {

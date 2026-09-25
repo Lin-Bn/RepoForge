@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Data;
 using System.Windows.Input;
 using RepoForge.Models;
+using RepoForge.Models.Pipeline;
 using RepoForge.Pipeline;
 using RepoForge.Plugins;
 using RepoForge.Plugins.Build;
@@ -25,6 +26,7 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
     private readonly RunHistoryService _runHistory = new();
     private readonly PluginLoader _pluginLoader;
     private readonly PipelineExecutor _pipelineExecutor;
+    private readonly NodeTypeCatalog _nodeTypes;
     private readonly object _outputLinesLock = new();
     private readonly object _summaryEntriesLock = new();
     private RunSummary? _currentRun;
@@ -181,6 +183,7 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
             AppDomain.CurrentDomain.BaseDirectory, "plugins");
         _pluginLoader.LoadFromDirectory(pluginsDir);
         _pipelineExecutor = new PipelineExecutor(this);
+        _nodeTypes = new NodeTypeCatalog(_pluginLoader.NodeTypes);
 
         // 加载持久化设置（在属性和命令初始化之后、LoadProjects 之前）
         _suppressSettingsSave = true;
@@ -400,8 +403,16 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         _ = RunElapsedTimerAsync(_cts.Token);
 
         // 构建阶段列表
-        var buildFactory = _pluginLoader.GetFactory<SingleProjectBuildNodeParams>("Build")!;
+        var buildNodeType = _nodeTypes.Get(MSBuildNodeType.TypeId)
+            ?? throw new InvalidOperationException($"节点类型 '{MSBuildNodeType.TypeId}' 未注册。");
         var scriptFactory = _pluginLoader.GetFactory<ScriptNodeParams>("Script")!;
+        var buildContext = new NodeCreationContext
+        {
+            OnOutput = AppendOutput,
+            OnProjectBuildOutput = AppendProjectBuildOutput,
+            OnProjectScriptOutput = AppendProjectScriptOutput,
+            Projects = [.. Projects]
+        };
 
         var stages = new List<PipelineStage>();
 
@@ -428,12 +439,7 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
             {
                 var wave = waves[wi];
                 var stageName = waves.Count == 1 ? "Build" : $"Build Wave {wi + 1}";
-                var buildNodes = wave.Select(p => buildFactory.Create(new SingleProjectBuildNodeParams
-                {
-                    Project = p,
-                    OnBuildOutput = AppendProjectBuildOutput,
-                    OnScriptOutput = AppendProjectScriptOutput
-                }));
+                var buildNodes = wave.Select(p => buildNodeType.CreateNode(BuildConfigFor(p), buildContext));
                 stages.Add(new PipelineStage(stageName, buildNodes)
                 {
                     ExecutionMode  = BuildExecutionMode,
@@ -486,6 +492,24 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
     }
 
     private void CancelBuild() => _cts?.Cancel();
+
+    /// <summary>
+    /// 把工程状态映射为 MSBuild 节点配置。
+    /// P1-b：直接挂上运行时活对象（<see cref="MSBuildNodeConfig.Project"/>），保留其勾选/依赖等状态。
+    /// </summary>
+    private static MSBuildNodeConfig BuildConfigFor(ProjectItem p)
+    {
+        var parts = p.SelectedConfiguration.Split('|');
+        return new MSBuildNodeConfig
+        {
+            NodeTypeId = MSBuildNodeType.TypeId,
+            ProjectPath = p.FilePath,
+            Configuration = parts[0].Trim(),
+            Platform = parts.Length > 1 ? parts[1].Trim() : "Any CPU",
+            Target = p.DoRebuild ? "Rebuild" : "Build",
+            Project = p
+        };
+    }
 
     /// <summary>
     /// 将已拓扑排序的项目列表再分层：每一波内的项目互相无依赖，可并行执行。

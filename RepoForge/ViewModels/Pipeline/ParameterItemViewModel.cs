@@ -1,0 +1,346 @@
+using System.Reflection;
+using System.Windows.Input;
+using RepoForge.Models.Pipeline;
+
+namespace RepoForge.ViewModels.Pipeline;
+
+/// <summary>参数分组的可绑定包装（对应属性面板中的一个 Expander）。</summary>
+public sealed class ParameterGroupViewModel : ViewModelBase
+{
+    private bool _isExpanded;
+
+    public string GroupName { get; }
+
+    /// <summary>
+    /// <c>Expander.IsExpanded</c> 默认为 TwoWay 绑定，因此该属性**必须可写**，
+    /// 否则模板实例化时会抛 XamlParseException（只读属性不支持 TwoWay 绑定）。
+    /// </summary>
+    public bool IsExpanded
+    {
+        get => _isExpanded;
+        set => SetField(ref _isExpanded, value);
+    }
+
+    public IReadOnlyList<ParameterItemViewModel> Parameters { get; }
+
+    private bool _refreshing;
+
+    public ParameterGroupViewModel(ParameterGroup group, NodeConfig config,
+        Func<ParameterDef, IReadOnlyList<SelectOption>?>? optionsProvider = null,
+        Func<ParameterDef, bool>? visibilityProvider = null)
+    {
+        GroupName = group.GroupName;
+        _isExpanded = group.IsExpanded;
+        Parameters =
+        [
+            .. group.Parameters
+                .OrderBy(p => p.Order)
+                .Select(p =>
+                {
+                    var item = new ParameterItemViewModel(p, config, optionsProvider, visibilityProvider);
+                    // 组内任一参数写入后刷新本组动态选项 / 可见性
+                    //（例如选定 ProjectPath → Configuration / Platform 可选项变化；切换 Target → 隐藏无效参数）
+                    item.ValueCommitted = _ => RefreshOptions();
+                    return item;
+                })
+        ];
+    }
+
+    /// <summary>重新计算本组所有参数的动态选项（带重入保护）。</summary>
+    public void RefreshOptions()
+    {
+        if (_refreshing) return;
+        _refreshing = true;
+        try
+        {
+            foreach (var p in Parameters)
+                p.RefreshOptions();
+        }
+        finally
+        {
+            _refreshing = false;
+        }
+    }
+}
+
+/// <summary>
+/// 单个参数的可绑定包装：按 <see cref="ParameterDef.Key"/> 以反射读写
+/// <see cref="NodeConfig"/> 上的同名属性，使属性面板对任意节点类型通用。
+/// </summary>
+public sealed class ParameterItemViewModel : ViewModelBase
+{
+    private static readonly Dictionary<(Type, string), PropertyInfo?> PropertyCache = [];
+
+    private readonly NodeConfig _config;
+    private readonly PropertyInfo? _property;
+    private readonly Func<ParameterDef, IReadOnlyList<SelectOption>?>? _optionsProvider;
+
+    /// <summary>
+    /// **稳定**的项源：内容就地增删，绝不整体替换引用。
+    /// 一旦替换引用，ComboBox 会重建项源并丢掉当前选中项
+    ///（表现为"选定工程后 Configuration / Platform 下拉变空"）。
+    /// </summary>
+    private readonly System.Collections.ObjectModel.ObservableCollection<SelectOption> _options = [];
+
+    private readonly Func<ParameterDef, bool>? _visibilityProvider;
+    private readonly System.Collections.ObjectModel.ObservableCollection<CheckListItemViewModel> _checkItems = [];
+
+    private bool _isVisible = true;
+    private bool _refreshingOptions;
+
+    public ParameterDef Def { get; }
+
+    public string Key => Def.Key;
+    public string DisplayName => Def.DisplayName;
+    public string? Description => Def.Description;
+    public bool IsRequired => Def.IsRequired;
+    public PropertyValueType ValueType => Def.ValueType;
+
+    /// <summary>下拉选项：动态来源优先，其次 <see cref="ParameterDef.Options"/>。</summary>
+    public IReadOnlyList<SelectOption> Options => _options;
+
+    /// <summary>
+    /// ComboBox 选中项。返回的实例**必然来自 <see cref="Options"/>**，
+    /// 因此 WPF 可按引用匹配；项源就地变化后重新通知本属性即可确定性恢复选中项
+    /// （不依赖 SelectedValue 的按值回填时机）。
+    /// </summary>
+    public SelectOption? SelectedOption
+    {
+        get => _options.FirstOrDefault(o => string.Equals(o.Value, Value, StringComparison.Ordinal));
+        set { if (value != null) Value = value.Value; }
+    }
+
+    /// <summary>值写入成功后的回调，宿主据此刷新相关参数的动态选项。</summary>
+    public Action<ParameterItemViewModel>? ValueCommitted { get; set; }
+
+    /// <summary>当前配置下是否显示该参数（由节点类型按 Target 等判定）。</summary>
+    public bool IsVisible
+    {
+        get => _isVisible;
+        private set => SetField(ref _isVisible, value);
+    }
+
+    /// <summary>多选开关项（仅用于 <see cref="PropertyValueType.CheckBoxList"/>）。</summary>
+    public IReadOnlyList<CheckListItemViewModel> CheckItems => _checkItems;
+
+    // ── 编辑器选择（供 XAML 用 Visibility 切换） ─────────────────────────
+    public bool IsPicker => ValueType is PropertyValueType.FilePicker or PropertyValueType.DirectoryPicker;
+    public bool IsOptions => ValueType == PropertyValueType.ComboBox && Options.Count > 0;
+    public bool IsMultiLine => ValueType == PropertyValueType.MultiLineText;
+    public bool IsCheck => ValueType == PropertyValueType.CheckBox;
+    public bool IsCheckList => ValueType == PropertyValueType.CheckBoxList;
+    public bool IsText => !IsOptions && !IsMultiLine && !IsCheck && !IsCheckList;
+
+    public ICommand BrowseCommand { get; }
+
+    public ParameterItemViewModel(ParameterDef def, NodeConfig config,
+        Func<ParameterDef, IReadOnlyList<SelectOption>?>? optionsProvider = null,
+        Func<ParameterDef, bool>? visibilityProvider = null)
+    {
+        Def = def;
+        _config = config;
+        _optionsProvider = optionsProvider;
+        _visibilityProvider = visibilityProvider;
+
+        foreach (var option in ResolveOptions())
+            _options.Add(option);
+
+        var cacheKey = (config.GetType(), def.Key);
+        if (!PropertyCache.TryGetValue(cacheKey, out _property))
+        {
+            _property = config.GetType().GetProperty(
+                def.Key, BindingFlags.Public | BindingFlags.Instance);
+            PropertyCache[cacheKey] = _property;
+        }
+
+        if (ValueType == PropertyValueType.CheckBoxList && def.Options != null)
+            foreach (var option in def.Options)
+                _checkItems.Add(new CheckListItemViewModel(
+                    option.Value, option.Display, ReadSwitch(option.Value), SetSwitch));
+
+        RefreshVisibility();
+        BrowseCommand = new RelayCommand(Browse);
+    }
+
+    /// <summary>从配置的 <c>List&lt;string&gt;</c> 中读取某个开关是否勾选。</summary>
+    private bool ReadSwitch(string value)
+        => _property?.GetValue(_config) is List<string> list && list.Contains(value);
+
+    /// <summary>勾选/取消某个开关（直接写回配置）。</summary>
+    private void SetSwitch(string value, bool enabled)
+    {
+        if (_property?.GetValue(_config) is not List<string> list) return;
+
+        if (enabled)
+        {
+            if (!list.Contains(value)) list.Add(value);
+        }
+        else
+        {
+            list.Remove(value);
+        }
+
+        if (!_refreshingOptions) ValueCommitted?.Invoke(this);
+    }
+
+    private void RefreshVisibility()
+        => IsVisible = _visibilityProvider?.Invoke(Def) ?? true;
+
+    /// <summary>从配置回读全部开关勾选状态（加载模板后同步）。</summary>
+    private void SyncCheckItems()
+    {
+        foreach (var item in _checkItems)
+            item.SyncFrom(ReadSwitch(item.Value));
+    }
+
+    /// <summary>动态选项优先；无动态来源时退回静态选项。</summary>
+    private List<SelectOption> ResolveOptions()
+    {
+        if (_optionsProvider?.Invoke(Def) is { Count: > 0 } dynamic)
+            return [.. dynamic];
+        return Def.Options is { Count: > 0 } statics ? [.. statics] : [];
+    }
+
+    /// <summary>
+    /// 依据当前配置重新计算动态选项：
+    /// 仅在取值集合**真正变化**时就地更新项源（不替换引用），并在当前取值
+    /// 已不在新选项中时回退到首项，避免下拉框出现空白选择。
+    /// </summary>
+    public void RefreshOptions()
+    {
+        if (_refreshingOptions) return;
+        _refreshingOptions = true;
+        try
+        {
+            var next = ResolveOptions();
+
+            if (!OptionsEqual(next, _options))
+            {
+                _options.Clear();
+                foreach (var option in next)
+                    _options.Add(option);
+            }
+
+            if (IsOptions && _options.Count > 0 &&
+                !_options.Any(o => string.Equals(o.Value, Value, StringComparison.Ordinal)))
+            {
+                Value = _options[0].Value;   // 自动回退（刷新期间不再回调宿主，避免重入）
+            }
+
+            // 项源已就地变化：重新通知选中项，让 ComboBox 按实例重新匹配（确定性恢复选中）
+            OnPropertyChanged(nameof(IsOptions));
+            OnPropertyChanged(nameof(SelectedOption));
+
+            // 目标等变化后：可见性与多选状态都需重算
+            RefreshVisibility();
+            SyncCheckItems();
+        }
+        finally
+        {
+            _refreshingOptions = false;
+        }
+    }
+
+    private static bool OptionsEqual(IReadOnlyList<SelectOption> a, IReadOnlyList<SelectOption> b)
+    {
+        if (a.Count != b.Count) return false;
+        for (int i = 0; i < a.Count; i++)
+            if (!string.Equals(a[i].Value, b[i].Value, StringComparison.Ordinal))
+                return false;
+        return true;
+    }
+
+    /// <summary>文本值（TextBox / MultiLineText / FilePicker / DirectoryPicker / ComboBox 共用）。</summary>
+    public string Value
+    {
+        get => _property?.GetValue(_config)?.ToString() ?? string.Empty;
+        set
+        {
+            if (_property == null) return;
+
+            // ComboBox 在重建项源 / 清空选择时会写回 null（或空串），不应据此清空配置（如 ProjectPath）
+            if (string.IsNullOrEmpty(value) && ValueType == PropertyValueType.ComboBox) return;
+
+            var target = Nullable.GetUnderlyingType(_property.PropertyType) ?? _property.PropertyType;
+
+            object? converted;
+            if (target == typeof(int))
+                converted = int.TryParse(value, out var i) ? i : (Def.DefaultValue is int d ? d : 0);
+            else if (target == typeof(double))
+                converted = double.TryParse(value, out var dbl) ? dbl : 0d;
+            else
+                converted = value;
+
+            if (Equals(_property.GetValue(_config), converted)) return;
+            _property.SetValue(_config, converted);
+            OnPropertyChanged();
+
+            if (!_refreshingOptions) ValueCommitted?.Invoke(this);
+        }
+    }
+
+    /// <summary>布尔值（CheckBox 用）。</summary>
+    public bool BoolValue
+    {
+        get => _property?.GetValue(_config) is bool b && b;
+        set
+        {
+            if (_property == null || _property.PropertyType != typeof(bool)) return;
+            if (Equals(_property.GetValue(_config), value)) return;
+            _property.SetValue(_config, value);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(Value));
+
+            if (!_refreshingOptions) ValueCommitted?.Invoke(this);
+        }
+    }
+
+    private void Browse()
+    {
+        if (ValueType == PropertyValueType.DirectoryPicker)
+        {
+            var folder = new Microsoft.Win32.OpenFolderDialog { Title = DisplayName };
+            if (folder.ShowDialog() == true) Value = folder.FolderName;
+            return;
+        }
+
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = DisplayName,
+            Filter = Def.FileFilter ?? "All files (*.*)|*.*"
+        };
+        if (dialog.ShowDialog() == true) Value = dialog.FileName;
+    }
+}
+
+/// <summary>多选列表中的一项（用于 <see cref="PropertyValueType.CheckBoxList"/>）。</summary>
+public sealed class CheckListItemViewModel : ViewModelBase
+{
+    private readonly Action<string, bool> _write;
+    private bool _isChecked;
+
+    public string Value { get; }
+    public string Label { get; }
+
+    public bool IsChecked
+    {
+        get => _isChecked;
+        set
+        {
+            if (!SetField(ref _isChecked, value)) return;
+            _write(Value, value);
+        }
+    }
+
+    internal CheckListItemViewModel(string value, string label, bool initial,
+        Action<string, bool> write)
+    {
+        Value = value;
+        Label = label;
+        _isChecked = initial;
+        _write = write;
+    }
+
+    /// <summary>从配置回读勾选状态（不触发写回）。</summary>
+    internal void SyncFrom(bool value) => SetField(ref _isChecked, value, nameof(IsChecked));
+}

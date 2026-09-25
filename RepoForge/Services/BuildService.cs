@@ -111,16 +111,29 @@ public class BuildService
         }
     }
 
-    public static async Task<bool> BuildProjectAsync(string filePath, string configuration,
+    /// <summary>按节点配置（目标 / 详细级别 / 额外开关 / 输出目录 / 超时）执行一次 MSBuild。</summary>
+    public static Task<bool> BuildProjectAsync(MSBuildRequest request,
+        Action<string> onOutput, CancellationToken cancellationToken = default)
+        => RunMsBuildAsync(request.ToArguments(), onOutput, cancellationToken, request.TimeoutSeconds);
+
+    /// <summary>[兼容] 以 "配置|平台" 形式执行一次 MSBuild（旧调用点使用）。</summary>
+    public static Task<bool> BuildProjectAsync(string filePath, string configuration,
         Action<string> onOutput, CancellationToken cancellationToken, bool rebuild = false)
     {
         var parts = configuration.Split('|');
-        string config   = parts[0].Trim();
-        string platform = parts.Length > 1 ? parts[1].Trim() : "Any CPU";
-        string target   = rebuild ? "/t:Rebuild" : string.Empty;
-        string args = $"\"{filePath}\" /p:Configuration=\"{config}\" /p:Platform=\"{platform}\" {target} /nologo /verbosity:minimal".Trim();
+        return BuildProjectAsync(new MSBuildRequest
+        {
+            FilePath = filePath,
+            Configuration = parts[0].Trim(),
+            Platform = parts.Length > 1 ? parts[1].Trim() : "Any CPU",
+            Target = rebuild ? "Rebuild" : "Build"
+        }, onOutput, cancellationToken);
+    }
 
-        var psi = new ProcessStartInfo(_msBuildExe.Value, args)
+    private static async Task<bool> RunMsBuildAsync(string arguments, Action<string> onOutput,
+        CancellationToken cancellationToken, int timeoutSeconds)
+    {
+        var psi = new ProcessStartInfo(_msBuildExe.Value, arguments)
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -137,14 +150,20 @@ public class BuildService
             process.ErrorDataReceived += (_, e) => { if (e.Data != null) onOutput($"[ERR] {e.Data}"); };
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
+
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            if (timeoutSeconds > 0) timeoutCts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
+
             try
             {
-                await process.WaitForExitAsync(cancellationToken);
+                await process.WaitForExitAsync(timeoutCts.Token);
                 return process.ExitCode == 0;
             }
             catch (OperationCanceledException)
             {
                 try { process.Kill(entireProcessTree: true); } catch { }
+                if (!cancellationToken.IsCancellationRequested)
+                    onOutput($"[ERR] Build timed out after {timeoutSeconds}s — process killed.");
                 return false;
             }
         }

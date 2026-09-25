@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace RepoForge.Models.Pipeline;
 
 public sealed class MSBuildNodeConfig : NodeConfig
@@ -11,6 +13,16 @@ public sealed class MSBuildNodeConfig : NodeConfig
     public int TimeoutSeconds { get; set; } = 300;
     public string? OutputDirectory { get; set; }
     public string? LogFilePath { get; set; }
+
+    /// <summary>常用布尔开关的**多选**结果（如 <c>/m</c>、<c>/restore</c>、<c>/bl</c>）。</summary>
+    public List<string> Switches { get; set; } = [];
+
+    /// <summary>
+    /// 运行时项目对象（P1-b）：程序化编排时直接携带活对象以保留其勾选/依赖等运行时状态；
+    /// 模板 / 编辑器路径下为 null，节点按 <see cref="ProjectPath"/> 构造等价对象。不参与序列化。
+    /// </summary>
+    [JsonIgnore]
+    public ProjectItem? Project { get; set; }
 
     public override ValidationResult Validate()
     {
@@ -33,7 +45,8 @@ public sealed class MSBuildNodeConfig : NodeConfig
         Verbosity = Verbosity,
         TimeoutSeconds = TimeoutSeconds,
         OutputDirectory = OutputDirectory,
-        LogFilePath = LogFilePath
+        LogFilePath = LogFilePath,
+        Switches = [.. Switches]
     };
 }
 

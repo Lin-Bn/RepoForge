@@ -10,7 +10,10 @@ public enum PropertyValueType
     ComboBox,
     FilePicker,
     DirectoryPicker,
-    KeyValuePairs
+    KeyValuePairs,
+
+    /// <summary>有限选项的**多选**（由 <see cref="ParameterDef.Options"/> 提供候选），如常用开关列表。</summary>
+    CheckBoxList
 }
 
 /// <summary>下拉选项。</summary>
