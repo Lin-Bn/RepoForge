@@ -190,4 +190,43 @@ public class MSBuildNodeTypeTests
         Assert.ThrowsException<ArgumentException>(
             () => Type().CreateNode(new ScriptNodeConfig(), EmptyContext()));
     }
+
+    // ── 画布节点标题（跟随所选工程） ─────────────────────────────────────────
+
+    [TestMethod]
+    public void GetNodeTitle_WithProjectFile_ReturnsFileNameWithoutExtension()
+    {
+        var cfg = Type().CreateDefaultConfig();
+        ((MSBuildNodeConfig)cfg).ProjectPath = @"C:\repo\My.App\My.App.csproj";
+
+        Assert.AreEqual("My.App", Type().GetNodeTitle(cfg));
+    }
+
+    [TestMethod]
+    public void GetNodeTitle_WithSolutionFile_ReturnsSolutionName()
+    {
+        var cfg = Type().CreateDefaultConfig();
+        ((MSBuildNodeConfig)cfg).ProjectPath = @"C:\repo\RepoForge.slnx";
+
+        Assert.AreEqual("RepoForge", Type().GetNodeTitle(cfg));
+    }
+
+    [TestMethod]
+    public void GetNodeTitle_WithoutProjectPath_ReturnsNull()
+    {
+        var type = Type();
+
+        Assert.IsNull(type.GetNodeTitle(type.CreateDefaultConfig()),
+            "未选工程时不应推导标题（宿主保持原标题不变）。");
+
+        var blank = (MSBuildNodeConfig)type.CreateDefaultConfig();
+        blank.ProjectPath = "   ";
+        Assert.IsNull(type.GetNodeTitle(blank), "空白路径视为未选择。");
+    }
+
+    [TestMethod]
+    public void GetNodeTitle_WrongConfigType_ReturnsNull()
+    {
+        Assert.IsNull(Type().GetNodeTitle(new ScriptNodeConfig()));
+    }
 }

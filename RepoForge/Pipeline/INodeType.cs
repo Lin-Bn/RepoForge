@@ -41,6 +41,12 @@ public interface INodeType
     /// </summary>
     bool IsParameterVisible(NodeConfig config, ParameterDef def) => true;
 
+    /// <summary>
+    /// 可选：按当前配置推导画布上的节点标题（例如跟随所选工程文件名）。
+    /// 返回 <c>null</c> / 空白表示保持现有标题不变（不覆盖用户在模板中保存的标题）。
+    /// </summary>
+    string? GetNodeTitle(NodeConfig config) => null;
+
     /// <summary>校验配置是否可执行。</summary>
     ValidationResult Validate(NodeConfig config);
 

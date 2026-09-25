@@ -152,4 +152,56 @@ public class PipelineCanvasViewModelTests
             "面板编辑应直接写入节点的配置对象。");
         Assert.IsNull(node.Validate(), "填写后校验应通过。");
     }
+
+    // ── 画布节点标题跟随节点类型推导 ────────────────────────────────────────
+
+    [TestMethod]
+    public void ParameterEdit_SettingProjectPath_RenamesNodeToProjectFileName()
+    {
+        var vm = CanvasWithMsBuild();
+        var node = vm.AddNode(PipelineNodeKind.MSBuild, 0, 0);
+        Assert.AreEqual("MSBuild", node.DisplayName, "初始标题应为节点类型名。");
+
+        // 与旧版“浏览并载入工程”行为对齐：改标题不依赖对话框，走参数写入链路
+        ProjectPathParameter(vm).Value = @"C:\repo\My.App\My.App.csproj";
+
+        Assert.AreEqual("My.App", node.DisplayName,
+            "选定工程后画布节点标题应变为工程文件名。");
+    }
+
+    [TestMethod]
+    public void ParameterEdit_ClearingProjectPath_KeepsExistingTitle()
+    {
+        var vm = CanvasWithMsBuild();
+        var node = vm.AddNode(PipelineNodeKind.MSBuild, 0, 0);
+        var projectPath = ProjectPathParameter(vm);
+
+        projectPath.Value = @"C:\repo\My.App\My.App.csproj";
+        Assert.AreEqual("My.App", node.DisplayName);
+
+        projectPath.Value = string.Empty;
+
+        Assert.AreEqual("My.App", node.DisplayName,
+            "清空工程路径时推导结果为 null，应保持原标题而不覆盖。");
+    }
+
+    [TestMethod]
+    public void ParameterEdit_UnrelatedParameter_DoesNotRenameNode()
+    {
+        var vm = CanvasWithMsBuild();
+        var node = vm.AddNode(PipelineNodeKind.MSBuild, 0, 0);
+
+        var timeout = vm.SelectedParameterGroups
+            .SelectMany(g => g.Parameters)
+            .Single(p => p.Key == nameof(MSBuildNodeConfig.TimeoutSeconds));
+        timeout.Value = "120";
+
+        Assert.AreEqual("MSBuild", node.DisplayName,
+            "未选工程时改写其他参数不应影响节点标题。");
+    }
+
+    private static ParameterItemViewModel ProjectPathParameter(PipelineCanvasViewModel vm)
+        => vm.SelectedParameterGroups
+            .SelectMany(g => g.Parameters)
+            .Single(p => p.Key == nameof(MSBuildNodeConfig.ProjectPath));
 }

@@ -72,12 +72,37 @@ public class PipelineCanvasViewModel : ViewModelBase
                 // 面板级联动：任一参数写入后刷新**所有**分组的动态选项与可见性
                 //（例如 Target 位于 "Build Options" 组，却决定 "Project" 组参数的显示与否）
                 foreach (var parameter in groupVm.Parameters)
-                    parameter.ValueCommitted = _ => RefreshParameterDynamicState();
+                    parameter.ValueCommitted = _ => OnParameterCommitted();
 
                 SelectedParameterGroups.Add(groupVm);
             }
 
         OnPropertyChanged(nameof(HasDataDrivenParams));
+    }
+
+    /// <summary>
+    /// 参数写入后的宿主联动：先刷新跨分组的动态选项 / 可见性，再同步画布节点标题。
+    /// </summary>
+    private void OnParameterCommitted()
+    {
+        RefreshParameterDynamicState();
+        ApplyDerivedNodeTitle();
+    }
+
+    /// <summary>
+    /// 已迁移节点：用节点类型按当前配置推导的标题更新画布节点名
+    ///（例如选定工程后 MSBuild 节点显示为工程文件名）。
+    /// 推导结果为 <c>null</c> / 空白时保持原标题，以免覆盖模板中已保存的标题。
+    /// </summary>
+    private void ApplyDerivedNodeTitle()
+    {
+        var node = _selectedNode;
+        var config = node?.Config;
+        if (node == null || config == null) return;
+
+        var title = _nodeTypes?.Get(config.NodeTypeId)?.GetNodeTitle(config);
+        if (!string.IsNullOrWhiteSpace(title))
+            node.DisplayName = title;
     }
 
     private bool _refreshingParameterState;

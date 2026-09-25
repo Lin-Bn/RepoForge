@@ -166,6 +166,20 @@ public sealed class MSBuildNodeType : INodeType
             ? c.Validate()
             : ValidationResult.Fail($"MSBuild 节点需要 {nameof(MSBuildNodeConfig)}，实际为 {config.GetType().Name}。");
 
+    // ── 画布节点标题：跟随所选工程文件名（与旧版“浏览并载入”的行为一致） ──
+
+    /// <summary>
+    /// 已选工程 / 解决方案时，画布节点标题取文件名（不含扩展名）；
+    /// 未选时返回 <c>null</c>，由宿主保持原标题不变。
+    /// </summary>
+    public string? GetNodeTitle(NodeConfig config)
+    {
+        if (config is not MSBuildNodeConfig cfg || string.IsNullOrWhiteSpace(cfg.ProjectPath))
+            return null;
+
+        return Path.GetFileNameWithoutExtension(cfg.ProjectPath.Trim());
+    }
+
     // ── 动态选项：Configuration / Platform 由所选工程文件解析（不写死） ──────
 
     private sealed record ProjectOptions(
