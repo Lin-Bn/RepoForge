@@ -69,6 +69,26 @@ public class ProjectConfigService
     /// <summary>写入项目列表；失败时返回 false 并设置 <see cref="LastError"/>。</summary>
     public bool Save(ProjectConfig config) => WriteAtomic(_configPath, config);
 
+    /// <summary>
+    /// 把当前 projects.json 复制为 projects.json.bak（迁移前调用）。
+    /// 成功返回 true；文件不存在或复制失败返回 false 并设置 <see cref="LastError"/>。
+    /// </summary>
+    public bool BackupConfig()
+    {
+        LastError = null;
+        try
+        {
+            if (!File.Exists(_configPath)) return false;
+            File.Copy(_configPath, _configPath + ".bak", overwrite: true);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            LastError = $"无法备份 {Path.GetFileName(_configPath)}：{ex.Message}";
+            return false;
+        }
+    }
+
     public AppSettings LoadSettings()
     {
         if (!File.Exists(_settingsPath)) return new AppSettings();

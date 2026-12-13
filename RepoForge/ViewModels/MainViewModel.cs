@@ -48,6 +48,7 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
     private StageExecutionMode _gitExecutionMode = StageExecutionMode.Parallel;
     private int _gitMaxParallelism = 4;
     private int _gitTimeoutSeconds;
+    private bool _autoMigrateDuplicateNames = true;
     private bool _suppressSettingsSave;
     private bool _suppressProjectSave;
     private bool _persistWarningShown;
@@ -496,6 +497,7 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         _gitExecutionMode    = settings.GitExecutionMode;
         _gitMaxParallelism   = settings.GitMaxParallelism;
         _gitTimeoutSeconds   = Math.Clamp(settings.GitTimeoutSeconds, 0, 3600);
+        _autoMigrateDuplicateNames = settings.AutoMigrateDuplicateProjectNames;
         // 历史设置里可能存了 null（旧版本的 Clear() 回写缺陷造成）—— 必须兜底，否则整个下拉会失去选中项
         _globalConfiguration = string.IsNullOrWhiteSpace(settings.GlobalConfiguration)
             ? "Debug"
@@ -1404,6 +1406,8 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         var config = _configService.Load();
         if (_configService.LastError != null)
             AppendOutput($"[WARN] {_configService.LastError}；已按空项目列表启动。");
+        ApplyDuplicateNameMigration(config);
+
         foreach (var entry in config.Projects)
         {
             var item = new ProjectItem
@@ -1428,6 +1432,47 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
             Projects.Add(item);
         }
         RefreshGlobalConfigurations();
+    }
+
+    /// <summary>
+    /// 旧数据迁移：重名工程改成唯一名字，依赖同步重映射。
+    /// 无重名时零写入；写盘前先备份；备份失败时只在内存中唯一化并明确报错。
+    /// </summary>
+    private void ApplyDuplicateNameMigration(ProjectConfig config)
+    {
+        if (!DuplicateNameMigrator.HasDuplicates(config.Projects)) return;
+
+        if (!_autoMigrateDuplicateNames)
+        {
+            AppendOutput("[WARN] 存在重名工程；自动迁移已关闭"
+                         + "（settings.json：AutoMigrateDuplicateProjectNames=false）。");
+            return;
+        }
+
+        var migration = DuplicateNameMigrator.Plan(config.Projects);
+        if (!migration.Changed) return;
+
+        var backedUp = _configService.BackupConfig();
+        DuplicateNameMigrator.Apply(migration);   // 本次运行先唯一化，避免依赖歧义
+
+        if (backedUp && _configService.Save(config))
+        {
+            AppendOutput("[MIGRATE] 检测到重名工程，已自动唯一化并写回 projects.json"
+                         + "（原文件备份为 projects.json.bak）：");
+        }
+        else if (!backedUp)
+        {
+            AppendOutput($"[ERROR] 未写盘（无法备份 projects.json）：{_configService.LastError}；"
+                         + "本次运行使用唯一化后的名字，下次启动会重试。");
+        }
+        else
+        {
+            AppendOutput($"[ERROR] 同名工程迁移未能写盘：{_configService.LastError}；"
+                         + "本次运行使用唯一化后的名字，下次启动会重试。");
+        }
+
+        foreach (var line in migration.Describe())
+            AppendOutput(line);
     }
 
     private void ApplyGlobalConfig()

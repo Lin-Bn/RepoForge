@@ -27,6 +27,12 @@ public class AppSettings
     /// 节点编排里的超时来自节点配置，不受此项影响。
     /// </summary>
     public int GitTimeoutSeconds { get; set; }
+
+    /// <summary>
+    /// 载入 projects.json 时是否自动把重名工程改成唯一名字（并重映射依赖）。
+    /// 默认开启；设为 false 可保留旧名字（依赖仍可能按名字串台）。
+    /// </summary>
+    public bool AutoMigrateDuplicateProjectNames { get; set; } = true;
 }
 
 public class ProjectEntry
