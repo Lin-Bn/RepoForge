@@ -333,9 +333,9 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 
 ## 9. 测试策略
 
-现状：37 个测试文件、**406 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
+现状：38 个测试文件、**408 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
 
-用例数怎么来的：373 个 `[TestMethod]` 方法 + 34 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 4 个 `[DataTestMethod]`。因此 `(373 − 1) + 34 = 406`。
+用例数怎么来的：375 个 `[TestMethod]` 方法 + 34 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 4 个 `[DataTestMethod]`。因此 `(375 − 1) + 34 = 408`。
 
 分类概览：
 
@@ -355,6 +355,7 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 | Git 超时设置 | `GitTimeoutSettingTests`(2)：默认 0（不超时）、夹紧到 0..3600、按工作区持久化并在启动时恢复 |
 | 窗口渲染冒烟 | `WindowRenderSmokeTests`(6)：About / RunHistory / ProjectManager / ProjectDetail / OperationConfirm / ApplyConfirm 真实 Show + UpdateLayout，含图标资源与关键绑定断言 |
 | 全链路集成 | `PipelineIntegrationTests`(5)：真实 `cmd` 脚本执行与失败跳过、Version Read→Bump→Save + 真实 git commit/tag、未知 `$type` 报错、启动前取消语义 |
+| 主界面编排 | `MainViewModelScriptRunTests`(2)：临时工作区 + 只跑脚本的项目，验证确认框脚本列、脚本真实执行/失败回写、运行历史按工作区落盘 |
 | 插件扩展 | `NodeConfigRegistryTests`(15)：内置判别符解析、幂等/冲突注册、插件自动登记配置类型、外部配置往返、未知/缺失 `$type` 报错 |
 | 组合根 | `PluginHostTests`(2)：共享宿主单例与内置类型齐全、主窗口与编辑器引用同一份类型目录 |
 | 插件宿主 | `PluginHostingTests`(6) |
