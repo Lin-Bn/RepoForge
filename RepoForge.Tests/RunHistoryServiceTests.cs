@@ -18,7 +18,7 @@ public class RunHistoryServiceTests
     /// 等待防抖落盘的上限。刻意不引用 400ms：产品只承诺「最终」写盘，
     /// 测试不能因为机器慢或线程池排队就失败。
     /// </summary>
-    private const int DebounceTimeoutMilliseconds = 3000;
+    private const int DebounceTimeoutMilliseconds = 6000;
 
     private const int PollIntervalMilliseconds = 25;
 
