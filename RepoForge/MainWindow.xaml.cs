@@ -15,10 +15,12 @@ namespace RepoForge
         private readonly List<int> _searchResults = [];
         private int _searchIndex = -1;
 
-        public MainWindow()
+        public MainWindow() : this(new MainViewModel()) { }
+
+        /// <summary>测试用：注入已构造好的 ViewModel（数据目录可指向临时目录）。</summary>
+        internal MainWindow(MainViewModel vm)
         {
             InitializeComponent();
-            var vm = new MainViewModel();
             DataContext = vm;
             vm.OutputLines.CollectionChanged += OnOutputLinesChanged;
             vm.SummaryEntries.CollectionChanged += OnSummaryEntriesChanged;

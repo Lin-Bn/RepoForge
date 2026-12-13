@@ -87,8 +87,14 @@ public sealed class WorkspaceService
 
     private readonly string _legacyDirectory;
 
-    /// <summary>使用默认位置（%LocalAppData%\RepoForge）与旧配置目录（程序目录）。</summary>
-    public WorkspaceService() : this(DefaultRootDirectory(), AppDomain.CurrentDomain.BaseDirectory) { }
+    /// <summary>
+    /// 使用默认位置（%LocalAppData%\RepoForge）与旧配置目录（程序目录）。
+    /// <para>
+    /// 可用环境变量覆盖，便于「不碰真实数据」的自动化测试与便携模式：
+    /// <c>REPOFORGE_DATA_ROOT</c>（工作区根目录）、<c>REPOFORGE_LEGACY_ROOT</c>（旧配置目录）。
+    /// </para>
+    /// </summary>
+    public WorkspaceService() : this(DefaultRootDirectory(), DefaultLegacyDirectory()) { }
 
     /// <summary>指定工作区根目录与旧配置目录（测试用）。</summary>
     public WorkspaceService(string rootDirectory, string legacyDirectory)
@@ -98,9 +104,23 @@ public sealed class WorkspaceService
         _legacyDirectory = legacyDirectory;
     }
 
-    public static string DefaultRootDirectory() => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "RepoForge");
+    public static string DefaultRootDirectory()
+    {
+        // 测试 / 便携模式：把数据根整体指向别处，避免碰到真实的 %LocalAppData%\RepoForge
+        var overridden = Environment.GetEnvironmentVariable("REPOFORGE_DATA_ROOT");
+        if (!string.IsNullOrWhiteSpace(overridden)) return overridden;
+
+        return Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "RepoForge");
+    }
+
+    /// <summary>旧版配置目录（首次迁移的来源）；测试或便携模式可用环境变量覆盖。</summary>
+    private static string DefaultLegacyDirectory()
+    {
+        var overridden = Environment.GetEnvironmentVariable("REPOFORGE_LEGACY_ROOT");
+        return string.IsNullOrWhiteSpace(overridden) ? AppDomain.CurrentDomain.BaseDirectory : overridden;
+    }
 
     public string RootDirectory { get; }
 
