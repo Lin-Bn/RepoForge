@@ -179,6 +179,7 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 | 入口 | `MainViewModel.BuildAsync` / `GitPullAsync` / `GitFetchAsync`（`MainViewModel.cs:350`、`:612`、`:698`）；另有「▶ 模板」按钮 → `RunTemplateFileAsync` 直接运行 `.pipeline.json` | `PipelineWindowViewModel.ExecuteAsync`（`PipelineWindowViewModel.cs:95`） |
 | 阶段怎么来 | 拓扑排序 + `BuildWaves` 分波，每波一个阶段（`MainViewModel.cs:443-485`、`:543-564`） | 画布连线做 Kahn 分层，每层一个阶段（`PipelineCanvasViewModel.cs:271-326`） |
 | 阶段内模式 | 可配置：`BuildExecutionMode` / `GitExecutionMode`（默认 Build=Sequential、Git=Parallel，`MainViewModel.cs:47-50`） | 可配置且**随模板保存**：`PipelineCanvasViewModel.ExecutionMode / MaxParallelism / ContinueOnFailure`，建模阶段时套用（默认仍为 Sequential） |
+| 部分运行 | —（按钮没有该能力） | 「Run Selected」：从选中节点沿连线取下游，只校验/执行这部分阶段（`PipelineCanvasViewModel.TopologicalStagesFor`） |
 | 节点来源 | 直接用配置 `CreateNode`，只用到 MSBuild / Script / Git 三个类型 | 模板反序列化 → `Config` → 按 `NodeTypeId` 建节点，9 种都可能 |
 | 运行时对象 | 注入 `Projects`；MSBuild 配置直接挂 `ProjectItem` 活对象（`MainViewModel.cs:526-538`） | 不注入任何运行时集合，节点按路径合成等价对象 |
 | 输出路由 | 全局 + 分项目四路回调（`MainViewModel.cs:433-441`、`:590-600`） | 只有 `OnOutput`，全部进同一个日志 |
@@ -293,6 +294,7 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 - **可发现性**：工具栏 📁 用资源管理器打开当前工作区目录；运行历史窗口标题带上工作区名，避免误以为是全局历史。
 - **刷新**：⟳ 重新扫描 `workspaces\` 目录（手工拷贝一个工作区进来后无需重启）；当前工作区按 `Id` 重新匹配列表实例，选中项不变。
 - **降级**：`%LocalAppData%` 不可写时以程序目录为工作区只读可用，而不是启动崩溃。
+- **数据根覆盖**：环境变量 `REPOFORGE_DATA_ROOT` / `REPOFORGE_LEGACY_ROOT` 可把数据根与旧配置目录整体指向别处，用于窗口级测试与便携模式（`WorkspaceService.DefaultRootDirectory` / `DefaultLegacyDirectory`）。
 
 > 已知边界：不校验"另一个进程正在使用同一工作区"；两个 RepoForge 实例同时打开同一工作区时，后保存的一方覆盖前者（与旧版单文件行为一致）。
 
@@ -331,9 +333,9 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 
 ## 9. 测试策略
 
-现状：26 个测试文件、**340 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
+现状：27 个测试文件、**344 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
 
-用例数怎么来的：316 个 `[TestMethod]` 方法 + 25 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 3 个 `[DataTestMethod]`。因此 `(316 − 1) + 25 = 340`。
+用例数怎么来的：320 个 `[TestMethod]` 方法 + 25 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 3 个 `[DataTestMethod]`。因此 `(320 − 1) + 25 = 344`。
 
 分类概览：
 
@@ -345,7 +347,8 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 | 契约 / 序列化 / 升级 | `PipelineNodeConfigTests`(12)、`LegacyNodeUpgraderTests`(11)、`NodeCreationContextTests`(7)、`NodeTypeCatalogTests`(6) |
 | 版本链与持久化 | `VersionServiceTests`(15)、`RobustnessTests`(12) |
 | 工作区 | `WorkspaceServiceTests`(12)：迁移、唯一目录名、重命名/删除约束、上次使用记忆、切换隔离、运行中拒绝切换 |
-| 模板运行 | `PipelineTemplateRunTests`(5)：执行设置往返、旧模板回退、主窗口运行模板端到端、成环拒绝、未知类型跳过 |
+| 模板运行 | `PipelineTemplateRunTests`(7)：执行设置往返、旧模板回退、主窗口运行模板端到端、成环拒绝、未知类型跳过、部分运行（只跑选中及下游）、编辑器取消 |
+| 窗口级 UI | `WindowUiTests`(2)：真实 `MainWindow` + 临时数据根，验证工作区下拉绑定、标题跟随、迁移落点 |
 | 插件宿主 | `PluginHostingTests`(6) |
 | 回归审计 | `AuditRound2Tests`(29)、`AuditFixTests`(14)、`AsyncRelayCommandTests`(6) |
 
@@ -355,5 +358,6 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 2. **反射元测试：参数 Key 必须对应配置属性**。属性面板靠 `Config.GetType().GetProperty(def.Key)` 反射读写（`ParameterItemViewModel.cs:148-154`），Key 拼错只会"静默失效"而不报错。所以每个节点类型都有一条守护测试：`MSBuildNodeTypeTests.cs:55-71`、`GitNodeTypeTests.cs:38-54`（覆盖全部 Git 类型）、`ScriptNodeTypeTests.cs:47-63`。新增节点类型时**必须补上这条**。
 3. **缺 git 时用 Inconclusive 跳过**。真实仓库用例先在临时目录 `git init`，失败就 `Assert.Inconclusive("环境缺少 git，跳过真实仓库用例。")`（`GitBranchOptionsTests.cs:196`、`:222`、`:247`、`:267`、`:310`；`AuditRound2Tests.cs:347`、`:376`、`:402`）。这样在没装 git 的机器上测试是"跳过"而不是"失败"。
 4. **用真实临时目录验证 IO 行为**。`VersionServiceTests` / `RobustnessTests` 都在 `%TEMP%\repoforge-tests\<guid>` 下造真实文件（模板、损坏的 `projects.json`、`.repoforge-template.json`），断言"失败时不留下半成品""模板保持原样""原子写不留 `.tmp`"（`VersionServiceTests.cs:84-123`、`:231-257`；`RobustnessTests.cs:157-199`）。这类断言靠 mock 很难做对。
+5. **进程内窗口级测试，不碰真实环境**。`WindowUiTests` 用环境变量把数据根指向临时目录，再真实构造并 `Show()` `MainWindow`，从可视树里找到绑定 `Workspaces` 的 ComboBox 断言选中项与标题联动。它不需要外部 UI 自动化工具，也不会读写真实的 `%LocalAppData%\RepoForge` 或用户工程——这正是"可以自动做 UI 检查，但不影响实际环境"的落地方式。
 
 另：真正启动一次 MSBuild 的端到端测试不在范围内，`BuildService` 的进程启动路径主要靠命令行拼装的单元测试与手工验证覆盖；Git 侧则有上面那批"临时仓库"用例。Version 系列类型同样有 Key↔属性元测试（`VersionNodeTypeTests.AllTypes_ParameterKeysMapToRealConfigProperties`，覆盖 `VersionSave` / `VersionRead` / `VersionBump` 三个类型）。

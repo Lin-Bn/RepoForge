@@ -1,6 +1,6 @@
 # 已知缺陷清单
 
-基线：**2026-12-13**，`develop` 分支，提交 `ed3fa28` **+ 未提交的工作区打磨**（列表排序/刷新、分支枚举超时；测试总数 340）。
+基线：**2026-12-13**，`develop` 分支，提交 `31cd0c2` **+ 未提交的部分运行与窗口级 UI 测试**（测试总数 344）。
 
 文中位置写成 `文件:行号`，代码改动后会漂移，请以符号名称为准。
 
@@ -14,7 +14,7 @@
 
 ## 本批已修复（2026-12-13）
 
-以下 14 项已在工作区落地并通过测试（290 → 340，构建 0 警告 0 错误）。**不要再把它们当作未解决缺陷**；表里同时写明修复后仍然成立的口径。
+以下 15 项已在工作区落地并通过测试（290 → 344，构建 0 警告 0 错误）。**不要再把它们当作未解决缺陷**；表里同时写明修复后仍然成立的口径。
 
 | # | 项 | 修复落点（文件:行号） | 现在的行为 / 口径 |
 | --- | --- | --- | --- |
@@ -32,6 +32,7 @@
 | F12 | 编辑器运行中可取消 | `RepoForge/ViewModels/Pipeline/PipelineWindowViewModel.cs`（CTS 提为字段、`StopCommand`、取消后状态显示 `Cancelled`；结束时释放 CTS）<br>`RepoForge/Views/Pipeline/PipelineWindow.xaml`（Run 旁新增 Stop，`IsEnabled` 绑 `IsExecuting`）<br>回归：`PipelineTemplateRunTests.EditorStop_CancelsRunningPipelineAndReportsCancelled`（假节点无限等待 → Stop → 10s 内结束且状态为 Cancelled） | 长任务不必再等或强杀进程；取消语义与主窗口一致（取消不算成功）。 |
 | F13 | 工作区收尾 | `RepoForge/ViewModels/MainViewModel.cs`（切换/新建/删除的运行中保护纳入 `VersionVM.IsRunning`；📁 `OpenWorkspaceFolderCommand`；运行历史窗口标题带工作区名）<br>`RepoForge/Views/WorkspaceNameWindow.xaml`（名称输入对话框）<br>`RepoForge/Services/RunHistoryService.cs`（`Append` 加锁、写盘改临时文件 + 改名）<br>回归：`PanelRenderDiagnosticTests.WorkspaceNameWindow_RendersWithoutXamlErrors` | 版本页批量 Apply 期间切工作区会被拒绝，不会把正在用的 VM 清掉；能一键打开工作区目录；运行历史写入不会因并发/半写损坏。 |
 | F14 | 工作区打磨与分支枚举上限 | `RepoForge/Services/WorkspaceService.cs`（`List()` 按显示名排序）<br>`RepoForge/ViewModels/MainViewModel.cs`（`RefreshWorkspaceList` + ⟳：重新扫描目录、按 Id 保持选中项）<br>`RepoForge/Services/GitService.cs`（`ListBranches` / `ListRemotes` 加 `EnumerationTimeoutSeconds = 5`）<br>回归：`WorkspaceServiceTests.List_SortsByDisplayName`、`MainViewModel_RefreshWorkspaceList_PicksUpExternallyCreatedWorkspace` | 工作区按名称展示、手工拷入后无需重启即可看到；分支下拉不再可能无限冻住 UI（最多阻塞 5s）。 |
+| F15 | 可自动做 UI 检查且不影响真实环境 | `RepoForge/Services/WorkspaceService.cs`（`REPOFORGE_DATA_ROOT` / `REPOFORGE_LEGACY_ROOT` 覆盖数据根）<br>`RepoForge/MainWindow.xaml.cs`（`internal MainWindow(MainViewModel)` 注入）<br>`RepoForge.Tests/WindowUiTests.cs`（真实 `MainWindow` + 临时数据根：标题、下拉选中项、迁移落点） | `dotnet test` 就能跑真实 WPF 窗口级检查，全程只读写 `%TEMP%\repoforge-tests\<guid>`，不碰真实 `%LocalAppData%\RepoForge` 与用户工程。 |
 
 ---
 
@@ -115,7 +116,7 @@
 ## 验证状态
 
 - **基线**：`develop` 分支，提交 `5e99a91` + 本批**未提交**的工作区改动（2026-12-13）。本文档不把本批修复当作"已发布版本"。
-- **构建与测试**：本清单编写后由主代理运行确认：`dotnet build` 0 警告 0 错误，`dotnet test` **340 通过 / 0 失败**（2026-12-13）。静态统计与之吻合（26 个测试文件，316 个 `[TestMethod]` + 25 个 `[DataRow]`，其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`，故用例数 = (316 − 1) + 25 = 340）。
+- **构建与测试**：本清单编写后由主代理运行确认：`dotnet build` 0 警告 0 错误，`dotnet test` **344 通过 / 0 失败**（2026-12-13）。静态统计与之吻合（27 个测试文件，320 个 `[TestMethod]` + 25 个 `[DataRow]`，其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`，故用例数 = (320 − 1) + 25 = 344）。
 - **核实方式**：P0/P1/P2 与两节设计隐患的每一条都通过阅读上述 `文件:行号` 处的源码确认；没有一条来自运行期观察或日志。
 - **明确标注「待复核」的项**：
   1. 外部插件的自定义 `NodeConfig` 子类在反序列化时的具体异常类型与消息（D1）。
