@@ -1,6 +1,6 @@
 # 已知缺陷清单
 
-基线：**2026-12-13**，`develop` 分支，提交 `88fef25` **+ 未提交的窗口渲染冒烟测试**（测试总数 401）。
+基线：**2026-12-13**，`develop` 分支，提交 `0a43a7a` **+ 未提交的全链路集成测试与死代码清理**（测试总数 406）。
 
 文中位置写成 `文件:行号`，代码改动后会漂移，请以符号名称为准。
 
@@ -91,19 +91,20 @@
 | `ParameterDef.Placeholder` / `MaxLength` | `PropertyDefs.cs:44-45` | 无赋值、无读取。 |
 | `ParameterDef.Step` | `PropertyDefs.cs:50` | 被 3 个节点类型赋值（`MSBuildNodeType.cs:156-158`、`GitNodeType.cs:112-114`、`VersionSaveNodeType.cs:86-88`），但**从未被读取**（本批 F6 只让 `MinValue`/`MaxValue` 有了读者）。 |
 | `ParameterDef.KeyFieldName` / `ValueFieldName` | `PropertyDefs.cs:65-66` | 无赋值、无读取（本是为 `KeyValuePairs` 预留的）。 |
-| 两个空 `ICommand` | `ViewModels/Pipeline/PipelineCanvasViewModel.cs:189-190`（`DeleteSelectedNodeCommand`、`ClearCanvasCommand`） | 只有 `{ get; set; }` 自动属性，从未赋值，XAML 里也没有绑定。删除/清空实际走 code-behind：`Views/Pipeline/PipelineCanvasView.xaml.cs:78`（`VM.ClearAll()`）与 `:290`（`VM.DeleteSelected()`）。 |
-| `VersionService` 注释提到的 `TemplateProfile.Targets` | `Services/VersionService.cs:200`（注释写 "Also applies version to all configured `TemplateProfile.Targets`"）<br>`Models/TemplateProfile.cs:7-19`（模型只有 `FilePath` + `OutputFile`，没有 `Targets`） | 注释描述了不存在的功能，容易误导后续开发。 |
 已从本清单移除的项：
 
 - `BumpedVersion` 无人消费（本批 F3 已打通 Read → Bump → Save，`VersionSaveNodeConfig.VersionInputKey` 会读它，见 `NodeConfigs.cs:207-213`）。
 - `VersionNodeParams.TargetVersion` 死字段（本批已删除；版本号现在只来自「上下文 key」或节点创建时写入的 `RepoVersionInfo`）。
+- 两个空 `ICommand`（`DeleteSelectedNodeCommand` / `ClearCanvasCommand`）：本批已删除，删除/清空继续走 code-behind。
+- `VersionService` 注释里的 `TemplateProfile.Targets`：本批已修正为不存在的描述。
+- `BuildService.BuildProjectAsync(string, ...)` 兼容重载、`SingleProjectBuildNodeParams.OnScriptOutput`：本批已删除（零调用点）。
 
 ---
 
 ## 验证状态
 
 - **基线**：`develop` 分支，提交 `5e99a91` + 本批**未提交**的工作区改动（2026-12-13）。本文档不把本批修复当作"已发布版本"。
-- **构建与测试**：本清单编写后由主代理运行确认：`dotnet build` 0 警告 0 错误，`dotnet test` **401 通过 / 0 失败**（2026-12-13）。静态统计与之吻合（36 个测试文件，368 个 `[TestMethod]` + 34 个 `[DataRow]`，其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`，故用例数 = (368 − 1) + 34 = 401）。
+- **构建与测试**：本清单编写后由主代理运行确认：`dotnet build` 0 警告 0 错误，`dotnet test` **406 通过 / 0 失败**（2026-12-13）。静态统计与之吻合（37 个测试文件，373 个 `[TestMethod]` + 34 个 `[DataRow]`，其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`，故用例数 = (373 − 1) + 34 = 406）。
 - **核实方式**：P0/P1/P2 与两节设计隐患的每一条都通过阅读上述 `文件:行号` 处的源码确认；没有一条来自运行期观察或日志。
 - **明确标注「待复核」的项**：
   1. 外部插件的自定义 `NodeConfig` 子类在反序列化时的具体异常类型与消息（D1）。
