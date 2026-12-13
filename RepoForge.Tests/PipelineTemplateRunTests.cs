@@ -287,4 +287,18 @@ public class PipelineTemplateRunTests
         Assert.AreEqual("{{ '0.0.0' }}", File.ReadAllText(untouchedFile).Trim(),
             "未选中的无关节点不应被执行。");
     }
+
+    [TestMethod]
+    public async Task RunSelected_WithoutSelection_WarnsAndDoesNothing()
+    {
+        var vm = new PipelineWindowViewModel(null, null, addDemoNodes: false);
+        vm.Canvas.AddNode(PipelineNodeKind.VersionSave, 0, 0);
+        vm.Canvas.SelectedNode = null;
+
+        await vm.ExecuteAsync(selectedOnly: true);
+
+        Assert.IsTrue(vm.OutputLines.Any(l => l.Text.Contains("先在画布上选中")),
+            "没有选中节点时应给出明确提示，而不是静默什么都不做。");
+        Assert.IsFalse(vm.IsExecuting);
+    }
 }

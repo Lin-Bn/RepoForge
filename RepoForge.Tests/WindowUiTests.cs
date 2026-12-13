@@ -1,10 +1,14 @@
 using System.IO;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
+using RepoForge.Models.Pipeline;
 using RepoForge.Services;
 using RepoForge.ViewModels;
+using RepoForge.ViewModels.Pipeline;
 
 namespace RepoForge.Tests;
 
@@ -153,6 +157,79 @@ public class WindowUiTests
         return null;
     }
 
+    /// <summary>在临时数据根下执行一段窗口级断言；结束后恢复环境变量。</summary>
+    private static void WithTempDataRoot(Action<string, string> body)
+    {
+        var root = NewTempDir();
+        var legacy = NewTempDir();
+        var previousRoot = Environment.GetEnvironmentVariable("REPOFORGE_DATA_ROOT");
+        var previousLegacy = Environment.GetEnvironmentVariable("REPOFORGE_LEGACY_ROOT");
+
+        Environment.SetEnvironmentVariable("REPOFORGE_DATA_ROOT", root);
+        Environment.SetEnvironmentVariable("REPOFORGE_LEGACY_ROOT", legacy);
+        try
+        {
+            body(root, legacy);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("REPOFORGE_DATA_ROOT", previousRoot);
+            Environment.SetEnvironmentVariable("REPOFORGE_LEGACY_ROOT", previousLegacy);
+        }
+    }
+
+    [TestMethod]
+    public void MainWindow_WorkspaceToolbarButtons_AreCommandBound()
+    {
+        WithTempDataRoot((_, _) => RunOnSta(() =>
+        {
+            var vm = new MainViewModel(new WorkspaceService());
+            var window = new MainWindow(vm);
+            window.ShowActivated = false;
+            window.Show();
+            window.UpdateLayout();
+
+            var bound = Descendants(window).OfType<Button>()
+                .Where(b => b.Command != null)
+                .Select(b => b.Command)
+                .ToHashSet();
+
+            Assert.IsTrue(bound.Contains(vm.NewWorkspaceCommand), "＋ 新建工作区按钮应绑定命令。");
+            Assert.IsTrue(bound.Contains(vm.RenameWorkspaceCommand), "✎ 重命名按钮应绑定命令。");
+            Assert.IsTrue(bound.Contains(vm.DeleteWorkspaceCommand), "🗑 删除按钮应绑定命令。");
+            Assert.IsTrue(bound.Contains(vm.OpenWorkspaceFolderCommand), "📁 打开目录按钮应绑定命令。");
+            Assert.IsTrue(bound.Contains(vm.RefreshWorkspacesCommand), "⟳ 刷新按钮应绑定命令。");
+
+            window.Close();
+            vm.Dispose();
+        }));
+    }
+
+    [TestMethod]
+    public void PipelineEditor_RunToolbarButtons_AreCommandBound()
+    {
+        RunOnSta(() =>
+        {
+            var window = new RepoForge.Views.Pipeline.PipelineWindow();
+            window.ShowActivated = false;
+            window.Show();
+            window.UpdateLayout();
+
+            var vm = (PipelineWindowViewModel)window.DataContext;
+            var buttons = Descendants(window).OfType<Button>().ToList();
+
+            Assert.IsTrue(buttons.Any(b => ReferenceEquals(b.Command, vm.ExecuteCommand)),
+                "Run Pipeline 按钮应绑定 ExecuteCommand。");
+            Assert.IsTrue(buttons.Any(b => ReferenceEquals(b.Command, vm.RunSelectedCommand)),
+                "Selected 按钮应绑定 RunSelectedCommand。");
+            Assert.IsTrue(buttons.Any(b => ReferenceEquals(b.Command, vm.StopCommand)),
+                "Stop 按钮应绑定 StopCommand。");
+            Assert.IsFalse(vm.StopCommand.CanExecute(null), "未运行时 Stop 应不可用。");
+
+            window.Close();
+        });
+    }
+
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     {
         var count = VisualTreeHelper.GetChildrenCount(root);
@@ -163,5 +240,46 @@ public class WindowUiTests
             foreach (var grandChild in Descendants(child))
                 yield return grandChild;
         }
+    }
+
+    [TestMethod]
+    public void PipelineEditor_LoadsLegacyNumericTemplate_AndSavesStringKinds()
+    {
+        RunOnSta(() =>
+        {
+            var window = new RepoForge.Views.Pipeline.PipelineWindow();
+            window.ShowActivated = false;
+            window.Show();
+            window.UpdateLayout();
+
+            var vm = (PipelineWindowViewModel)window.DataContext;
+
+            // 旧模板：数字 Kind + 配置（模拟真实历史文件）
+            vm.Canvas.DeserializeFromJson("""
+                {
+                  "Nodes": [
+                    { "Id": "v1", "Kind": 8, "DisplayName": "Save", "X": 10, "Y": 20,
+                      "Config": { "$type": "VersionSave", "VersionFilePath": "C:\\repo\\version.h", "Major": 1, "Minor": 2, "Patch": 3 } }
+                  ],
+                  "Edges": []
+                }
+                """);
+            window.UpdateLayout();
+
+            Assert.AreEqual(1, vm.Canvas.Nodes.Count);
+            Assert.AreEqual(PipelineNodeKind.VersionSave, vm.Canvas.Nodes[0].Kind);
+            Assert.IsTrue(vm.Canvas.Nodes[0].Config is VersionSaveNodeConfig,
+                "旧模板的 Config 应被正确反序列化。");
+
+            vm.Canvas.SelectedNode = vm.Canvas.Nodes[0];
+            window.UpdateLayout();
+            Assert.IsTrue(vm.Canvas.HasDataDrivenParams, "载入旧模板后属性面板应可渲染。");
+
+            // 保存后升级成字符串 Kind
+            var saved = vm.Canvas.SerializeToJson();
+            StringAssert.Matches(saved, new Regex("\"Kind\": \"(VersionSave|Version)\""));
+
+            window.Close();
+        });
     }
 }
