@@ -1,6 +1,6 @@
 # 已知缺陷清单
 
-基线：**2026-12-13**，`develop` 分支，提交 `abdb7fd` **+ 未提交的异步选项改造**（测试总数 381）。
+基线：**2026-12-13**，`develop` 分支，提交 `7797faa` **+ 未提交的运行历史异步化**（测试总数 391）。
 
 文中位置写成 `文件:行号`，代码改动后会漂移，请以符号名称为准。
 
@@ -14,7 +14,7 @@
 
 ## 本批已修复（2026-12-13）
 
-以下 19 项已在工作区落地并通过测试（290 → 381，构建 0 警告 0 错误）。**不要再把它们当作未解决缺陷**；表里同时写明修复后仍然成立的口径。
+以下 21 项已在工作区落地并通过测试（290 → 391，构建 0 警告 0 错误）。**不要再把它们当作未解决缺陷**；表里同时写明修复后仍然成立的口径。
 
 | # | 项 | 修复落点（文件:行号） | 现在的行为 / 口径 |
 | --- | --- | --- | --- |
@@ -37,6 +37,8 @@
 | F17 | 节点配置类型可动态注册（外部插件可自定义） | `RepoForge/Models/Pipeline/NodeConfig.cs`（去掉 `[JsonDerivedType]`，改 `[JsonConverter(typeof(NodeConfigConverter))]`）<br>`RepoForge/Models/Pipeline/NodeConfigRegistry.cs`（判别符 ↔ 类型映射，内置 9 种静态登记）<br>`RepoForge/Models/Pipeline/NodeConfigConverter.cs`（写 `$type` + 按注册表读）<br>`RepoForge/Pipeline/INodeType.cs`（可选 `ConfigType`）<br>`RepoForge/Plugins/PluginLoader.cs`（注册节点类型时自动登记配置类型，失败不阻断加载）<br>回归：`NodeConfigRegistryTests`（15 例）、`WindowUiTests.PipelineEditor_LoadsExternalPluginConfigType`（真实窗口载入自定义 `$type`） | 外部插件的 `NodeConfig` 子类现在能正常保存/载入；未知判别符会明确报"未知的节点配置类型"，不再静默丢节点。<br>**口径**：同一配置类型被多个判别符登记时，序列化使用**先登记**的判别符（确定但依赖注册顺序）。 |
 | F18 | 插件宿主收敛为共享单例 | `RepoForge/Plugins/PluginHost.cs`（`PluginHost.Shared`：内置插件 + 目录扫描 + `NodeTypeCatalog` 快照）<br>`MainViewModel` / `PipelineWindowViewModel` 均引用共享宿主（编辑器测试仍可注入独立 loader）<br>回归：`PluginHostTests`（2 例）、`WindowUiTests.MainWindowAndEditor_ShareThePluginHost` | 外部 DLL 只加载一次（一个 ALC），两个窗口的类型目录引用同一实例；新增内置插件只需改 `PluginHost` 一处。<br>**口径**：目录仍是启动快照，运行期注册新类型需要重启。 |
 | F19 | Git 分支下拉异步加载，不再阻塞 UI | `RepoForge/Pipeline/INodeType.cs`（可选 `GetOptionsAsync`）<br>`RepoForge/Plugins/Git/GitNodeType.cs`（同步只读缓存/占位、后台枚举、同一仓库共享 in-flight Task）<br>`RepoForge/ViewModels/Pipeline/ParameterItemViewModel.cs`（异步 provider、版本号丢弃过期结果、占位项 `IsPlaceholder` 不参与回退、UI 线程回投、集合跨线程同步）<br>`RepoForge/Services/GitService.cs`（stderr 不再被当成分支、并发回调加锁）<br>回归：`AsyncOptionsTests`（7 例，含"占位不清空用户分支"）、`GitOptionsWindowTests`（真实窗口 + 真实仓库：选中不阻塞、下拉异步填充） | 选中 Git 节点不再因为 `git for-each-ref` 卡住界面；分支结果后台回填，配置值不会被占位项清空。<br>**口径**：同步路径仍会做一次 `Directory.Exists`（本地盘可忽略，慢 UNC 上仍有一次探测）。 |
+| F20 | 运行历史改内存 + 防抖后台写 | `RepoForge/Services/RunHistoryService.cs`（内存缓存、400ms 防抖合并、临时文件 + 改名、写失败置回 dirty、`Flush()` 等待在途快照、快照版本号防旧覆盖新、`Load()` 返回深拷贝快照）<br>`RepoForge/ViewModels/MainViewModel.cs`（切换工作区前 / 退出前 `Flush()`）<br>回归：`RunHistoryServiceTests`（10 例：内存即时、Flush 落盘、200 条截断、并发 Append、防抖写盘、Flush 后重启循环、写失败重试、并发 Flush 一致） | 运行时不再在 UI 线程写 JSON；关闭/切换前能确定性落盘；写失败不会永久停写。<br>**口径**：首次 `Append`/打开历史窗口仍会同步读一次文件（几十 KB）；被取消运行的收尾记录在“取消后立刻关窗”的窗口内仍可能丢。 |
+| F21 | 审查低风险项收尾 | `RepoForge/Plugins/Git/GitNodeType.cs`（分支缓存上限 32，避免逐字输入导致无界增长）<br>`RepoForge/Services/GitService.cs`（`RunGitAsync` 用两条流的 EOF + 2s 有界等待取代无参 `WaitForExit`；分支/远端解析前先取快照）<br>回归：`RunHistoryServiceTests` 的并发/失败用例间接覆盖；Git 输出排空由现有 `CommitAsync` 消息往返用例覆盖 | 孙进程持有管道时不再永久挂住调用方；最后几行输出仍尽量排空；分支缓存不会无界增长。<br>**口径**：EOF 等待超时后可能丢最后几行（有界优先于完整）。 |
 
 ---
 
@@ -56,7 +58,6 @@
 
 | # | 现象 | 证据（文件:行号） | 影响 | 建议修法 |
 | --- | --- | --- | --- | --- |
-| P2-3 | 运行历史仍在 UI 线程上**同步**读写文件（F13 只加了锁与原子写，没有异步化）。 | `RepoForge/Services/RunHistoryService.cs`（`Append` = `Load()` + `Save()`，整体持锁） | 历史 200 条约几十 KB，单次写延迟通常在毫秒级；只有在慢盘/网络盘上才可能可感知。写失败仍静默。 | 内存列表 + 防抖后台写。 |
 | P2-5 | 主窗口程序化的 pull / fetch 仍**没有超时**（本批只给写操作加了默认超时）。 | `RepoForge/ViewModels/MainViewModel.cs:662`、`:746`（显式 `TimeoutSeconds = 0`，注释："程序化路径保持原有的「不超时」行为"）<br>`Plugins/Git/GitNode.cs:77-81`（`> 0` 才 `CancelAfter`） | 网络半断时 git 子进程可能一直不退；但现在已设置非交互环境（F5），不会因凭据提示永久挂起。 | 把主界面/设置里的超时值接进来，或至少默认给 300s。 |
 
 ---
@@ -103,7 +104,7 @@
 ## 验证状态
 
 - **基线**：`develop` 分支，提交 `5e99a91` + 本批**未提交**的工作区改动（2026-12-13）。本文档不把本批修复当作"已发布版本"。
-- **构建与测试**：本清单编写后由主代理运行确认：`dotnet build` 0 警告 0 错误，`dotnet test` **381 通过 / 0 失败**（2026-12-13）。静态统计与之吻合（33 个测试文件，348 个 `[TestMethod]` + 34 个 `[DataRow]`，其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`，故用例数 = (348 − 1) + 34 = 381）。
+- **构建与测试**：本清单编写后由主代理运行确认：`dotnet build` 0 警告 0 错误，`dotnet test` **391 通过 / 0 失败**（2026-12-13）。静态统计与之吻合（34 个测试文件，358 个 `[TestMethod]` + 34 个 `[DataRow]`，其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`，故用例数 = (358 − 1) + 34 = 391）。
 - **核实方式**：P0/P1/P2 与两节设计隐患的每一条都通过阅读上述 `文件:行号` 处的源码确认；没有一条来自运行期观察或日志。
 - **明确标注「待复核」的项**：
   1. 外部插件的自定义 `NodeConfig` 子类在反序列化时的具体异常类型与消息（D1）。
