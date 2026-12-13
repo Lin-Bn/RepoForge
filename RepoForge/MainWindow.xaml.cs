@@ -187,6 +187,9 @@ namespace RepoForge
             }
 
             vm.Dispose();
+
+            // 取消已发出：给续体最多 3 秒执行 Kill，尽量不让 msbuild/git/脚本变成孤儿进程
+            vm.WaitForIdle(TimeSpan.FromSeconds(3));
         }
 
         private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)

@@ -149,4 +149,16 @@ public class PersistenceRegressionTests
         Assert.AreEqual("Release|Any CPU", second.Projects[0].SelectedConfiguration,
             "单工程配置选择必须落盘，否则重启后回退。");
     }
+
+    [TestMethod]
+    public void WaitForIdle_WhenNothingIsRunning_ReturnsTrueImmediately()
+    {
+        var root = NewTempDir();
+        using var vm = new MainViewModel(new WorkspaceService(root, Path.Combine(root, "legacy")));
+
+        var started = Environment.TickCount64;
+        Assert.IsTrue(vm.WaitForIdle(TimeSpan.FromSeconds(3)), "没有任务在跑时应立即返回 true。");
+        Assert.IsTrue(Environment.TickCount64 - started < 1000,
+            "空闲时 WaitForIdle 不应真的等待 3 秒。");
+    }
 }

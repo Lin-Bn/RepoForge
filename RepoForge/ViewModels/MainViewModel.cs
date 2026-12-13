@@ -152,6 +152,19 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
     /// <summary>是否有任务在运行（供窗口关闭确认等 UI 判断）。</summary>
     public bool IsBusy => IsAnyOperationRunning;
 
+    /// <summary>
+    /// 退出前等待在途任务结束（取消后续体里才会 Kill 子进程）。
+    /// 返回是否在超时内变为空闲。
+    /// </summary>
+    public bool WaitForIdle(TimeSpan timeout)
+    {
+        var deadline = Environment.TickCount64 + (long)timeout.TotalMilliseconds;
+        while (IsBusy && Environment.TickCount64 < deadline)
+            Thread.Sleep(50);
+
+        return !IsBusy;
+    }
+
     /// <summary>节点类型目录（测试/诊断用；UI 通过工具箱与节点类型间接消费）。</summary>
     internal NodeTypeCatalog NodeTypes => _nodeTypes;
 
