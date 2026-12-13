@@ -149,6 +149,9 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
     /// <summary>构建 / Git / 版本页批量操作任意一个在跑时，都不应再启动会互相干扰的命令。</summary>
     private bool IsAnyOperationRunning => IsOperationRunning || VersionVM?.IsRunning == true;
 
+    /// <summary>是否有任务在运行（供窗口关闭确认等 UI 判断）。</summary>
+    public bool IsBusy => IsAnyOperationRunning;
+
     /// <summary>节点类型目录（测试/诊断用；UI 通过工具箱与节点类型间接消费）。</summary>
     internal NodeTypeCatalog NodeTypes => _nodeTypes;
 

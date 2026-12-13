@@ -162,11 +162,31 @@ namespace RepoForge
         }
 
         private VersionManagerViewModel? _prevVersionVM;
+        private bool _closeConfirmed;
 
         private void OnWindowClosing(object? sender, CancelEventArgs e)
         {
-            if (DataContext is MainViewModel vm)
-                vm.Dispose();
+            if (DataContext is not MainViewModel vm) return;
+
+            // 运行中直接关窗会让 msbuild/git/脚本变成孤儿进程：先确认
+            if (!_closeConfirmed && vm.IsBusy)
+            {
+                var result = MessageBox.Show(
+                    this,
+                    "有任务正在运行。退出会中断任务，且外部进程（msbuild / git / 脚本）可能来不及结束。\n\n确定要退出吗？",
+                    "退出 RepoForge",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning);
+                if (result != MessageBoxResult.Yes)
+                {
+                    e.Cancel = true;
+                    return;
+                }
+
+                _closeConfirmed = true;
+            }
+
+            vm.Dispose();
         }
 
         private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
