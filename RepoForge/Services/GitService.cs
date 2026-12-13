@@ -14,6 +14,12 @@ public class GitService
     internal const int DefaultWriteTimeoutSeconds = 300;
 
     /// <summary>
+    /// 分支 / 远端枚举的超时。属性面板会在 UI 线程上同步等待它（见 ListBranches），
+    /// 没有上限时一个卡住的仓库就能把界面永久冻住。
+    /// </summary>
+    internal const int EnumerationTimeoutSeconds = 5;
+
+    /// <summary>
     /// Walk up the directory tree from the project file to find the nearest .git root.
     /// Returns null if no git repository is found.
     /// </summary>
@@ -227,7 +233,8 @@ public class GitService
             repoRoot,
             "for-each-ref --sort=-committerdate --format=\"%(HEAD)%(refname:short)\" refs/heads refs/remotes",
             lines.Add,
-            CancellationToken.None).GetAwaiter().GetResult();
+            CancellationToken.None,
+            EnumerationTimeoutSeconds).GetAwaiter().GetResult();
 
         return ok ? ParseBranches(lines) : [];
     }
@@ -239,7 +246,7 @@ public class GitService
             return [];
 
         var lines = new List<string>();
-        var ok = RunGitAsync(repoRoot, "remote", lines.Add, CancellationToken.None)
+        var ok = RunGitAsync(repoRoot, "remote", lines.Add, CancellationToken.None, EnumerationTimeoutSeconds)
             .GetAwaiter().GetResult();
 
         return ok

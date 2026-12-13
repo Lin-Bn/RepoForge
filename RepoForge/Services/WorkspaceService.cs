@@ -131,7 +131,8 @@ public sealed class WorkspaceService
 
                 result.Add(LoadWorkspace(dir, id));
             }
-            return result;
+            // 展示顺序按显示名（目录名只是 id，可能是 "Default" 或拼音不友好的 slug）
+            return [.. result.OrderBy(w => w.Name, StringComparer.OrdinalIgnoreCase)];
         }
         catch
         {

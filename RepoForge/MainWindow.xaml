@@ -48,6 +48,10 @@
                     ToolTip="{Binding WorkspaceFolderToolTip}">
                 <TextBlock Text="📁"/>
             </Button>
+            <Button Command="{Binding RefreshWorkspacesCommand}" Padding="6,2"
+                    ToolTip="重新扫描工作区目录（手工拷贝工作区后用它）">
+                <TextBlock Text="⟳"/>
+            </Button>
             <Separator/>
             <Button Command="{Binding OpenProjectManagerCommand}" Padding="6,2" ToolTip="Add/remove projects, configure dependencies and scripts">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">

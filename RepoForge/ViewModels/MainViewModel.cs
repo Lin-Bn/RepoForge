@@ -214,6 +214,7 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
     public ICommand RenameWorkspaceCommand { get; }
     public ICommand DeleteWorkspaceCommand { get; }
     public ICommand OpenWorkspaceFolderCommand { get; }
+    public ICommand RefreshWorkspacesCommand { get; }
 
     /// <summary>
     /// Optional callback invoked before Build, Rebuild, or Run Scripts executes.
@@ -282,6 +283,7 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
             () => CanChangeWorkspace && Workspaces.Count > 1);
         OpenWorkspaceFolderCommand = new RelayCommand(OpenWorkspaceFolder,
             () => CurrentWorkspace != null);
+        RefreshWorkspacesCommand = new RelayCommand(RefreshWorkspaceList, () => CanChangeWorkspace);
         GitPullCommand         = new AsyncRelayCommand(GitPullAsync,
                 () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
         GitFetchCommand        = new AsyncRelayCommand(GitFetchAsync,
@@ -591,6 +593,40 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
 
     /// <summary>运行中（含版本页的操作）不允许切换 / 新建 / 删除工作区。</summary>
     private bool CanChangeWorkspace => !IsOperationRunning && VersionVM?.IsRunning != true;
+
+    /// <summary>
+    /// 重新扫描工作区目录（例如用户手工拷贝了一个工作区进来）。
+    /// 当前工作区按 Id 重新匹配列表里的实例，保持下拉选中项不变。
+    /// </summary>
+    internal void RefreshWorkspaceList()
+    {
+        var currentId = _currentWorkspace?.Id;
+        var listed = _workspaceService.List();
+
+        Workspaces.Clear();
+        foreach (var workspace in listed)
+            Workspaces.Add(workspace);
+
+        var match = Workspaces.FirstOrDefault(w =>
+            string.Equals(w.Id, currentId, StringComparison.OrdinalIgnoreCase));
+        if (match != null)
+        {
+            // 同一目录，数据路径不变；只换成列表里的实例，让下拉框与显示名保持一致
+            _currentWorkspace = match;
+            OnPropertyChanged(nameof(CurrentWorkspace));
+            OnPropertyChanged(nameof(WindowTitle));
+            OnPropertyChanged(nameof(WorkspaceFolderToolTip));
+        }
+        else if (_currentWorkspace != null)
+        {
+            // 当前工作区已不在磁盘上：保留它（数据还在内存里），否则下拉框会空掉
+            Workspaces.Add(_currentWorkspace);
+            OnPropertyChanged(nameof(CurrentWorkspace));
+            AppendOutput($"[WARN] 当前工作区「{_currentWorkspace.Name}」的目录已不存在。");
+        }
+
+        AppendOutput($"已刷新工作区列表（{Workspaces.Count} 个）。");
+    }
 
     private void OpenWorkspaceFolder()
     {

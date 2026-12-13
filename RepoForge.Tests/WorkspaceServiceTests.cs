@@ -169,6 +169,20 @@ public class WorkspaceServiceTests
         Assert.AreNotEqual(a.TemplatesDirectory, b.TemplatesDirectory);
     }
 
+    [TestMethod]
+    public void List_SortsByDisplayName()
+    {
+        var service = new WorkspaceService(NewTempDir(), NewTempDir());
+        service.Create("Bravo");
+        service.Create("Alpha");
+        service.Create("Charlie");
+
+        CollectionAssert.AreEqual(
+            new[] { "Alpha", "Bravo", "Charlie" },
+            service.List().Select(w => w.Name).ToArray(),
+            "下拉框顺序应按显示名，而不是内部目录名。");
+    }
+
     // ── 运行期切换（MainViewModel） ─────────────────────────────────────────
 
     [TestMethod]
@@ -232,5 +246,25 @@ public class WorkspaceServiceTests
         Assert.AreEqual(WorkspaceService.DefaultWorkspaceId, vm.CurrentWorkspace!.Id,
             "删除当前工作区后应自动切到剩下的那个。");
         Assert.AreEqual(1, vm.Workspaces.Count);
+    }
+
+    [TestMethod]
+    public void MainViewModel_RefreshWorkspaceList_PicksUpExternallyCreatedWorkspace()
+    {
+        var root = NewTempDir();
+        var service = new WorkspaceService(root, NewTempDir());
+        using var vm = new MainViewModel(service);
+        Assert.AreEqual(1, vm.Workspaces.Count);
+
+        // 模拟另一个进程 / 手工拷贝：只通过服务创建，不经过 VM
+        var external = service.Create("外部工作区");
+        Assert.AreEqual(1, vm.Workspaces.Count);
+
+        vm.RefreshWorkspaceList();
+
+        Assert.AreEqual(2, vm.Workspaces.Count);
+        Assert.IsTrue(vm.Workspaces.Any(w => w.Id == external.Id));
+        Assert.AreEqual(WorkspaceService.DefaultWorkspaceId, vm.CurrentWorkspace!.Id,
+            "刷新列表不应改变当前选中的工作区。");
     }
 }
