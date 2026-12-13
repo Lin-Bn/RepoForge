@@ -50,6 +50,7 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
     private int _buildMaxParallelism = 4;
     private StageExecutionMode _gitExecutionMode = StageExecutionMode.Parallel;
     private int _gitMaxParallelism = 4;
+    private int _gitTimeoutSeconds;
     private bool _suppressSettingsSave;
     private bool _persistWarningShown;
     private readonly Dictionary<string, ProjectDetailViewModel> _projectDetails = new(StringComparer.OrdinalIgnoreCase);
@@ -106,6 +107,20 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
     {
         get => _gitMaxParallelism;
         set { if (SetField(ref _gitMaxParallelism, value > 0 ? value : 1)) SaveSettings(); }
+    }
+
+    /// <summary>
+    /// 程序化 Git Pull / Fetch 的超时秒数；<c>0</c> = 不超时（默认，保持历史行为）。
+    /// 单次操作也可以用工具栏的 Cancel 打断。
+    /// </summary>
+    public int GitTimeoutSeconds
+    {
+        get => _gitTimeoutSeconds;
+        set
+        {
+            var clamped = Math.Clamp(value, 0, 3600);
+            if (SetField(ref _gitTimeoutSeconds, clamped)) SaveSettings();
+        }
     }
 
     /// <summary>可选：供 UI 绑定的执行模式枚举列表。</summary>
@@ -462,6 +477,7 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         _buildMaxParallelism = settings.BuildMaxParallelism;
         _gitExecutionMode    = settings.GitExecutionMode;
         _gitMaxParallelism   = settings.GitMaxParallelism;
+        _gitTimeoutSeconds   = Math.Clamp(settings.GitTimeoutSeconds, 0, 3600);
         // 历史设置里可能存了 null（旧版本的 Clear() 回写缺陷造成）—— 必须兜底，否则整个下拉会失去选中项
         _globalConfiguration = string.IsNullOrWhiteSpace(settings.GlobalConfiguration)
             ? "Debug"
@@ -472,6 +488,7 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         OnPropertyChanged(nameof(BuildMaxParallelism));
         OnPropertyChanged(nameof(GitExecutionMode));
         OnPropertyChanged(nameof(GitMaxParallelism));
+        OnPropertyChanged(nameof(GitTimeoutSeconds));
         OnPropertyChanged(nameof(GlobalConfiguration));
     }
 
@@ -1110,7 +1127,7 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
             NodeTypeId = GitNodeType.TypeId,
             RepoRoot = g.Key,
             Operation = GitNodeType.OperationPull,
-            TimeoutSeconds = 0   // 程序化路径保持原有的「不超时」行为
+            TimeoutSeconds = _gitTimeoutSeconds   // 0（默认）= 不超时，可在工具栏配置
         }, gitContext));
 
         var definition = new PipelineDefinition("Git Pull",
@@ -1194,7 +1211,7 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
             NodeTypeId = GitNodeType.TypeId,
             RepoRoot = g.Key,
             Operation = GitNodeType.OperationFetch,
-            TimeoutSeconds = 0   // 程序化路径保持原有的「不超时」行为
+            TimeoutSeconds = _gitTimeoutSeconds   // 0（默认）= 不超时，可在工具栏配置
         }, gitContext));
 
         var definition = new PipelineDefinition("Git Fetch",
@@ -1409,7 +1426,8 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
             BuildExecutionMode   = _buildExecutionMode,
             BuildMaxParallelism  = _buildMaxParallelism,
             GitExecutionMode     = _gitExecutionMode,
-            GitMaxParallelism    = _gitMaxParallelism
+            GitMaxParallelism    = _gitMaxParallelism,
+            GitTimeoutSeconds    = _gitTimeoutSeconds
         });
         if (!saved) WarnPersistFailure();
     }

@@ -93,6 +93,11 @@
                          Width="36" VerticalAlignment="Center" TextAlignment="Center" Padding="3,2"
                          ToolTip="Git Pull 最大并发仓库数"/>
             </StackPanel>
+            <TextBlock Text="超时:" VerticalAlignment="Center" Margin="6,0,3,0" Foreground="#555555"
+                       ToolTip="程序化 Git Pull / Fetch 的超时秒数（0 = 不超时）"/>
+            <TextBox Text="{Binding GitTimeoutSeconds, UpdateSourceTrigger=PropertyChanged}"
+                     Width="40" VerticalAlignment="Center" TextAlignment="Center" Padding="3,2"
+                     ToolTip="0 = 不超时；超时后结束 git 进程并记为失败"/>
             <Separator/>
             <TextBlock Text="Config:" VerticalAlignment="Center" Margin="4,0,4,0" Foreground="#555555"/>
             <ComboBox ItemsSource="{Binding GlobalConfigurations}"

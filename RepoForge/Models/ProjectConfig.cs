@@ -21,6 +21,12 @@ public class AppSettings
     // Git Pull 阶段并行配置
     public StageExecutionMode GitExecutionMode { get; set; } = StageExecutionMode.Parallel;
     public int GitMaxParallelism { get; set; } = 4;
+
+    /// <summary>
+    /// 程序化 Git Pull / Fetch 的超时秒数；<c>0</c> = 不超时（默认，保持历史行为）。
+    /// 节点编排里的超时来自节点配置，不受此项影响。
+    /// </summary>
+    public int GitTimeoutSeconds { get; set; }
 }
 
 public class ProjectEntry
