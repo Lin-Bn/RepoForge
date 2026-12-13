@@ -3,7 +3,7 @@
 RepoForge 是一个 Windows 桌面工具（.NET 10 / WPF），把「多个工程批量编译 + Git 同步 + 版本号写入 + 构建后脚本」编排成一条可重复执行的流水线。
 
 `net10.0-windows` · WPF · MSTest ｜ 版本 0.2.1（RepoForge/RepoForge.csproj:5、:10）
-现状：构建 0 警告、344 个测试通过（2026-12-13，develop 分支，提交 31cd0c2 + 未提交的部分运行与窗口级 UI 测试）
+现状：构建 0 警告、353 个测试通过（2026-12-13，develop 分支，提交 a3e0088 + 未提交的枚举字符串化）
 
 > 定位：个人 / 小团队自用工具，**不是生产级产品**。设计取舍与已知缺陷见 `Docs/known-issues.md`。
 
@@ -56,6 +56,8 @@ dotnet test  RepoForge.slnx
 
 路径来源：RepoForge\Services\WorkspaceService.cs（`%LocalAppData%\RepoForge` 布局）、RepoForge\Services\ProjectConfigService.cs:38-39、RepoForge\Services\TemplateProfileService.cs:10。
 
+模板与设置里的枚举（节点 `Kind`、执行模式）以**字符串**保存（如 `"Kind": "VersionSave"`）；旧版本写下的数字仍能读入，保存时自动升级。
+
 首次启动时，程序目录下的旧 `projects.json` / `settings.json` 以及 `%LocalAppData%\RepoForge\run-history.json` 会被**复制**到默认工作区（`workspaces\Default\`），旧文件保留不动；此后程序只读写工作区目录。
 
 `projects.json` 损坏不会阻止启动：读取失败时会被改名为 `projects.json.corrupt-<时间戳>` 留档，程序以空项目列表启动并在输出面板提示（RepoForge\Services\ProjectConfigService.cs:48-67）。写入走「临时文件 + 改名」，失败只提示不抛异常。
@@ -72,7 +74,7 @@ RepoForge/                 主程序（WPF，net10.0-windows）
   Services/                无 UI 依赖的服务：MSBuild、Git、脚本、版本、配置与历史读写
   ViewModels/              MVVM 视图模型（主窗口、项目管理、版本管理、画布、属性面板）
   Views/                   XAML 窗口与控件
-RepoForge.Tests/           MSTest 测试（27 个文件，344 个用例；含真实 WPF 窗口级用例）
+RepoForge.Tests/           MSTest 测试（28 个文件，353 个用例；含真实 WPF 窗口级用例）
 CI/                        目标仓库的 CI 目录样例（projects.json / version.h.j2），不是本程序的配置
 Docs/                      架构与缺陷文档
 plan/                      历史设计笔记（背景资料，不代表当前实现）

@@ -300,7 +300,7 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 
 两个关键格式细节：
 
-1. **`Kind` 按整数落盘**。全仓没有注册 `JsonStringEnumConverter`，`PipelineNodeModel.Kind` 是 `PipelineNodeKind` 枚举（`Models/Pipeline/PipelineNodeModel.cs:58`），序列化后是数字（`MSBuild=0, Git=1, GitPull=2, GitFetch=3, GitCommit=4, GitTag=5, GitPush=6, Script=7, VersionSave/Version=8, VersionRead=9, VersionBump=10`）。`AppSettings` 里的 `StageExecutionMode` 同理（`ProjectConfig.cs:18`、`:22`）。**后果：只能在枚举末尾追加值，不能插入或重排。**
+1. **`Kind` 与执行模式按字符串落盘**。`PipelineNodeKind`（`Models/Pipeline/PipelineNodeModel.cs`）与 `StageExecutionMode`（`Pipeline/PipelineStage.cs`）都标了 `[JsonConverter(typeof(JsonStringEnumConverter))]`：新保存的模板写 `"Kind": "VersionSave"`、settings 写 `"BuildExecutionMode": "ParallelBounded"`。`JsonStringEnumConverter` 默认仍接受整数，因此**旧模板里的 `"Kind": 8` 能直接读入**，下次保存自动升级为字符串。回归：`SerializationCompatibilityTests`（字符串写出、数字读入、数字模板保存后升级、settings 数字兼容），以及 `WindowUiTests.PipelineEditor_LoadsLegacyNumericTemplate_AndSavesStringKinds`（真实窗口载入旧模板）。**结论：枚举现在可以自由重排/插值；新增值仍建议追加，但不再是硬约束。**
 2. **`Config` 用 `$type` 判别**。`NodeConfig` 上的 `[JsonDerivedType(typeof(XxxNodeConfig), "Xxx")]` 同时是存档的判别符和反序列化的白名单（`Models/Pipeline/NodeConfig.cs:5-13`）。落盘字段名断言见 `RepoForge.Tests/PipelineNodeConfigTests.cs:251-267`（迁移后的节点只剩 `Id/Kind/Config/DisplayName/X/Y` 六个字段）。
 
 ---
@@ -333,9 +333,9 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 
 ## 9. 测试策略
 
-现状：27 个测试文件、**344 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
+现状：28 个测试文件、**353 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
 
-用例数怎么来的：320 个 `[TestMethod]` 方法 + 25 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 3 个 `[DataTestMethod]`。因此 `(320 − 1) + 25 = 344`。
+用例数怎么来的：329 个 `[TestMethod]` 方法 + 25 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 3 个 `[DataTestMethod]`。因此 `(329 − 1) + 25 = 353`。
 
 分类概览：
 
@@ -347,8 +347,9 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 | 契约 / 序列化 / 升级 | `PipelineNodeConfigTests`(12)、`LegacyNodeUpgraderTests`(11)、`NodeCreationContextTests`(7)、`NodeTypeCatalogTests`(6) |
 | 版本链与持久化 | `VersionServiceTests`(15)、`RobustnessTests`(12) |
 | 工作区 | `WorkspaceServiceTests`(12)：迁移、唯一目录名、重命名/删除约束、上次使用记忆、切换隔离、运行中拒绝切换 |
-| 模板运行 | `PipelineTemplateRunTests`(7)：执行设置往返、旧模板回退、主窗口运行模板端到端、成环拒绝、未知类型跳过、部分运行（只跑选中及下游）、编辑器取消 |
-| 窗口级 UI | `WindowUiTests`(2)：真实 `MainWindow` + 临时数据根，验证工作区下拉绑定、标题跟随、迁移落点 |
+| 模板运行 | `PipelineTemplateRunTests`(8)：执行设置往返、旧模板回退、主窗口运行模板端到端、成环拒绝、未知类型跳过、部分运行（含未选中时提示）、编辑器取消 |
+| 序列化兼容 | `SerializationCompatibilityTests`(5)：枚举字符串化、旧数字读入、数字模板保存升级、settings 兼容、执行设置往返 |
+| 窗口级 UI | `WindowUiTests`(5)：真实窗口 + 临时数据根；工作区下拉绑定/标题、迁移落点、工作区按钮命令绑定、编辑器运行按钮绑定、旧数字模板载入并可保存 |
 | 插件宿主 | `PluginHostingTests`(6) |
 | 回归审计 | `AuditRound2Tests`(29)、`AuditFixTests`(14)、`AsyncRelayCommandTests`(6) |
 
