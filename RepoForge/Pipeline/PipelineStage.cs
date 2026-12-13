@@ -1,8 +1,14 @@
+using System.Text.Json.Serialization;
+
 namespace RepoForge.Pipeline;
 
 /// <summary>
 /// 执行模式：节点在同一阶段内如何运行。
 /// </summary>
+/// <remarks>
+/// 以字符串落盘（settings.json / 模板里的执行设置）；旧版本写下的数字仍可读入。
+/// </remarks>
+[JsonConverter(typeof(JsonStringEnumConverter))]
 public enum StageExecutionMode
 {
     /// <summary>节点按序串行执行，任意节点失败则停止。</summary>

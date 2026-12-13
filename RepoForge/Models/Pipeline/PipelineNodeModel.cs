@@ -6,6 +6,14 @@ namespace RepoForge.Models.Pipeline;
 
 public enum PortDirection { Input, Output }
 
+/// <summary>
+/// 画布节点种类。
+/// <para>
+/// 用字符串落盘（<see cref="JsonStringEnumConverter"/>）：数字会随枚举插值而整体漂移，
+/// 且旧模板里的数字（如 <c>"Kind": 8</c>）仍能被同一个转换器读入，保存时自动升级成字符串。
+/// </para>
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
 public enum PipelineNodeKind
 {
     MSBuild,       // MSBuild 编译
