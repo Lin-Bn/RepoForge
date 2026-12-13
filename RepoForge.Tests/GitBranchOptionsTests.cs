@@ -261,7 +261,7 @@ public class GitBranchOptionsTests
     }
 
     [TestMethod]
-    public void GetOptions_RealRepository_PrependsFollowCurrentOption()
+    public async Task GetOptions_RealRepository_PrependsFollowCurrentOption()
     {
         var dir = CreateTempRepo();
         if (dir == null) { Assert.Inconclusive("环境缺少 git，跳过真实仓库用例。"); return; }
@@ -273,7 +273,7 @@ public class GitBranchOptionsTests
             var type = new GitNodeType();
             var cfg = new GitNodeConfig { NodeTypeId = "Git", RepoRoot = dir };
 
-            var options = type.GetOptions(cfg, BranchDef());
+            var options = await type.GetOptionsAsync(cfg, BranchDef());
 
             Assert.IsNotNull(options);
             Assert.AreEqual(string.Empty, options![0].Value, "首项应为「当前分支」（空值）。");
@@ -283,10 +283,47 @@ public class GitBranchOptionsTests
                 "当前分支应带「（当前）」标记。");
 
             // 同一仓库重复调用应命中缓存且结果一致
-            var again = type.GetOptions(cfg, BranchDef());
+            var again = await type.GetOptionsAsync(cfg, BranchDef());
+            Assert.IsNotNull(again);
             CollectionAssert.AreEqual(
                 options.Select(o => o.Value).ToArray(),
                 again!.Select(o => o.Value).ToArray());
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch { /* 清理失败不影响断言 */ }
+        }
+    }
+
+    [TestMethod]
+    public async Task GetOptions_RealRepository_FirstSyncCall_ReturnsPlaceholderWithoutEnumeration()
+    {
+        var dir = CreateTempRepo();
+        if (dir == null) { Assert.Inconclusive("环境缺少 git，跳过真实仓库用例。"); return; }
+
+        try
+        {
+            Assert.IsTrue(Git(dir, "branch feature-x"));
+
+            var type = new GitNodeType();
+            var cfg = new GitNodeConfig { NodeTypeId = "Git", RepoRoot = dir };
+
+            // 首次同步调用不得 spawn git：只有占位项，下拉立刻可渲染，UI 线程不阻塞
+            var sync = type.GetOptions(cfg, BranchDef());
+
+            Assert.IsNotNull(sync);
+            Assert.AreEqual(1, sync!.Count, "无缓存时同步 GetOptions 应只返回占位项。");
+            Assert.AreEqual(string.Empty, sync[0].Value, "占位项的 Value 必须为空（语义 = 跟随当前分支）。");
+            Assert.AreEqual(GitNodeType.CurrentBranchOption.Display, sync[0].Display);
+
+            // 完整列表由异步调用补齐（首项仍是占位项）
+            var full = await type.GetOptionsAsync(cfg, BranchDef());
+
+            Assert.IsNotNull(full);
+            Assert.IsTrue(full!.Count > 1, "异步调用应补齐仓库里的分支。");
+            Assert.AreEqual(string.Empty, full[0].Value, "完整列表首项仍是「当前分支」占位项。");
+            Assert.IsTrue(full.Any(o => o.Value == "feature-x"));
+            Assert.IsTrue(full.Any(o => o.Display.EndsWith("（当前）", StringComparison.Ordinal)));
         }
         finally
         {
