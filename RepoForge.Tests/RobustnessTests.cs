@@ -236,4 +236,49 @@ public class RobustnessTests
         Assert.AreEqual("{{ '9.9.9' }}", File.ReadAllText(template));
         Assert.IsFalse(item.SaveTemplateContent(), "写盘后应清除脏标记，避免重复写。");
     }
+
+    // ── P1-1：提交范围只限目标文件 ──────────────────────────────────────────
+
+    private static bool Git(string repoRoot, string arguments)
+        => GitService.RunGitAsync(repoRoot, arguments, _ => { }, CancellationToken.None)
+            .GetAwaiter().GetResult();
+
+    private static List<string> GitLines(string repoRoot, string arguments)
+    {
+        var lines = new List<string>();
+        GitService.RunGitAsync(repoRoot, arguments, lines.Add, CancellationToken.None)
+            .GetAwaiter().GetResult();
+        return [.. lines.Select(l => l.Trim()).Where(l => l.Length > 0)];
+    }
+
+    [TestMethod]
+    public void CommitAsync_DoesNotSweepOtherStagedFilesIntoTheCommit()
+    {
+        var dir = NewTempDir();
+        if (!Git(dir, "init -q")) { Assert.Inconclusive("环境缺少 git，跳过真实仓库用例。"); return; }
+
+        var target = Path.Combine(dir, "version.h");
+        var unrelated = Path.Combine(dir, "unrelated.txt");
+        File.WriteAllText(target, "1.0.0");
+        File.WriteAllText(unrelated, "a");
+        Assert.IsTrue(Git(dir, "add version.h unrelated.txt"));
+        Assert.IsTrue(Git(dir, "-c user.email=t@t.local -c user.name=t commit -q -m init"));
+
+        // 无关文件先被用户自己 add 进暂存区；目标文件则只是工作区改动
+        File.WriteAllText(unrelated, "b");
+        Assert.IsTrue(Git(dir, "add unrelated.txt"));
+        File.WriteAllText(target, "1.0.1");
+
+        var output = new List<string>();
+        var ok = new GitService().CommitAsync(dir, target, "bump version", output.Add)
+            .GetAwaiter().GetResult();
+
+        Assert.IsTrue(ok, string.Join(" | ", output));
+        var committed = GitLines(dir, "show --name-only --format= HEAD");
+        CollectionAssert.Contains(committed, "version.h");
+        CollectionAssert.DoesNotContain(committed, "unrelated.txt",
+            "提交只能包含版本文件，不能把用户先前暂存的无关文件卷进去。");
+        CollectionAssert.Contains(GitLines(dir, "diff --cached --name-only"), "unrelated.txt",
+            "无关文件的暂存状态应保持不变。");
+    }
 }

@@ -105,6 +105,10 @@ public class GitService
     /// Stage a specific file and commit it with the given message.
     /// Returns true on success. “Nothing to commit” 也算成功（例如版本号本来就没变），
     /// 否则 pipeline 会在这里中断，后面的 Tag / Push 都不会执行。
+    /// <para>
+    /// 提交只包含**这一个路径**：`git add` 之后用 `<c>-- &lt;path&gt;</c>` 限定提交范围。
+    /// 早先的 `git commit -m` 没有 pathspec，会把用户先前 `git add` 过的无关文件一起提交。
+    /// </para>
     /// </summary>
     public async Task<bool> CommitAsync(string repoRoot, string filePath, string message,
         Action<string> onOutput, CancellationToken cancellationToken = default,
@@ -114,14 +118,17 @@ public class GitService
         if (!await RunGitAsync(repoRoot, $"add \"{EscapeArg(relative)}\"", onOutput, cancellationToken, timeoutSeconds).ConfigureAwait(false))
             return false;
 
-        // git diff --cached --quiet：退出码 0 = 暂存区相对 HEAD 无变化（没什么可提交），1 = 有变化。
-        if (await RunGitAsync(repoRoot, "diff --cached --quiet", onOutput, cancellationToken, timeoutSeconds).ConfigureAwait(false))
+        // git diff --cached --quiet -- <path>：退出码 0 = 该文件相对 HEAD 无变化（没什么可提交），1 = 有变化。
+        // 限定到本文件：否则暂存区里**别的**文件有变化时会被误判成"本文件有变化"。
+        if (await RunGitAsync(repoRoot, $"diff --cached --quiet -- \"{EscapeArg(relative)}\"",
+                onOutput, cancellationToken, timeoutSeconds).ConfigureAwait(false))
         {
             onOutput($"No staged changes in '{relative}', skipping commit.");
             return true;
         }
 
-        return await RunGitAsync(repoRoot, $"commit -m \"{EscapeArg(message)}\"", onOutput, cancellationToken, timeoutSeconds).ConfigureAwait(false);
+        return await RunGitAsync(repoRoot, $"commit -m \"{EscapeArg(message)}\" -- \"{EscapeArg(relative)}\"",
+            onOutput, cancellationToken, timeoutSeconds).ConfigureAwait(false);
     }
 
     /// <summary>
