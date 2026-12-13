@@ -37,6 +37,7 @@
 │ BuildService  GitService  ScriptService  VersionService  ConfigurationReader│
 │ ProjectConfigService  RunHistoryService  TemplateProfileService  TopoSort   │
 └─────────────────────────────────────────────────────────────────────────────┘
+WorkspaceService（工作区目录 / 迁移 / 上次使用）见 §7.1
 Models（ProjectItem / ScriptEntry / RepoVersionInfo / Summary 树 / 画布模型）贯穿各层
 ```
 
@@ -182,7 +183,7 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 | 运行时对象 | 注入 `Projects`；MSBuild 配置直接挂 `ProjectItem` 活对象（`MainViewModel.cs:526-538`） | 不注入任何运行时集合，节点按路径合成等价对象 |
 | 输出路由 | 全局 + 分项目四路回调（`MainViewModel.cs:433-441`、`:590-600`） | 只有 `OnOutput`，全部进同一个日志 |
 | 构建后脚本 | 所有构建波次结束后，追加一个统一的 `Scripts` 阶段（`:477-488`），脚本结果经 `OnProjectStatus → ApplyBuildStatus` 回写 `ProjectItem.BuildStatus` | 由 `Script` 节点自己连线决定顺序 |
-| 配置来源 | `projects.json` + 界面勾选 | `*.pipeline.json` |
+| 配置来源 | 当前工作区的 `projects.json` + 界面勾选 | `*.pipeline.json`（默认存到工作区 `templates\`） |
 | 取消 | 有取消按钮，`_cts.Cancel()`（`:520`） | **没有取消入口**：局部 `using var cts` 创建后永不 `Cancel`（`PipelineWindowViewModel.cs:191-194`） |
 | 校验失败处理 | 依赖 `config.Validate()`，不通过由节点自己报错 | 先弹窗汇总未配置节点，用户可选择"只跑有效节点"（`:133-177`） |
 | 结果回写 | `ProjectItem.BuildStatus` / `GitStatus` + 运行历史 JSON | 画布节点 `IsRunning` / `RunSuccess` |
@@ -258,11 +259,40 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 
 | 文件 | 位置 | 结构 | 容错现状 |
 | --- | --- | --- | --- |
-| `projects.json` | 程序所在目录（构造时可注入，测试用临时目录） | `{ "Projects": [ { Name, FilePath, IsSelected, SelectedConfiguration, DependencyNames, DoBuild, DoRebuild, Scripts } ] }`（`Models/ProjectConfig.cs:5-36`） | 读损坏 → 改名为 `projects.json.corrupt-<时间戳>` 留档、返回空配置、`LastError` 说明（`Services/ProjectConfigService.cs:48-67`、`:109-122`），`MainViewModel` 启动时打印一次警告（`MainViewModel.cs:845-846`）；写入走「临时文件 + 改名」原子替换，失败返回 `false` 不再抛（`:90-107`），UI 只提示一次（`:949`、`:963`、`:967-972`） |
-| `settings.json` | 程序所在目录（同上可注入） | `{ GlobalConfiguration, BuildExecutionMode, BuildMaxParallelism, GitExecutionMode, GitMaxParallelism }`（`ProjectConfig.cs:13-24`） | `LoadSettings` 吞异常回默认值、**不备份**损坏文件（`:72-85`）；`SaveSettings` 与 `Save` 共用原子写（`:88`）。历史版本存过 `null`，读取处做了兜底（`MainViewModel.cs:212-214`） |
-| `*.pipeline.json` | 用户保存时自选 | `{ Nodes: [PipelineNodeModel], Edges, ViewportX/Y/Zoom, TemplateName }`（`Models/Pipeline/PipelineCanvasModel.cs:4-12`） | 载入前先浅校验"根是对象且含 `Nodes` 数组"，否则抛 `InvalidDataException` 且**不动现有画布**（`PipelineCanvasViewModel.cs:362-378`）；深层的坏数据（如未知 `$type`）会抛，由 `LoadTemplate` 捕获并提示（`PipelineWindowViewModel.cs:249-259`） |
+| `app.json` | `%LocalAppData%\RepoForge\` | `{ LastWorkspaceId }`（`Services/WorkspaceService.cs` 的 `WorkspaceAppState`） | 读失败当作"没有上次工作区"（落到默认工作区）；写失败静默（下次回到默认工作区，不影响数据） |
+| `workspace.json` | `%LocalAppData%\RepoForge\workspaces\<id>\` | `{ Name, CreatedAt }`；**Id 以目录名为准**，不落盘（`WorkspaceService.WorkspaceFile`） | 描述文件损坏 → 用目录名当显示名，工作区仍可用；写入为「临时文件 + 改名」 |
+| `projects.json` | 每个工作区目录一份（构造时可注入，测试用临时目录） | `{ "Projects": [ { Name, FilePath, IsSelected, SelectedConfiguration, DependencyNames, DoBuild, DoRebuild, Scripts } ] }`（`Models/ProjectConfig.cs:5-36`） | 读损坏 → 改名为 `projects.json.corrupt-<时间戳>` 留档、返回空配置、`LastError` 说明（`Services/ProjectConfigService.cs:48-67`、`:109-122`），`MainViewModel` 启动时打印一次警告（`MainViewModel.cs:845-846`）；写入走「临时文件 + 改名」原子替换，失败返回 `false` 不再抛（`:90-107`），UI 只提示一次（`:949`、`:963`、`:967-972`） |
+| `settings.json` | 每个工作区目录一份（同上可注入） | `{ GlobalConfiguration, BuildExecutionMode, BuildMaxParallelism, GitExecutionMode, GitMaxParallelism }`（`ProjectConfig.cs:13-24`） | `LoadSettings` 吞异常回默认值、**不备份**损坏文件（`:72-85`）；`SaveSettings` 与 `Save` 共用原子写（`:88`）。历史版本存过 `null`，读取处做了兜底（`MainViewModel.cs:212-214`） |
+| `*.pipeline.json` | 默认保存到工作区 `templates\`（对话框初始目录），也可另存到任意路径 | `{ Nodes: [PipelineNodeModel], Edges, ViewportX/Y/Zoom, TemplateName }`（`Models/Pipeline/PipelineCanvasModel.cs:4-12`） | 载入前先浅校验"根是对象且含 `Nodes` 数组"，否则抛 `InvalidDataException` 且**不动现有画布**（`PipelineCanvasViewModel.cs:362-378`）；深层的坏数据（如未知 `$type`）会抛，由 `LoadTemplate` 捕获并提示（`PipelineWindowViewModel.cs:249-259`） |
 | `.repoforge-template.json` | 目标仓库根目录 | `{ FilePath, OutputFile }`（`Models/TemplateProfile.cs:7-19`） | `Load` 吞异常回默认（`FilePath = "CI/version.h.j2"`、`OutputFile = ""`）；`Save` 无保护（`Services/TemplateProfileService.cs:34-39`） |
-| `run-history.json` | `%LocalAppData%\RepoForge\` | `[ { Operation, StartedAt, Elapsed, Status, ProjectNames } ]`（`Services/RunHistoryService.cs:10-18`） | 读写都吞异常（`:49-74`），写失败静默；最多 200 条，超出裁剪（`:39-46`） |
+| `run-history.json` | 每个工作区目录一份 | `[ { Operation, StartedAt, Elapsed, Status, ProjectNames } ]`（`Services/RunHistoryService.cs:10-18`） | 读写都吞异常（`:49-74`），写失败静默；最多 200 条，超出裁剪（`:39-46`） |
+
+### 7.1 工作区
+
+一个工作区 = 一套完全独立的状态：工程列表、应用设置、模板目录、运行历史。目录布局：
+
+```text
+%LocalAppData%\RepoForge\
+  app.json                      { LastWorkspaceId }
+  workspaces\
+    Default\
+      workspace.json            { Name, CreatedAt }
+      projects.json
+      settings.json
+      run-history.json
+      templates\                ← 画布模板默认保存位置
+```
+
+关键行为（`Services/WorkspaceService.cs`）：
+
+- **身份**：目录名即 `Id`，显示名可改而目录不动；`WorkspaceInfo.Equals` 按 `Id` 比较，UI 下拉按它匹配选中项。
+- **识别**：目录里只要有 `workspace.json` 或 `projects.json` 就算工作区，所以手工复制一个目录即可导入。
+- **首次运行迁移**：没有任何工作区时创建 `Default`，并把旧版（程序目录）的 `projects.json` / `settings.json` 与 `%LocalAppData%\RepoForge\run-history.json` **复制**进去；旧文件保留不动，之后程序只读写工作区目录。
+- **切换（W2）**：`MainViewModel.CurrentWorkspace` 的 setter 触发 `ApplyWorkspace`：先 `TearDownWorkspace`（取消并释放 CTS、关闭明细窗口、清空项目/版本 VM/输出/Summary），再重建 `ProjectConfigService` 与 `RunHistoryService`、重载设置与工程列表、写入 `LastWorkspaceId`。**运行中（`IsOperationRunning`）直接拒绝**并把下拉框恢复成实际值。
+- **增删改**：新建会创建目录与 `templates\`，同名时追加 `-2` 后缀；删除先切到别的工作区再删目录，**始终保留至少一个**；重命名只改 `workspace.json`。
+- **降级**：`%LocalAppData%` 不可写时以程序目录为工作区只读可用，而不是启动崩溃。
+
+> 已知边界：不校验"另一个进程正在使用同一工作区"；两个 RepoForge 实例同时打开同一工作区时，后保存的一方覆盖前者（与旧版单文件行为一致）。
 
 两个关键格式细节：
 
@@ -299,9 +329,9 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 
 ## 9. 测试策略
 
-现状：24 个测试文件、**317 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
+现状：25 个测试文件、**329 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
 
-用例数怎么来的：293 个 `[TestMethod]` 方法 + 25 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 3 个 `[DataTestMethod]`。因此 `(293 − 1) + 25 = 317`。
+用例数怎么来的：305 个 `[TestMethod]` 方法 + 25 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 3 个 `[DataTestMethod]`。因此 `(305 − 1) + 25 = 329`。
 
 分类概览：
 
@@ -312,6 +342,7 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 | 画布与属性面板 | `PipelineCanvasViewModelTests`(25)、`ParameterPanelTests`(8)、`PanelRenderDiagnosticTests`(5)、`PanelSelectionTests`(3) |
 | 契约 / 序列化 / 升级 | `PipelineNodeConfigTests`(12)、`LegacyNodeUpgraderTests`(11)、`NodeCreationContextTests`(7)、`NodeTypeCatalogTests`(6) |
 | 版本链与持久化 | `VersionServiceTests`(15)、`RobustnessTests`(12) |
+| 工作区 | `WorkspaceServiceTests`(12)：迁移、唯一目录名、重命名/删除约束、上次使用记忆、切换隔离、运行中拒绝切换 |
 | 插件宿主 | `PluginHostingTests`(6) |
 | 回归审计 | `AuditRound2Tests`(29)、`AuditFixTests`(14)、`AsyncRelayCommandTests`(6) |
 
