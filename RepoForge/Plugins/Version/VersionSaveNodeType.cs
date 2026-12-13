@@ -85,7 +85,7 @@ public sealed class VersionSaveNodeType : INodeType
         DefaultValue = 0,
         MinValue = 0,
         MaxValue = 9999,
-        Step = 1
+        // 步长由用户直接输入决定（Number 编辑器是文本框）
     };
 
     public ValidationResult Validate(NodeConfig config)

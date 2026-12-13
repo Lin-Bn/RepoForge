@@ -11,13 +11,6 @@ public enum PropertyValueType
     FilePicker,
     DirectoryPicker,
 
-    /// <summary>
-    /// ⚠️ 尚无编辑器：面板会退化成单行文本框，而集合/字典目标类型又不接受写回，
-    /// 结果是用户输入被默默丢弃。要用它必须先实现 KeyValuePairs 的编辑器（或改成两个平行 List）。
-    /// 当前没有任何节点类型声明它。
-    /// </summary>
-    KeyValuePairs,
-
     /// <summary>有限选项的**多选**（由 <see cref="ParameterDef.Options"/> 提供候选），如常用开关列表。</summary>
     CheckBoxList
 }
@@ -46,14 +39,9 @@ public sealed class ParameterDef
     public bool IsRequired { get; init; }
     public int Order { get; init; }
 
-    // TextBox
-    public string? Placeholder { get; init; }
-    public int? MaxLength { get; init; }
-
     // Number
     public double? MinValue { get; init; }
     public double? MaxValue { get; init; }
-    public double? Step { get; init; }
 
     // ComboBox
     public IReadOnlyList<SelectOption>? Options { get; init; }
@@ -67,9 +55,6 @@ public sealed class ParameterDef
     // FilePicker / DirectoryPicker
     public string? FileFilter { get; init; }
 
-    // KeyValuePairs
-    public string? KeyFieldName { get; init; }
-    public string? ValueFieldName { get; init; }
 }
 
 /// <summary>参数分组（在 Properties 面板渲染一个 Expander）。</summary>

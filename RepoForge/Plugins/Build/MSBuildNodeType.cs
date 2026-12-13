@@ -155,7 +155,7 @@ public sealed class MSBuildNodeType : INodeType
                     DefaultValue = 300,
                     MinValue = 10,
                     MaxValue = 3600,
-                    Step = 10
+                    // 步长由用户直接输入决定（Number 编辑器是文本框）
                 }
             ]
         }
