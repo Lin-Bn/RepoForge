@@ -218,6 +218,7 @@ public class CoverageUiTests
             {
                 window = new MainWindow(vm) { ShowActivated = false };
                 window.Show();
+                vm.IsBottomPanelExpanded = true;
                 window.MainTabControl.SelectedIndex = 2;   // 构建输出
                 window.UpdateLayout();
 
@@ -465,6 +466,7 @@ public class CoverageUiTests
             {
                 window = new MainWindow(vm) { ShowActivated = false };
                 window.Show();
+                vm.IsBottomPanelExpanded = true;
                 window.MainTabControl.SelectedIndex = 2;   // 构建输出
                 window.UpdateLayout();
 
@@ -477,6 +479,7 @@ public class CoverageUiTests
                 var run = new RunSummary(1, "Build");
                 run.Phases.Add(new PhaseSummary("Build Wave 1"));
                 vm.SummaryEntries.Add(run);
+                vm.IsBottomPanelExpanded = true;
                 window.MainTabControl.SelectedIndex = 1;   // 汇总页
                 window.UpdateLayout();
 
@@ -528,6 +531,7 @@ public class CoverageUiTests
             {
                 window = new MainWindow(vm) { ShowActivated = false };
                 window.Show();
+                vm.IsBottomPanelExpanded = true;
                 window.MainTabControl.SelectedIndex = 2;   // 构建输出
                 window.UpdateLayout();
 

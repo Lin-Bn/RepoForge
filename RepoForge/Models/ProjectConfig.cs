@@ -39,6 +39,9 @@ public class AppSettings
 
     /// <summary>左侧工程列表是否展开每行的明细（构建方式 / 脚本勾选）；默认紧凑。</summary>
     public bool ExpandProjectDetails { get; set; }
+
+    /// <summary>底部日志/问题面板是否展开；默认折叠，失败时自动展开。</summary>
+    public bool ExpandBottomPanel { get; set; }
 }
 
 public class ProjectEntry

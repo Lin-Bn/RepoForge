@@ -19,6 +19,9 @@ using RepoForge.ViewModels.Pipeline;
 
 namespace RepoForge.ViewModels;
 
+/// <summary>主界面「下一步」卡片的状态机。</summary>
+public enum NextActionState { NoProjects, Ready, Running, Success, Failed }
+
 public class MainViewModel : ViewModelBase, IDisposable
 {
     private readonly WorkspaceService _workspaceService;
@@ -46,6 +49,11 @@ public class MainViewModel : ViewModelBase, IDisposable
     private bool _autoMigrateDuplicateNames = true;
     private bool _confirmBeforeRun;
     private bool _expandProjectDetails;
+    private bool _expandBottomPanel;
+    private bool _lastRunCompleted;
+    private bool _lastRunCancelled;
+    private int _lastRunSucceededCount;
+    private int _lastRunFailedCount;
     private bool _suppressSettingsSave;
     private bool _suppressProjectSave;
     private bool _persistWarningShown;
@@ -94,6 +102,62 @@ public class MainViewModel : ViewModelBase, IDisposable
         string.IsNullOrWhiteSpace(_projectFilter)
             ? SelectionSummary
             : $"{SelectionSummary} · 筛选 {ProjectsView.Cast<object>().Count()} 项";
+
+    public bool HasProjects => Projects.Count > 0;
+
+    /// <summary>「下一步」卡片的状态：空工程 / 就绪 / 运行中 / 成功 / 失败。</summary>
+    public NextActionState NextAction =>
+        Projects.Count == 0 ? NextActionState.NoProjects
+        : IsOperationRunning ? NextActionState.Running
+        : _lastRunCompleted ? (_lastRunFailedCount > 0 ? NextActionState.Failed : NextActionState.Success)
+        : NextActionState.Ready;
+
+    public string NextActionTitle => NextAction switch
+    {
+        NextActionState.NoProjects => "开始使用 RepoForge",
+        NextActionState.Running => "正在运行",
+        NextActionState.Success => "运行完成",
+        NextActionState.Failed => _lastRunCancelled ? "运行已取消" : "运行未通过",
+        _ => "准备就绪"
+    };
+
+    public string NextActionDescription => NextAction switch
+    {
+        NextActionState.NoProjects => "添加第一个工程文件或 Git 仓库；也可以先打开流水线编辑器做一条模板。",
+        NextActionState.Running => string.IsNullOrEmpty(_runStatusText) ? "正在执行所选工程…" : _runStatusText,
+        NextActionState.Success => $"上次运行：{_lastRunSucceededCount} 成功 / {_lastRunFailedCount} 失败。",
+        NextActionState.Failed => _lastRunCancelled
+            ? "上次运行被取消；已完成的部分见输出，可修正后重试。"
+            : $"上次运行：{_lastRunFailedCount} 失败 / {_lastRunSucceededCount} 成功。先看问题列表定位。",
+        _ => $"{Projects.Count(p => p.IsSelected)} 个工程已选，其中 " +
+             $"{Projects.Count(p => p.IsSelected &&
+                                    p.Scripts.Any(s => s.RunAfterBuild && !string.IsNullOrWhiteSpace(s.ScriptPath)))} " +
+             "个含构建后脚本。"
+    };
+
+    public string NextActionPrimaryText => NextAction switch
+    {
+        NextActionState.NoProjects => "添加工程",
+        NextActionState.Running => "取消运行",
+        NextActionState.Failed => "查看问题",
+        NextActionState.Success => "再运行一次",
+        _ => "运行"
+    };
+
+    public string NextActionSecondaryText => NextAction switch
+    {
+        NextActionState.NoProjects => "查看示例模板",
+        NextActionState.Running => "查看输出",
+        NextActionState.Failed => "重试",
+        NextActionState.Success => "查看输出",
+        _ => "检查构建方式"
+    };
+
+    public bool IsBottomPanelExpanded
+    {
+        get => _expandBottomPanel;
+        set { if (SetField(ref _expandBottomPanel, value)) SaveSettings(); }
+    }
 
     public bool HasProblems => Problems.Count > 0;
     public int ProblemCount => Problems.Count;
@@ -197,6 +261,7 @@ public class MainViewModel : ViewModelBase, IDisposable
             if (!SetField(ref _isBuilding, value)) return;
             OnPropertyChanged(nameof(IsOperationRunning));
             OnPropertyChanged(nameof(WindowTitle));
+            NotifyNextAction();
         }
     }
 
@@ -208,6 +273,7 @@ public class MainViewModel : ViewModelBase, IDisposable
             if (!SetField(ref _isGitRunning, value)) return;
             OnPropertyChanged(nameof(IsOperationRunning));
             OnPropertyChanged(nameof(WindowTitle));
+            NotifyNextAction();
         }
     }
 
@@ -316,6 +382,12 @@ public class MainViewModel : ViewModelBase, IDisposable
     public ICommand ClearProblemsCommand { get; }
     public ICommand OpenProjectDetailCommand { get; }
     public ICommand ClearProjectFilterCommand { get; }
+    public ICommand NextActionPrimaryCommand { get; }
+    public ICommand NextActionSecondaryCommand { get; }
+
+    /// <summary>「下一步」卡片请求宿主切到问题/输出页。</summary>
+    public event Action? ShowProblemsRequested;
+    public event Action? ShowOutputRequested;
     public ICommand NewWorkspaceCommand { get; }
     public ICommand RenameWorkspaceCommand { get; }
     public ICommand DeleteWorkspaceCommand { get; }
@@ -386,7 +458,11 @@ public class MainViewModel : ViewModelBase, IDisposable
         {
             OnPropertyChanged(nameof(SelectionSummary));
             OnPropertyChanged(nameof(FilteredProjectsSummary));
+            OnPropertyChanged(nameof(HasProjects));
+            NotifyNextAction();
         };
+        NextActionPrimaryCommand = new RelayCommand(ExecuteNextAction);
+        NextActionSecondaryCommand = new RelayCommand(ExecuteNextActionSecondary);
         NewWorkspaceCommand = new RelayCommand(NewWorkspace, () => CanChangeWorkspace);
         RenameWorkspaceCommand = new RelayCommand(RenameWorkspace,
             () => CanChangeWorkspace && CurrentWorkspace != null);
@@ -532,6 +608,8 @@ public class MainViewModel : ViewModelBase, IDisposable
         var name = System.IO.Path.GetFileNameWithoutExtension(filePath);
         var startedAt = DateTime.Now;
         SetRunStatus("正在运行模板");
+        _lastRunCompleted = false;
+        NotifyNextAction();
         IsBuilding = true;
         _cts?.Dispose();
         _cts = new CancellationTokenSource();
@@ -547,6 +625,7 @@ public class MainViewModel : ViewModelBase, IDisposable
             AppendOutput(new string('─', 60));
             AppendOutput(ok ? "✔  Template complete." : "✘  Template finished with failures.");
             ShowToast(ok ? $"模板完成：{name}" : $"模板失败：{name}");
+            CompleteRunSummary(ok ? 1 : 0, ok ? 0 : 1, _cts.IsCancellationRequested);
             AppendRunHistory($"Template: {name}", startedAt, [],
                 _cts.IsCancellationRequested ? "Cancelled" : ok ? "Success" : "Failed");
             return ok;
@@ -587,6 +666,7 @@ public class MainViewModel : ViewModelBase, IDisposable
         _autoMigrateDuplicateNames = settings.AutoMigrateDuplicateProjectNames;
         _confirmBeforeRun = settings.ConfirmBeforeRun;
         _expandProjectDetails = settings.ExpandProjectDetails;
+        _expandBottomPanel = settings.ExpandBottomPanel;
         // 历史设置里可能存了 null（旧版本的 Clear() 回写缺陷造成）—— 必须兜底，否则整个下拉会失去选中项
         _globalConfiguration = string.IsNullOrWhiteSpace(settings.GlobalConfiguration)
             ? "Debug"
@@ -600,6 +680,7 @@ public class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(GitTimeoutSeconds));
         OnPropertyChanged(nameof(ConfirmBeforeRun));
         OnPropertyChanged(nameof(ExpandProjectDetails));
+        OnPropertyChanged(nameof(IsBottomPanelExpanded));
         OnPropertyChanged(nameof(GlobalConfiguration));
     }
 
@@ -673,6 +754,11 @@ public class MainViewModel : ViewModelBase, IDisposable
         SelectedProject = null;
         _lastLoadedProjectNames = null;
         _versionLoadGeneration++;  // 在途的版本数据加载结果作废
+        _lastRunCompleted = false;
+        _lastRunCancelled = false;
+        _lastRunSucceededCount = 0;
+        _lastRunFailedCount = 0;
+        NotifyNextAction();
 
         lock (_outputLinesLock) OutputLines.Clear();
         ClearSummaries();
@@ -1139,6 +1225,8 @@ public class MainViewModel : ViewModelBase, IDisposable
 
         // 标志与 CTS 放在所有可能抛异常的建节点之后：缺插件时不至于让界面永久处于"运行中"
         SetRunStatus("正在构建");
+        _lastRunCompleted = false;
+        NotifyNextAction();
         IsBuilding = true;
         _cts?.Dispose();
         _cts = new CancellationTokenSource();
@@ -1161,6 +1249,7 @@ public class MainViewModel : ViewModelBase, IDisposable
             ShowToast(cancelled
                 ? $"{label2} 已取消：{succeeded} 成功 / {failed} 失败"
                 : $"{label2} 完成：{succeeded} 成功 / {failed} 失败");
+            CompleteRunSummary(succeeded, failed, cancelled);
 
             var projectNames = ordered.Select(p => p.Name).Concat(scriptsOnly.Select(p => p.Name)).ToList();
             RecordRunHistory(ordered.Count > 0 ? "Build" : "Script Run", startedAt, projectNames,
@@ -1337,6 +1426,8 @@ public class MainViewModel : ViewModelBase, IDisposable
 
         // 标志与 CTS 放在建节点之后：缺插件时不至于让界面永久处于"运行中"
         SetRunStatus($"正在同步 {title}");
+        _lastRunCompleted = false;
+        NotifyNextAction();
         IsGitRunning = true;
         _cts?.Dispose();
         _cts = new CancellationTokenSource();
@@ -1357,6 +1448,7 @@ public class MainViewModel : ViewModelBase, IDisposable
             ShowToast(cancelled
                 ? $"Git {verb} 已取消：{succeeded} 成功 / {failed} 失败 / {skipped} 跳过"
                 : $"Git {verb} 完成：{succeeded} 成功 / {failed} 失败 / {skipped} 跳过");
+            CompleteRunSummary(succeeded, failed, cancelled);
 
             RecordRunHistory(title, startedAt, selected.Select(p => p.Name).ToList(), succeeded, failed, cancelled);
         }
@@ -1491,6 +1583,67 @@ public class MainViewModel : ViewModelBase, IDisposable
         _toastVersion++;
         OnPropertyChanged(nameof(ToastMessage));
         OnPropertyChanged(nameof(IsToastVisible));
+    }
+
+    private void NotifyNextAction()
+    {
+        OnPropertyChanged(nameof(NextAction));
+        OnPropertyChanged(nameof(NextActionTitle));
+        OnPropertyChanged(nameof(NextActionDescription));
+        OnPropertyChanged(nameof(NextActionPrimaryText));
+        OnPropertyChanged(nameof(NextActionSecondaryText));
+    }
+
+    /// <summary>记录一次运行的结果，供「下一步」卡片展示；失败/取消自动展开问题面板。</summary>
+    private void CompleteRunSummary(int succeeded, int failed, bool cancelled)
+    {
+        _lastRunCompleted = true;
+        _lastRunCancelled = cancelled;
+        _lastRunSucceededCount = succeeded;
+        _lastRunFailedCount = failed;
+        if (failed > 0 || cancelled) IsBottomPanelExpanded = true;
+        NotifyNextAction();
+    }
+
+    private void ExecuteNextAction()
+    {
+        switch (NextAction)
+        {
+            case NextActionState.NoProjects:
+                OpenProjectManagerCommand.Execute(null);
+                break;
+            case NextActionState.Running:
+                CancelBuildCommand.Execute(null);
+                break;
+            case NextActionState.Failed:
+                IsBottomPanelExpanded = true;
+                ShowProblemsRequested?.Invoke();
+                break;
+            default:
+                if (BuildCommand.CanExecute(null)) BuildCommand.Execute(null);
+                break;
+        }
+    }
+
+    private void ExecuteNextActionSecondary()
+    {
+        switch (NextAction)
+        {
+            case NextActionState.NoProjects:
+                OpenPipelineEditorCommand.Execute(null);
+                break;
+            case NextActionState.Ready:
+                ExpandProjectDetails = true;
+                break;
+            case NextActionState.Running:
+            case NextActionState.Success:
+                IsBottomPanelExpanded = true;
+                ShowOutputRequested?.Invoke();
+                break;
+            case NextActionState.Failed:
+                if (BuildCommand.CanExecute(null)) BuildCommand.Execute(null);
+                break;
+        }
     }
 
     private async Task RunElapsedTimerAsync(CancellationToken ct)
@@ -1674,7 +1827,8 @@ public class MainViewModel : ViewModelBase, IDisposable
             GitTimeoutSeconds    = _gitTimeoutSeconds,
             AutoMigrateDuplicateProjectNames = _autoMigrateDuplicateNames,
             ConfirmBeforeRun      = _confirmBeforeRun,
-            ExpandProjectDetails  = _expandProjectDetails
+            ExpandProjectDetails  = _expandProjectDetails,
+            ExpandBottomPanel     = _expandBottomPanel
         });
         if (!saved) WarnPersistFailure();
     }

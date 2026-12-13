@@ -118,6 +118,8 @@ public class MainViewModelScriptRunTests
             "脚本成功应通过 OnProjectStatus 回写为 Success。");
         Assert.IsTrue(vm.IsToastVisible, "运行结束后应给出完成提示。");
         StringAssert.Contains(vm.ToastMessage ?? string.Empty, "完成", "提示应包含运行完成信息。");
+        Assert.AreEqual(NextActionState.Success, vm.NextAction,
+            "成功运行后「下一步」卡片应进入完成态。");
 
         // Dispose 会 Flush 防抖中的运行历史；随后从磁盘确认记录按工作区落盘
         var historyPath = vm.CurrentWorkspace!.RunHistoryPath;
@@ -144,6 +146,10 @@ public class MainViewModelScriptRunTests
 
         Assert.AreEqual(BuildStatus.Failed, vm.Projects[0].BuildStatus,
             "脚本非零退出码应回写为 Failed。");
+        Assert.AreEqual(NextActionState.Failed, vm.NextAction,
+            "失败运行后「下一步」卡片应进入失败态。");
+        Assert.IsTrue(vm.IsBottomPanelExpanded, "失败后应自动展开问题/日志面板。");
+        Assert.AreEqual("查看问题", vm.NextActionPrimaryText);
         Assert.IsTrue(vm.Problems.Count > 0, "失败输出应进入「问题」列表。");
         vm.ClearProblemsCommand.Execute(null);
         Assert.AreEqual(0, vm.Problems.Count, "清空问题后列表应复位。");

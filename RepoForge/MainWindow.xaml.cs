@@ -26,6 +26,9 @@ namespace RepoForge
             vm.OutputLines.CollectionChanged += OnOutputLinesChanged;
             vm.SummaryEntries.CollectionChanged += OnSummaryEntriesChanged;
             vm.PropertyChanged += OnVmPropertyChanged;
+            vm.ShowProblemsRequested += () => SelectBottomTab(0);
+            vm.ShowOutputRequested += () => SelectBottomTab(2);
+            UpdateBottomPanel();
             OutputListBox.Loaded += (_, _) => _outputScrollViewer = FindScrollViewer(OutputListBox);
 
             vm.ConfirmOperation = args =>
@@ -47,7 +50,7 @@ namespace RepoForge
         private void OnMainTabControlSelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (DataContext is MainViewModel vm)
-                vm.IsVersionTabActive = MainTabControl.SelectedIndex == 1;
+                vm.IsVersionTabActive = MainTabControl.SelectedIndex == 3;
         }
 
         private void OnProjectDoubleClick(object sender, MouseButtonEventArgs e)
@@ -102,6 +105,12 @@ namespace RepoForge
 
         private void ShowSearch()
         {
+            if (DataContext is MainViewModel vm)
+            {
+                vm.IsBottomPanelExpanded = true;
+                MainTabControl.SelectedIndex = 2;
+                UpdateBottomPanel();
+            }
             SearchPanel.Visibility = Visibility.Visible;
             SearchBox.Focus();
             SearchBox.SelectAll();
@@ -198,8 +207,15 @@ namespace RepoForge
 
         private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
-            if (e.PropertyName != nameof(MainViewModel.VersionVM)
-                || sender is not MainViewModel vm) return;
+            if (sender is not MainViewModel vm) return;
+
+            if (e.PropertyName == nameof(MainViewModel.IsBottomPanelExpanded))
+            {
+                UpdateBottomPanel();
+                return;
+            }
+
+            if (e.PropertyName != nameof(MainViewModel.VersionVM)) return;
 
             if (_prevVersionVM != null)
                 _prevVersionVM.OutputLines.CollectionChanged -= OnVersionOutputLinesChanged;
@@ -214,8 +230,27 @@ namespace RepoForge
                     var dlg = new ApplyConfirmWindow(items, ops) { Owner = this };
                     return dlg.ShowDialog() == true;
                 };
-                MainTabControl.SelectedIndex = 1;
+                MainTabControl.SelectedIndex = 3;
             }
+        }
+
+        private void UpdateBottomPanel()
+        {
+            if (DataContext is not MainViewModel vm) return;
+
+            BottomPanelRow.Height = vm.IsBottomPanelExpanded
+                ? new GridLength(1, GridUnitType.Star)
+                : new GridLength(0);
+            MainTabControl.Visibility = vm.IsBottomPanelExpanded ? Visibility.Visible : Visibility.Collapsed;
+            BottomArrow.Text = vm.IsBottomPanelExpanded ? "▾" : "▸";
+        }
+
+        private void SelectBottomTab(int index)
+        {
+            if (DataContext is not MainViewModel vm) return;
+            vm.IsBottomPanelExpanded = true;
+            MainTabControl.SelectedIndex = index;
+            UpdateBottomPanel();
         }
 
         private void OnVersionOutputLinesChanged(object? sender, NotifyCollectionChangedEventArgs e)

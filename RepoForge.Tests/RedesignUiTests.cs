@@ -114,6 +114,8 @@ public class RedesignUiTests
             Assert.AreEqual(26d, statusBar!.Height, "状态栏高度固定，运行/提示出现时不会挤压主内容。");
             Assert.AreEqual(Visibility.Visible, statusBar.Visibility, "空闲时状态栏也必须占位。");
 
+            vm.IsBottomPanelExpanded = true;
+            window.UpdateLayout();
             Assert.IsTrue(window.OutputListBox.ActualWidth > 700,
                 "输出区应铺满右侧内容宽度，不能被空状态提示挤成窄条。");
         }
@@ -303,6 +305,57 @@ public class RedesignUiTests
 
                 Assert.AreEqual(3, VisibleBuildToggles(window),
                     "打开「明细」后所有工程行都展开构建勾选（1 个详情 + 2 行），一眼看全。");
+            }
+            finally
+            {
+                if (window.IsLoaded) window.Close();
+                Cleanup(root);
+            }
+        });
+    }
+
+    [TestMethod]
+    public void NextActionCard_GuidesEmptyToReady_AndBottomPanelStartsCollapsed()
+    {
+        RunOnSta(() =>
+        {
+            var root = NewTempDir();
+            var legacy = Path.Combine(root, "legacy");
+            Directory.CreateDirectory(legacy);
+            var vm = new MainViewModel(new WorkspaceService(root, legacy));
+            var window = new MainWindow(vm) { ShowActivated = false };
+            try
+            {
+                window.Show();
+                window.UpdateLayout();
+
+                Assert.AreEqual(NextActionState.NoProjects, vm.NextAction);
+                Assert.IsTrue(Descendants(window).OfType<TextBlock>()
+                        .Any(t => t.Text == "开始使用 RepoForge"),
+                    "空工程时主区域应给出「开始使用」引导，而不是只显示空表格。");
+                Assert.IsTrue(Descendants(window).OfType<Button>()
+                        .Any(b => b.Content?.ToString() == "添加工程"),
+                    "空状态的主按钮应是「添加工程」。");
+
+                Assert.IsFalse(vm.IsBottomPanelExpanded);
+                Assert.AreEqual(Visibility.Collapsed, window.MainTabControl.Visibility,
+                    "日志/问题面板默认收起，先让用户聚焦下一步。");
+                Assert.AreEqual(0d, window.BottomPanelRow.Height.Value);
+
+                vm.IsBottomPanelExpanded = true;
+                window.UpdateLayout();
+                Assert.AreEqual(Visibility.Visible, window.MainTabControl.Visibility);
+                StringAssert.Contains(window.BottomArrow.Text, "▾");
+
+                var project = Path.Combine(root, "App.csproj");
+                File.WriteAllText(project, "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+                vm.Projects.Add(new ProjectItem { Name = "App", FilePath = project, IsSelected = true });
+                window.UpdateLayout();
+
+                Assert.AreEqual(NextActionState.Ready, vm.NextAction);
+                Assert.AreEqual("准备就绪", vm.NextActionTitle);
+                Assert.AreEqual("运行", vm.NextActionPrimaryText);
+                StringAssert.Contains(vm.NextActionDescription, "已选");
             }
             finally
             {

@@ -10,12 +10,17 @@
         d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
         Title="{Binding WindowTitle}"
         Icon="pack://application:,,,/RepoForge;component/Assets/AppIcon.ico"
-        Height="750" Width="1200" MinHeight="400" MinWidth="600">
+        Height="750" Width="1200" MinHeight="400" MinWidth="600"
+        Background="#F6F7F9"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13"
+        Foreground="#1F2937">
 
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/RepoForge;component/Themes/OutputPanel.xaml"/>
+                <ResourceDictionary Source="/RepoForge;component/Themes/Tokens.xaml"/>
+                <ResourceDictionary Source="/RepoForge;component/Themes/Controls.xaml"/>
             </ResourceDictionary.MergedDictionaries>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
         <Style x:Key="StatusDot" TargetType="Ellipse">
@@ -32,7 +37,8 @@
 
     <DockPanel>
         <!-- 顶部命令栏：工作区、范围、筛选、主操作 -->
-        <Border DockPanel.Dock="Top" Background="#F7F8FA" BorderBrush="#DDDDDD"
+        <Border DockPanel.Dock="Top" Background="{StaticResource SurfaceBrush}"
+                BorderBrush="{StaticResource BorderBrush}"
                 BorderThickness="0,0,0,1" Padding="8,6">
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -62,8 +68,8 @@
                 </StackPanel>
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0">
-                    <Button Command="{Binding BuildCommand}" Padding="12,5" Margin="0,0,2,0"
-                            Background="#2E7D32" Foreground="White" BorderThickness="0"
+                    <Button Command="{Binding BuildCommand}" Margin="0,0,2,0"
+                            Style="{StaticResource PrimaryButtonStyle}"
                             ToolTip="构建并执行所选工程的收尾脚本">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="▶" Margin="0,0,5,0"/>
@@ -78,7 +84,8 @@
                             <MenuItem Header="Git Fetch" Command="{Binding GitFetchCommand}"/>
                         </MenuItem>
                     </Menu>
-                    <Button Command="{Binding CancelBuildCommand}" Padding="8,5" Margin="2,0,8,0"
+                    <Button Command="{Binding CancelBuildCommand}" Margin="2,0,8,0"
+                            Style="{StaticResource SecondaryButtonStyle}"
                             ToolTip="取消当前运行">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="⏹" Foreground="#C62828" Margin="0,0,4,0"/>
@@ -148,8 +155,9 @@
         </Border>
 
         <!-- 底部状态栏：固定高度，运行/提示不再挤压主内容 -->
-        <Border x:Name="RunStatusBar" DockPanel.Dock="Bottom" Height="26" Background="#EEF2F7"
-                BorderBrush="#D5DCE5" BorderThickness="0,1,0,0" Padding="10,1">
+        <Border x:Name="RunStatusBar" DockPanel.Dock="Bottom" Height="26"
+                Background="{StaticResource SurfaceAltBrush}"
+                BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="10,1">
             <DockPanel>
                 <Button DockPanel.Dock="Right" Command="{Binding DismissToastCommand}" Content="✕"
                         Padding="4,0" Margin="6,0,0,0" ToolTip="关闭提示"
@@ -191,7 +199,7 @@
             </Grid.ColumnDefinitions>
 
             <!-- Left: project list -->
-            <DockPanel Grid.Column="0" Background="#FAFAFA">
+            <DockPanel Grid.Column="0" Background="{StaticResource SurfaceBrush}">
                 <Border DockPanel.Dock="Top"
                         Background="#EEEEEE"
                         BorderBrush="#CCCCCC"
@@ -533,13 +541,43 @@
             <Grid Grid.Column="2">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="5"/>
-                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition x:Name="BottomPanelRow" Height="0"/>
             </Grid.RowDefinitions>
 
+            <!-- 下一步卡片：不同状态只给一个主操作，降低首次使用门槛 -->
+            <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}"
+                    Background="{StaticResource AccentSoftBrush}"
+                    BorderBrush="{StaticResource AccentBorderBrush}"
+                    Margin="12,10,12,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="{Binding NextActionTitle}" FontSize="16" FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextPrimaryBrush}"/>
+                        <TextBlock Text="{Binding NextActionDescription}" FontSize="12"
+                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                   TextWrapping="Wrap" Margin="0,4,12,0"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="{Binding NextActionPrimaryText}"
+                                Command="{Binding NextActionPrimaryCommand}"
+                                Style="{StaticResource PrimaryButtonStyle}"/>
+                        <Button Content="{Binding NextActionSecondaryText}"
+                                Command="{Binding NextActionSecondaryCommand}"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Margin="8,0,0,0"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
             <!-- 选中工程详情：替代原先的固定 Summary 面板 -->
-            <Border Grid.Row="0" Background="#FAFAFA" BorderBrush="#CCCCCC"
-                    BorderThickness="0,0,0,1" Padding="12,8">
+            <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Margin="12,8,12,0">
                 <Grid DataContext="{Binding SelectedProject}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -613,18 +651,40 @@
                     </StackPanel>
                 </Grid>
             </Border>            <!-- Horizontal splitter -->
-            <GridSplitter Grid.Row="1"
+            <GridSplitter Grid.Row="2"
                           HorizontalAlignment="Stretch"
                           VerticalAlignment="Stretch"
                           Height="5"
                           ResizeDirection="Rows"
                           Background="#CCCCCC"/>
 
+            <!-- 底部面板开关：默认折叠，失败时自动展开 -->
+            <Border Grid.Row="3" Background="{StaticResource SurfaceBrush}"
+                    BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0"
+                    Padding="8,2">
+                <DockPanel>
+                    <ToggleButton x:Name="BottomPanelToggle"
+                                  IsChecked="{Binding IsBottomPanelExpanded}"
+                                  HorizontalAlignment="Left" VerticalAlignment="Center"
+                                  Padding="6,2" FontSize="11" Background="Transparent"
+                                  BorderThickness="0" ToolTip="展开/收起日志、问题与汇总">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="BottomArrow" Text="▸" Margin="0,0,5,0"/>
+                            <TextBlock Text="日志 / 问题"/>
+                        </StackPanel>
+                    </ToggleButton>
+                    <TextBlock Text="{Binding ProblemCount, StringFormat=问题 {0}}"
+                               DockPanel.Dock="Right" HorizontalAlignment="Right"
+                               VerticalAlignment="Center" FontSize="11"
+                               Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,6,0"/>
+                </DockPanel>
+            </Border>
+
             <!-- Output Tabs -->
-            <TabControl x:Name="MainTabControl" Grid.Row="2" SelectedIndex="2"
+            <TabControl x:Name="MainTabControl" Grid.Row="4" SelectedIndex="2"
                         HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
                 <TabControl.Resources>
-                    <Style TargetType="TabItem">
+                    <Style TargetType="TabItem" BasedOn="{StaticResource AppTabItemStyle}">
                         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
                         <Setter Property="VerticalContentAlignment" Value="Stretch"/>
                     </Style>
