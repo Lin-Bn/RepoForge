@@ -66,6 +66,13 @@ public sealed class PipelineNodeModel : INotifyPropertyChanged
     public PipelineNodeKind Kind { get; init; }
 
     /// <summary>
+    /// 节点显示色，来自节点类型元数据（INodeType.Color）。
+    /// 不落盘：颜色由类型定义决定，避免旧模板把过时颜色带回来。
+    /// </summary>
+    [JsonIgnore]
+    public string Color { get; set; } = "#4CAF50";
+
+    /// <summary>
     /// 由节点类型驱动的配置（来自 <see cref="RepoForge.Pipeline.INodeType.CreateDefaultConfig"/>）。
     /// 非 null 表示该节点已迁移：属性面板走数据驱动、校验与建节点均委托给节点类型。
     /// </summary>
@@ -309,6 +316,7 @@ public sealed class PipelineNodeModel : INotifyPropertyChanged
         {
             Id = Id,
             Kind = Kind,
+            Color = Color,
             _config = _config?.Clone(),
             _displayName = _displayName,
             _x = _x,
@@ -341,4 +349,6 @@ public sealed class ToolboxItem
     public PipelineNodeKind Kind { get; init; }
     public string Label { get; init; } = string.Empty;
     public string Color { get; init; } = "#888888";
+    /// <summary>工具箱条目的浅色背景（由 <see cref="Color"/> 向白色混合得到）。</summary>
+    public string Background { get; init; } = "#EEEEEE";
 }

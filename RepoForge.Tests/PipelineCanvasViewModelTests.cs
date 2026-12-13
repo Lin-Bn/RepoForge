@@ -41,6 +41,32 @@ public class PipelineCanvasViewModelTests
     // ── 工具箱 ──────────────────────────────────────────────────────────────
 
     [TestMethod]
+    public void Toolbox_AndNodes_UseTypeColorMetadata()
+    {
+        var vm = new PipelineCanvasViewModel();
+        var gitPush = new GitPushNodeType();
+        var versionRead = new VersionReadNodeType();
+        vm.SetNodeTypes(new NodeTypeCatalog(new INodeType[]
+        {
+            new MSBuildNodeType(new BuildService()),
+            gitPush,
+            versionRead
+        }));
+
+        var toolboxItem = vm.ToolboxItems.Single(t => t.Kind == PipelineNodeKind.GitPush);
+        Assert.AreEqual(gitPush.Color, toolboxItem.Color,
+            "工具箱颜色应直接来自节点类型元数据（新增类型不再需要改 XAML 触发器）。");
+        Assert.AreNotEqual("#EEEEEE", toolboxItem.Background,
+            "工具箱背景应由类型颜色向白色混合得到，而不是固定灰。");
+
+        var pushNode = vm.AddNode(PipelineNodeKind.GitPush, 0, 0);
+        Assert.AreEqual(gitPush.Color, pushNode.Color, "画布节点颜色应来自节点类型元数据。");
+
+        var readNode = vm.AddNode(PipelineNodeKind.VersionRead, 0, 0);
+        Assert.AreEqual(versionRead.Color, readNode.Color, "版本读取节点应有自己的颜色。");
+    }
+
+    [TestMethod]
     public void Toolbox_ComesOnlyFromTheCatalog()
     {
         var vm = CanvasWithMsBuild();

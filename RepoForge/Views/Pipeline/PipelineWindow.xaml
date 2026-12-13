@@ -110,30 +110,9 @@
                             <DataTemplate>
                                 <Border Margin="0,0,0,6" Padding="8,6" CornerRadius="4"
                                         Cursor="Hand"
+                                        Background="{Binding Background}"
                                         Tag="{Binding Kind}"
                                         PreviewMouseLeftButtonDown="OnToolboxItemMouseDown">
-                                    <Border.Style>
-                                        <Style TargetType="Border">
-                                            <Setter Property="Background" Value="#EEE"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding Kind}" Value="Build">
-                                                    <Setter Property="Background" Value="{StaticResource ToolboxBuild}"/>
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding Kind}" Value="GitPull">
-                                                    <Setter Property="Background" Value="{StaticResource ToolboxGitPull}"/>
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding Kind}" Value="GitFetch">
-                                                    <Setter Property="Background" Value="{StaticResource ToolboxGitFetch}"/>
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding Kind}" Value="Script">
-                                                    <Setter Property="Background" Value="{StaticResource ToolboxScript}"/>
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding Kind}" Value="Version">
-                                                    <Setter Property="Background" Value="{StaticResource ToolboxVersion}"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Border.Style>
                                     <TextBlock Text="{Binding Label}" FontSize="12" FontWeight="SemiBold"
                                                Foreground="#333"/>
                                 </Border>

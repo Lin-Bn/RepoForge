@@ -5,6 +5,7 @@ using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media;
 using RepoForge.Models.Pipeline;
 using RepoForge.Pipeline;
 
@@ -210,7 +211,8 @@ public class PipelineCanvasViewModel : ViewModelBase
             {
                 Kind = type.Kind,
                 Label = type.DisplayName,
-                Color = type.Color
+                Color = type.Color,
+                Background = Lighten(type.Color)
             });
     }
 
@@ -224,6 +226,7 @@ public class PipelineCanvasViewModel : ViewModelBase
         {
             Kind = kind,
             DisplayName = DefaultName(kind),
+            Color = ColorForKind(kind),
             X = x,
             Y = y
         };
@@ -234,6 +237,7 @@ public class PipelineCanvasViewModel : ViewModelBase
         {
             node.Config = nodeType.CreateDefaultConfig();
             node.DisplayName = nodeType.DisplayName;
+            node.Color = nodeType.Color;
         }
 
         Nodes.Add(node);
@@ -418,6 +422,8 @@ public class PipelineCanvasViewModel : ViewModelBase
 
         // 旧模板（扁平字段、无 Config）自动升级为 Config 驱动；未迁移的 Kind 保持原样
         LegacyNodeUpgrader.UpgradeAll(Nodes, _nodeTypes);
+        foreach (var node in Nodes)
+            node.Color = ResolveColor(node);
     }
 
     public string SerializeToJson()
@@ -481,4 +487,38 @@ public class PipelineCanvasViewModel : ViewModelBase
         PipelineNodeKind.VersionBump => "Version Bump",
         _ => "Node"
     };
+
+    /// <summary>已迁移节点用类型元数据；旧节点按 Kind 回退。</summary>
+    private string ResolveColor(PipelineNodeModel node)
+        => _nodeTypes?.Get(node.Config?.NodeTypeId)?.Color ?? ColorForKind(node.Kind);
+
+    private static string ColorForKind(PipelineNodeKind kind) => kind switch
+    {
+        PipelineNodeKind.MSBuild => "#4CAF50",
+        PipelineNodeKind.Git or PipelineNodeKind.GitPull => "#2196F3",
+        PipelineNodeKind.GitFetch or PipelineNodeKind.GitTag => "#1565C0",
+        PipelineNodeKind.GitCommit => "#1976D2",
+        PipelineNodeKind.GitPush => "#0D47A1",
+        PipelineNodeKind.Script => "#FF9800",
+        PipelineNodeKind.Version => "#9C27B0",
+        PipelineNodeKind.VersionRead => "#7B1FA2",
+        PipelineNodeKind.VersionBump => "#6A1B9A",
+        _ => "#4CAF50"
+    };
+
+    /// <summary>把颜色向白色混合，供工具箱浅色背景使用；解析失败时回退中性灰。</summary>
+    private static string Lighten(string color, double whiteRatio = 0.72)
+    {
+        try
+        {
+            var brush = (SolidColorBrush)new BrushConverter().ConvertFromString(color)!;
+            var c = brush.Color;
+            byte Mix(byte value) => (byte)(value + (255 - value) * whiteRatio);
+            return $"#{Mix(c.R):X2}{Mix(c.G):X2}{Mix(c.B):X2}";
+        }
+        catch
+        {
+            return "#EEEEEE";
+        }
+    }
 }
