@@ -264,7 +264,7 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 | `app.json` | `%LocalAppData%\RepoForge\` | `{ LastWorkspaceId }`（`Services/WorkspaceService.cs` 的 `WorkspaceAppState`） | 读失败当作"没有上次工作区"（落到默认工作区）；写失败静默（下次回到默认工作区，不影响数据） |
 | `workspace.json` | `%LocalAppData%\RepoForge\workspaces\<id>\` | `{ Name, CreatedAt }`；**Id 以目录名为准**，不落盘（`WorkspaceService.WorkspaceFile`） | 描述文件损坏 → 用目录名当显示名，工作区仍可用；写入为「临时文件 + 改名」 |
 | `projects.json` | 每个工作区目录一份（构造时可注入，测试用临时目录） | `{ "Projects": [ { Name, FilePath, IsSelected, SelectedConfiguration, DependencyNames, DoBuild, DoRebuild, Scripts } ] }`（`Models/ProjectConfig.cs:5-36`） | 读损坏 → 改名为 `projects.json.corrupt-<时间戳>` 留档、返回空配置、`LastError` 说明（`Services/ProjectConfigService.cs:48-67`、`:109-122`），`MainViewModel` 启动时打印一次警告（`MainViewModel.cs:845-846`）；写入走「临时文件 + 改名」原子替换，失败返回 `false` 不再抛（`:90-107`），UI 只提示一次（`:949`、`:963`、`:967-972`） |
-| `settings.json` | 每个工作区目录一份（同上可注入） | `{ GlobalConfiguration, BuildExecutionMode, BuildMaxParallelism, GitExecutionMode, GitMaxParallelism, GitTimeoutSeconds }`（`ProjectConfig.cs:13-28`） | `LoadSettings` 吞异常回默认值、**不备份**损坏文件（`:72-85`）；`SaveSettings` 与 `Save` 共用原子写（`:88`）。历史版本存过 `null` 或缺 `GitTimeoutSeconds`，读取处做了兜底（默认 0 = 不超时） |
+| `settings.json` | 每个工作区目录一份（同上可注入） | `{ GlobalConfiguration, BuildExecutionMode, BuildMaxParallelism, GitExecutionMode, GitMaxParallelism, GitTimeoutSeconds, AutoMigrateDuplicateProjectNames }`（`ProjectConfig.cs:13-37`） | `LoadSettings` 吞异常回默认值、**不备份**损坏文件（`:72-85`）；`SaveSettings` 与 `Save` 共用原子写（`:88`）。历史版本存过 `null` 或缺字段，读取处做了兜底（超时默认 0 = 不超时；自动迁移默认 true） |
 | `*.pipeline.json` | 默认保存到工作区 `templates\`（对话框初始目录），也可另存到任意路径 | `{ Nodes: [PipelineNodeModel], Edges, ViewportX/Y/Zoom, TemplateName, ExecutionMode, MaxParallelism, ContinueOnFailure }`（`Models/Pipeline/PipelineCanvasModel.cs`） | 载入前先浅校验"根是对象且含 `Nodes` 数组"，否则抛 `InvalidDataException` 且**不动现有画布**（`PipelineCanvasViewModel.cs:362-378`）；旧模板缺执行设置时回退 Sequential / 4 / false；深层的坏数据（如未知 `$type`）会抛，由 `LoadTemplate` 捕获并提示（`PipelineWindowViewModel.cs:249-259`） |
 | `.repoforge-template.json` | 目标仓库根目录 | `{ FilePath, OutputFile }`（`Models/TemplateProfile.cs:7-19`） | `Load` 吞异常回默认（`FilePath = "CI/version.h.j2"`、`OutputFile = ""`）；`Save` 无保护（`Services/TemplateProfileService.cs:34-39`） |
 | `run-history.json` | 每个工作区目录一份 | `[ { Operation, StartedAt, Elapsed, Status, ProjectNames } ]`（`Services/RunHistoryService.cs`） | **内存缓存 + 防抖后台写**（约 400ms 合并）：`Append` 只改内存、不碰磁盘；写盘走临时文件 + 改名，失败会把 dirty 置回以便下次重试；`Flush()` 用于切换工作区/退出前确定性落盘，并等待在途写；快照版本号保证旧快照不覆盖新快照。最多 200 条，超出裁剪。 |
@@ -333,9 +333,9 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 
 ## 9. 测试策略
 
-现状：41 个测试文件、**425 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
+现状：42 个测试文件、**437 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
 
-用例数怎么来的：392 个 `[TestMethod]` 方法 + 34 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 4 个 `[DataTestMethod]`。因此 `(392 − 1) + 34 = 425`。
+用例数怎么来的：404 个 `[TestMethod]` 方法 + 34 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 4 个 `[DataTestMethod]`。因此 `(404 − 1) + 34 = 437`。
 
 分类概览：
 
@@ -357,6 +357,7 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 | 全链路集成 | `PipelineIntegrationTests`(5)：真实 `cmd` 脚本执行与失败跳过、Version Read→Bump→Save + 真实 git commit/tag、未知 `$type` 报错、启动前取消语义 |
 | 主界面编排 | `MainViewModelScriptRunTests`(3)：临时工作区 + 只跑脚本的项目，验证确认框脚本列、脚本真实执行/失败回写、运行历史按工作区落盘、同名工程不崩溃 |
 | 持久化回归 | `PersistenceRegressionTests`(6)：同仓库多工程模板编辑不被跳过、无改动不写 profile、新增脚本默认空路径、勾选/单工程配置跨重启保留、空闲退出等待、新增工程/仓库唯一命名 |
+| 旧数据迁移 | `DuplicateNameMigrationTests`(12)：重名后缀、大小写、后缀冲突、同目录/最长前缀选择、未知依赖/自依赖、幂等、备份、开关关闭、MainViewModel 集成 |
 | 版本页批量 | `VersionManagerViewModelTests`(7)：Save→Commit→Tag→Push 顺序、DoSave=false、非 git 仓库、提交中取消不再打 tag、异常不逃出 async void、确认取消不执行、无改动提交不谎报 |
 | 子进程兜底 | `ChildProcessRegistryTests`(3)：登记后 KillAll 终止、Untrack 后不被误杀、已退出进程安全忽略 |
 | 插件扩展 | `NodeConfigRegistryTests`(15)：内置判别符解析、幂等/冲突注册、插件自动登记配置类型、外部配置往返、未知/缺失 `$type` 报错 |

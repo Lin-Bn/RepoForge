@@ -3,7 +3,7 @@
 RepoForge 是一个 Windows 桌面工具（.NET 10 / WPF），把「多个工程批量编译 + Git 同步 + 版本号写入 + 构建后脚本」编排成一条可重复执行的流水线。
 
 `net10.0-windows` · WPF · MSTest ｜ 版本 0.2.1（RepoForge/RepoForge.csproj:5、:10）
-现状：构建 0 警告、425 个测试通过（2026-12-13，develop 分支，提交 8900eca + 未提交的子进程兜底）
+现状：构建 0 警告、437 个测试通过（2026-12-13，develop 分支，提交 478a10a + 未提交的同名工程迁移）
 
 > 定位：个人 / 小团队自用工具，**不是生产级产品**。设计取舍与已知缺陷见 `Docs/known-issues.md`。
 
@@ -39,6 +39,7 @@ dotnet test  RepoForge.slnx
 - **模板可执行**：模板里的执行设置（Sequential / Parallel / ParallelBounded、并发数、失败是否继续）随模板保存；主窗口工具栏「▶ 模板」可直接载入 `.pipeline.json` 运行，不必先开编辑器（RepoForge\ViewModels\MainViewModel.cs:RunTemplateFileAsync）。
 - **程序化编排**：主界面的 Build / Git Pull / Git Fetch 把勾选的工程按依赖排序、再分波执行；波次之间串行，波内可选 Sequential / Parallel / ParallelBounded，并可在主界面配置；程序化 pull/fetch 可设置超时（默认 0 = 不超时）（RepoForge\ViewModels\MainViewModel.cs）。
 - **工作区**：每个工作区有独立的工程列表、应用设置、模板目录与运行历史，工具栏下拉即可切换（运行中禁止切换，含版本页操作）；首次启动会把旧版程序目录下的配置自动迁移到默认工作区，📁 打开目录、⟳ 重新扫描列表（RepoForge\Services\WorkspaceService.cs）。
+- **旧数据迁移**：载入 `projects.json` 时自动把重名工程改成唯一名字并重映射依赖；写盘前备份 `projects.json.bak`；`AppSettings.AutoMigrateDuplicateProjectNames=false` 可关闭（RepoForge\Services\DuplicateNameMigrator.cs）。
 - **运行历史**：每次运行记录操作类型、开始时间、耗时、状态与涉及工程，最多保留 200 条；按工作区隔离，写入在后台防抖合并（不阻塞界面），切换工作区/退出前会强制落盘（RepoForge\Services\RunHistoryService.cs）。
 - **版本管理**：批量读取 / 设置版本号，渲染版本模板文件，然后提交、打 tag、push（RepoForge\ViewModels\VersionManagerViewModel.cs:190）。画布上的 `Version Read → Version Bump → Version Save` 通过 `PipelineContext` 串成一条链，Save 节点填 `VersionInputKey` 即可消费上游结果（RepoForge\Models\Pipeline\NodeConfigs.cs:207-213）。
 - **插件**：4 个内置插件由 `PluginHost` 统一加载一次，主窗口与编辑器共用同一份类型目录；`plugins\` 下的外部 DLL 也只加载一次。外部插件可通过 `INodeType.ConfigType` 声明自己的配置类型，模板里的 `$type` 会被动态注册表解析，**新增配置类型不需要改宿主代码**。
@@ -75,7 +76,7 @@ RepoForge/                 主程序（WPF，net10.0-windows）
   Services/                无 UI 依赖的服务：MSBuild、Git、脚本、版本、配置与历史读写
   ViewModels/              MVVM 视图模型（主窗口、项目管理、版本管理、画布、属性面板）
   Views/                   XAML 窗口与控件
-RepoForge.Tests/           MSTest 测试（41 个文件，425 个用例；含真实窗口、真实进程、真实 git 与版本页批量的用例）
+RepoForge.Tests/           MSTest 测试（42 个文件，437 个用例；含真实窗口、真实进程、真实 git 与旧数据迁移的用例）
 CI/                        目标仓库的 CI 目录样例（projects.json / version.h.j2），不是本程序的配置
 Docs/                      架构与缺陷文档
 plan/                      历史设计笔记（背景资料，不代表当前实现）
