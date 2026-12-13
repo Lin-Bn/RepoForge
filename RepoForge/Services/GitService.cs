@@ -228,11 +228,14 @@ public class GitService
             return [];
 
         var lines = new List<string>();
+        var gate = new object();
+        void Collect(string line) { lock (gate) lines.Add(line); }
+
         // %(HEAD) 对当前分支输出 "*"，其余为空格 —— 一次调用同时拿到列表与当前分支
         var ok = RunGitAsync(
             repoRoot,
             "for-each-ref --sort=-committerdate --format=\"%(HEAD)%(refname:short)\" refs/heads refs/remotes",
-            lines.Add,
+            Collect,
             CancellationToken.None,
             EnumerationTimeoutSeconds).GetAwaiter().GetResult();
 
@@ -246,7 +249,10 @@ public class GitService
             return [];
 
         var lines = new List<string>();
-        var ok = RunGitAsync(repoRoot, "remote", lines.Add, CancellationToken.None, EnumerationTimeoutSeconds)
+        var gate = new object();
+        void Collect(string line) { lock (gate) lines.Add(line); }
+
+        var ok = RunGitAsync(repoRoot, "remote", Collect, CancellationToken.None, EnumerationTimeoutSeconds)
             .GetAwaiter().GetResult();
 
         return ok
@@ -267,6 +273,10 @@ public class GitService
         {
             var line = raw?.Trim();
             if (string.IsNullOrEmpty(line)) continue;
+            // stderr 也走同一个回调（"[ERR] ..."），分支名本身不含空白 → 一并过滤，
+            // 否则 git 的 warning 会变成一个"分支"。
+            if (line.StartsWith("[ERR]", StringComparison.Ordinal)) continue;
+            if (line.IndexOfAny([' ', '\t']) >= 0) continue;
 
             var isCurrent = line.StartsWith('*');
             var name = isCurrent ? line[1..].Trim() : line;

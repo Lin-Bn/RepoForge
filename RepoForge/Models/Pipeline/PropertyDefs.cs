@@ -27,6 +27,12 @@ public sealed class SelectOption
 {
     public string Value { get; init; } = string.Empty;
     public string Display { get; init; } = string.Empty;
+
+    /// <summary>
+    /// 是否为「占位项」：在权威选项（如 git 分支）尚未加载完时先渲染的临时值。
+    /// 占位项不参与「当前值不在选项里 → 回退首项」的纠错，否则会把用户已配置的值清掉。
+    /// </summary>
+    public bool IsPlaceholder { get; init; }
 }
 
 /// <summary>单个参数的定义，描述如何渲染编辑控件。</summary>

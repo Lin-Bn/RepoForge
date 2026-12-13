@@ -1,5 +1,8 @@
 using System.Reflection;
+using System.Windows;
+using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Threading;
 using RepoForge.Models.Pipeline;
 
 namespace RepoForge.ViewModels.Pipeline;
@@ -27,7 +30,8 @@ public sealed class ParameterGroupViewModel : ViewModelBase
 
     public ParameterGroupViewModel(ParameterGroup group, NodeConfig config,
         Func<ParameterDef, IReadOnlyList<SelectOption>?>? optionsProvider = null,
-        Func<ParameterDef, bool>? visibilityProvider = null)
+        Func<ParameterDef, bool>? visibilityProvider = null,
+        Func<ParameterDef, Task<IReadOnlyList<SelectOption>?>>? asyncOptionsProvider = null)
     {
         GroupName = group.GroupName;
         _isExpanded = group.IsExpanded;
@@ -37,7 +41,8 @@ public sealed class ParameterGroupViewModel : ViewModelBase
                 .OrderBy(p => p.Order)
                 .Select(p =>
                 {
-                    var item = new ParameterItemViewModel(p, config, optionsProvider, visibilityProvider);
+                    var item = new ParameterItemViewModel(
+                        p, config, optionsProvider, visibilityProvider, asyncOptionsProvider);
                     // 组内任一参数写入后刷新本组动态选项 / 可见性
                     //（例如选定 ProjectPath → Configuration / Platform 可选项变化；切换 Target → 隐藏无效参数）
                     item.ValueCommitted = _ => RefreshOptions();
@@ -74,6 +79,9 @@ public sealed class ParameterItemViewModel : ViewModelBase
     private readonly NodeConfig _config;
     private readonly PropertyInfo? _property;
     private readonly Func<ParameterDef, IReadOnlyList<SelectOption>?>? _optionsProvider;
+    private readonly Func<ParameterDef, Task<IReadOnlyList<SelectOption>?>>? _asyncOptionsProvider;
+    private readonly Dispatcher? _uiDispatcher;
+    private readonly SynchronizationContext? _uiSyncContext;
 
     /// <summary>
     /// **稳定**的项源：内容就地增删，绝不整体替换引用。
@@ -81,12 +89,14 @@ public sealed class ParameterItemViewModel : ViewModelBase
     ///（表现为"选定工程后 Configuration / Platform 下拉变空"）。
     /// </summary>
     private readonly System.Collections.ObjectModel.ObservableCollection<SelectOption> _options = [];
+    private readonly object _optionsLock = new();
 
     private readonly Func<ParameterDef, bool>? _visibilityProvider;
     private readonly System.Collections.ObjectModel.ObservableCollection<CheckListItemViewModel> _checkItems = [];
 
     private bool _isVisible = true;
     private bool _refreshingOptions;
+    private int _optionsVersion;
 
     public ParameterDef Def { get; }
 
@@ -106,7 +116,11 @@ public sealed class ParameterItemViewModel : ViewModelBase
     /// </summary>
     public SelectOption? SelectedOption
     {
-        get => _options.FirstOrDefault(o => string.Equals(o.Value, Value, StringComparison.Ordinal));
+        get
+        {
+            lock (_optionsLock)
+                return _options.FirstOrDefault(o => string.Equals(o.Value, Value, StringComparison.Ordinal));
+        }
         set { if (value != null) Value = value.Value; }
     }
 
@@ -135,15 +149,28 @@ public sealed class ParameterItemViewModel : ViewModelBase
 
     public ParameterItemViewModel(ParameterDef def, NodeConfig config,
         Func<ParameterDef, IReadOnlyList<SelectOption>?>? optionsProvider = null,
-        Func<ParameterDef, bool>? visibilityProvider = null)
+        Func<ParameterDef, bool>? visibilityProvider = null,
+        Func<ParameterDef, Task<IReadOnlyList<SelectOption>?>>? asyncOptionsProvider = null)
     {
         Def = def;
         _config = config;
         _optionsProvider = optionsProvider;
+        _asyncOptionsProvider = asyncOptionsProvider;
         _visibilityProvider = visibilityProvider;
+        // 构造发生在 UI 线程：把上下文记下来，异步结果回到**这个**线程，而不是回调时的 Application.Current
+        // 构造发生在 UI 线程：把上下文记下来，异步结果回到**这个**线程，而不是回调时的 Application.Current。
+        // 宿主没有 Application 时用同步上下文兜底（WPF UI 线程通常带 DispatcherSynchronizationContext）；
+        // 两者都没有（单元测试线程）则直接执行，避免把结果投递到无人泵送的队列。
+        _uiDispatcher = Application.Current?.Dispatcher;
+        _uiSyncContext = SynchronizationContext.Current;
 
-        foreach (var option in ResolveOptions())
-            _options.Add(option);
+        // 允许后台线程（异步选项）就地更新项源：WPF 绑定在访问时会取这把锁。
+        // 生产环境结果通常已回投 UI 线程，这里主要给「没有 Application 的宿主」兜底。
+        BindingOperations.EnableCollectionSynchronization(_options, _optionsLock);
+
+        lock (_optionsLock)
+            foreach (var option in ResolveOptions())
+                _options.Add(option);
 
         var cacheKey = (config.GetType(), def.Key);
         if (!PropertyCache.TryGetValue(cacheKey, out _property))
@@ -160,6 +187,9 @@ public sealed class ParameterItemViewModel : ViewModelBase
 
         RefreshVisibility();
         BrowseCommand = new RelayCommand(Browse);
+
+        // 异步选项在构造后立即发起：UI 线程先用同步值/占位渲染，后台结果回来再就地更新
+        ScheduleAsyncOptionsRefresh();
     }
 
     /// <summary>从配置的 <c>List&lt;string&gt;</c> 中读取某个开关是否勾选。</summary>
@@ -202,7 +232,8 @@ public sealed class ParameterItemViewModel : ViewModelBase
     }
 
     /// <summary>
-    /// 依据当前配置重新计算动态选项：
+    /// 依据当前配置重新计算动态选项：同步部分（缓存/占位/静态）立即生效，
+    /// 慢速来源（如 Git 分支枚举）交给后台任务，避免 UI 线程等待。
     /// 仅在取值集合**真正变化**时就地更新项源（不替换引用），并在当前取值
     /// 已不在新选项中时回退到首项，避免下拉框出现空白选择。
     /// </summary>
@@ -212,31 +243,9 @@ public sealed class ParameterItemViewModel : ViewModelBase
         _refreshingOptions = true;
         try
         {
-            var next = ResolveOptions();
-
-            if (!OptionsEqual(next, _options))
-            {
-                _options.Clear();
-                foreach (var option in next)
-                    _options.Add(option);
-            }
-
-            if (IsOptions && _options.Count > 0 &&
-                !_options.Any(o => string.Equals(o.Value, Value, StringComparison.Ordinal)))
-            {
-                Value = _options[0].Value;   // 自动回退（刷新期间不再回调宿主，避免重入）
-            }
-
-            // 项源已就地变化：重新通知选中项，让 ComboBox 按实例重新匹配（确定性恢复选中）
-            OnPropertyChanged(nameof(IsOptions));
-            OnPropertyChanged(nameof(SelectedOption));
-            // IsText 是由 IsOptions 派生的 —— 少了这条通知，选项从空变为非空时
-            // 文本框与下拉框会同时可见（旧文本框不会自行隐藏）
-            OnPropertyChanged(nameof(IsText));
-
-            // 目标等变化后：可见性与多选状态都需重算
-            RefreshVisibility();
-            SyncCheckItems();
+            // 占位项不参与回退（见 ApplyOptions 内的 IsPlaceholder 判定）
+            ApplyOptions(ResolveOptions(), allowFallback: true);
+            ScheduleAsyncOptionsRefresh();
         }
         finally
         {
@@ -244,11 +253,113 @@ public sealed class ParameterItemViewModel : ViewModelBase
         }
     }
 
+    /// <summary>
+    /// 发起一次后台选项刷新。结果回到 UI 线程后，只有仍是**最新一次**请求才应用
+    /// （避免快速修改 RepoRoot 时旧结果覆盖新结果）。
+    /// </summary>
+    public void ScheduleAsyncOptionsRefresh()
+    {
+        var provider = _asyncOptionsProvider;
+        if (provider == null) return;
+
+        var version = ++_optionsVersion;
+        _ = Task.Run(async () =>
+        {
+            IReadOnlyList<SelectOption>? next;
+            try
+            {
+                next = await provider(Def).ConfigureAwait(false);
+            }
+            catch
+            {
+                return;   // 选项加载失败时保留同步值，不影响面板可用性
+            }
+
+            PostToUi(() =>
+            {
+                if (version != _optionsVersion) return;
+                _refreshingOptions = true;   // 回退写值不要反向触发宿主刷新
+                try
+                {
+                    // 异步结果是权威值：此时才允许把"已不存在的分支"回退到首项
+                    ApplyOptions(next ?? ResolveStaticOptions(), allowFallback: true);
+                }
+                finally
+                {
+                    _refreshingOptions = false;
+                }
+            });
+        });
+    }
+
+    /// <summary>把选项集合应用到绑定集合（必须在 UI 线程调用）。</summary>
+    private void ApplyOptions(IReadOnlyList<SelectOption> next, bool allowFallback)
+    {
+        SelectOption? first = null;
+        bool currentValueMissing = false;
+
+        lock (_optionsLock)
+        {
+            if (!OptionsEqual(next, _options))
+            {
+                _options.Clear();
+                foreach (var option in next)
+                    _options.Add(option);
+            }
+
+            first = _options.FirstOrDefault();
+            currentValueMissing = _options.Count > 0 &&
+                                  !_options.Any(o => string.Equals(o.Value, Value, StringComparison.Ordinal));
+        }
+
+        // 全是占位项时不是权威结果：不能因为它把用户已配置的值回退掉
+        var placeholderOnly = next.Count > 0 && next.All(o => o.IsPlaceholder);
+
+        if (allowFallback && !placeholderOnly && IsOptions && currentValueMissing && first != null)
+            Value = first.Value;   // 自动回退（刷新期间不再回调宿主，避免重入）
+
+        // 项源已就地变化：重新通知选中项，让 ComboBox 按实例重新匹配（确定性恢复选中）
+        OnPropertyChanged(nameof(IsOptions));
+        OnPropertyChanged(nameof(SelectedOption));
+        // IsText 是由 IsOptions 派生的 —— 少了这条通知，选项从空变为非空时
+        // 文本框与下拉框会同时可见（旧文本框不会自行隐藏）
+        OnPropertyChanged(nameof(IsText));
+
+        // 目标等变化后：可见性与多选状态都需重算
+        RefreshVisibility();
+        SyncCheckItems();
+    }
+
+    private List<SelectOption> ResolveStaticOptions()
+        => Def.Options is { Count: > 0 } statics ? [.. statics] : [];
+
+    /// <summary>把动作投递回 UI 线程；没有 Application/已在 UI 线程时直接执行（测试环境）。</summary>
+    private void PostToUi(Action action)
+    {
+        // 优先用构造时捕获的 UI 上下文；宿主没有 Application/Dispatch 时直接执行（测试环境）
+        if (_uiDispatcher != null)
+        {
+            if (_uiDispatcher.CheckAccess()) { action(); return; }
+            _uiDispatcher.BeginInvoke(DispatcherPriority.Background, action);
+            return;
+        }
+
+        if (_uiSyncContext != null && !ReferenceEquals(SynchronizationContext.Current, _uiSyncContext))
+        {
+            _uiSyncContext.Post(_ => action(), null);
+            return;
+        }
+
+        action();
+    }
+
     private static bool OptionsEqual(IReadOnlyList<SelectOption> a, IReadOnlyList<SelectOption> b)
     {
         if (a.Count != b.Count) return false;
         for (int i = 0; i < a.Count; i++)
-            if (!string.Equals(a[i].Value, b[i].Value, StringComparison.Ordinal))
+            // Display 也要比：切换分支后「（当前）」标记需要刷新
+            if (!string.Equals(a[i].Value, b[i].Value, StringComparison.Ordinal) ||
+                !string.Equals(a[i].Display, b[i].Display, StringComparison.Ordinal))
                 return false;
         return true;
     }

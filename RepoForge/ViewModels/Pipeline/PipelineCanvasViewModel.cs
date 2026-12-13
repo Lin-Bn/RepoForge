@@ -95,7 +95,8 @@ public class PipelineCanvasViewModel : ViewModelBase
                 var groupVm = new ParameterGroupViewModel(
                     group, config,
                     def => type.GetOptions(config, def),
-                    def => type.IsParameterVisible(config, def));
+                    def => type.IsParameterVisible(config, def),
+                    def => type.GetOptionsAsync(config, def));
 
                 // 面板级联动：任一参数写入后刷新**所有**分组的动态选项与可见性
                 //（例如 Target 位于 "Build Options" 组，却决定 "Project" 组参数的显示与否）

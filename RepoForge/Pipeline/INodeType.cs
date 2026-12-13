@@ -51,6 +51,13 @@ public interface INodeType
     IReadOnlyList<SelectOption>? GetOptions(NodeConfig config, ParameterDef def) => null;
 
     /// <summary>
+    /// 可选：动态选项的**异步**版本。属性面板在后台调用它，避免在 UI 线程上等待
+    /// 文件系统/子进程（例如 Git 分支枚举）。默认直接返回 <see cref="GetOptions"/> 的结果。
+    /// </summary>
+    Task<IReadOnlyList<SelectOption>?> GetOptionsAsync(NodeConfig config, ParameterDef def)
+        => Task.FromResult(GetOptions(config, def));
+
+    /// <summary>
     /// 可选：某参数在当前配置下是否应当显示（默认显示）。
     /// 用于隐藏对当前 Target 无效的参数，避免用户设置一个不会生效的值。
     /// </summary>

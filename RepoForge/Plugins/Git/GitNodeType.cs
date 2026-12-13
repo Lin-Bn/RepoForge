@@ -139,24 +139,74 @@ public sealed class GitNodeType : INodeType
     /// 「当前分支」选项：值为**空串**，<see cref="GitNode.BuildArguments"/> 会跳过空分支 → 语义上跟随当前分支。
     /// </summary>
     internal static readonly SelectOption CurrentBranchOption =
-        new() { Value = string.Empty, Display = "（当前分支）" };
+        new() { Value = string.Empty, Display = "（当前分支）", IsPlaceholder = true };
 
     private readonly Dictionary<string, (BranchStamp Stamp, IReadOnlyList<SelectOption> Options)> _branchCache =
         new(StringComparer.OrdinalIgnoreCase);
     private readonly object _branchLock = new();
+    private readonly Dictionary<string, Task<IReadOnlyList<SelectOption>?>> _inFlight =
+        new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Branch 的可选项来自仓库（本地分支 + 远端跟踪分支，当前分支排在最前）。
-    /// 未选仓库 / 路径不存在 / git 不可用 / 不是仓库时返回 <c>null</c>
-    /// → 面板自动退化为文本框，用户仍可手输。
+    /// Branch 的**同步**选项：只读缓存（或「当前分支」占位），**绝不在 UI 线程 spawn git**。
+    /// 未选仓库 / 路径不存在时返回 <c>null</c> → 面板退化为文本框，用户仍可手输。
     /// </summary>
     public IReadOnlyList<SelectOption>? GetOptions(NodeConfig config, ParameterDef def)
     {
-        if (config is not GitNodeConfig cfg) return null;
-        if (def.Key != nameof(GitNodeConfig.Branch)) return null;
-        if (string.IsNullOrWhiteSpace(cfg.RepoRoot) || !Directory.Exists(cfg.RepoRoot)) return null;
+        if (!TryGetRepoRoot(config, def, out var repoRoot)) return null;
 
-        return LoadBranchOptions(cfg.RepoRoot);
+        // 只读缓存（失效戳校验是文件 IO，留给后台任务）；没有缓存就先给占位，
+        // 让下拉框立刻出现，完整列表由异步刷新补上。
+        // 注意：占位不是权威值，ParameterItemViewModel 不会据此回退用户已配置的分支。
+        lock (_branchLock)
+            if (_branchCache.TryGetValue(repoRoot, out var cached))
+                return cached.Options;
+
+        return [CurrentBranchOption];
+    }
+
+    /// <summary>
+    /// Branch 的可选项来自仓库（本地分支 + 远端跟踪分支，当前分支排在最前）。
+    /// 在后台线程执行——属性面板不会因为 git 慢而卡住 UI。
+    /// </summary>
+    public Task<IReadOnlyList<SelectOption>?> GetOptionsAsync(NodeConfig config, ParameterDef def)
+    {
+        if (!TryGetRepoRoot(config, def, out var repoRoot))
+            return Task.FromResult<IReadOnlyList<SelectOption>?>(null);
+
+        lock (_inFlight)
+        {
+            // 同一仓库已有在跑的枚举：共享同一个 Task——绝不能返回 null/旧缓存，
+            // 否则占用最后完成的调度会把下拉清空（而且旧结果被版本号丢弃后不会自愈）。
+            if (_inFlight.TryGetValue(repoRoot, out var running))
+                return running;
+
+            var task = Task.Run<IReadOnlyList<SelectOption>?>(() =>
+            {
+                try
+                {
+                    return Directory.Exists(repoRoot) ? LoadBranchOptions(repoRoot) : null;
+                }
+                finally
+                {
+                    lock (_inFlight) _inFlight.Remove(repoRoot);
+                }
+            });
+
+            _inFlight[repoRoot] = task;
+            return task;
+        }
+    }
+
+    private static bool TryGetRepoRoot(NodeConfig config, ParameterDef def, out string repoRoot)
+    {
+        repoRoot = string.Empty;
+        if (config is not GitNodeConfig cfg) return false;
+        if (def.Key != nameof(GitNodeConfig.Branch)) return false;
+        if (string.IsNullOrWhiteSpace(cfg.RepoRoot) || !Directory.Exists(cfg.RepoRoot)) return false;
+
+        repoRoot = cfg.RepoRoot;
+        return true;
     }
 
     private IReadOnlyList<SelectOption>? LoadBranchOptions(string repoRoot)
