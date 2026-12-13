@@ -88,14 +88,22 @@ public static class NodeConfigRegistry
         ArgumentNullException.ThrowIfNull(configType);
 
         var key = discriminator.Trim();
-        if (ByDiscriminator.TryGetValue(key, out var mapped) && mapped == configType)
-            ByDiscriminator.TryRemove(key, out _);
+        if (!ByDiscriminator.TryGetValue(key, out var mapped) || mapped != configType)
+            return;
+        ByDiscriminator.TryRemove(key, out _);
 
-        if (ByType.TryGetValue(configType, out var disc) &&
-            string.Equals(disc, key, StringComparison.Ordinal) &&
-            !ByDiscriminator.Values.Contains(configType))
+        // 序列化用的反向映射不能指向已注销的判别符：
+        // 若被注销的正好是 ByType 当前值，就改指到仍存活的任一判别符；没有则清除。
+        if (ByType.TryGetValue(configType, out var current) &&
+            string.Equals(current, key, StringComparison.Ordinal))
         {
-            ByType.TryRemove(configType, out _);
+            var remaining = ByDiscriminator
+                .Where(kv => kv.Value == configType)
+                .Select(kv => kv.Key)
+                .FirstOrDefault();
+
+            if (remaining != null) ByType[configType] = remaining;
+            else ByType.TryRemove(configType, out _);
         }
     }
 }

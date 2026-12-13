@@ -67,12 +67,16 @@ public static class ConfigurationReader
         if (cfgEl != null)
         {
             var cfgs = cfgEl.Value.Split(';', StringSplitOptions.RemoveEmptyEntries)
-                            .Select(c => c.Trim());
+                            .Select(c => c.Trim())
+                            .ToList();
+            if (cfgs.Count == 0) return Default;   // 空 <Configurations> 不能让界面得到空下拉
+
             var pltEl = doc.Descendants(ns + "Platforms").FirstOrDefault();
             var platforms = pltEl?.Value
                 .Split(';', StringSplitOptions.RemoveEmptyEntries)
                 .Select(p => p.Trim() == "AnyCPU" ? "Any CPU" : p.Trim())
                 .ToList() ?? ["Any CPU"];
+            if (platforms.Count == 0) platforms = ["Any CPU"];
             return cfgs.SelectMany(c => platforms.Select(p => $"{c}|{p}")).ToList();
         }
 
