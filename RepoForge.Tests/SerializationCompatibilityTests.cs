@@ -101,4 +101,16 @@ public class SerializationCompatibilityTests
         Assert.AreEqual(3, back.MaxParallelism);
         Assert.IsTrue(back.ContinueOnFailure);
     }
+
+    [TestMethod]
+    public void AppSettings_GitTimeout_RoundTrips_AndOldSettingsDefaultToZero()
+    {
+        var json = JsonSerializer.Serialize(new AppSettings { GitTimeoutSeconds = 120 });
+        using (var doc = JsonDocument.Parse(json))
+            Assert.AreEqual(120, doc.RootElement.GetProperty("GitTimeoutSeconds").GetInt32());
+
+        var legacy = JsonSerializer.Deserialize<AppSettings>("""{ "GlobalConfiguration": "Debug" }""");
+        Assert.IsNotNull(legacy);
+        Assert.AreEqual(0, legacy.GitTimeoutSeconds, "旧 settings 缺该字段时应默认 0（不超时）。");
+    }
 }

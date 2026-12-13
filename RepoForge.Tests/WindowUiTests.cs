@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using RepoForge.Models.Pipeline;
@@ -230,6 +231,35 @@ public class WindowUiTests
 
             window.Close();
         });
+    }
+
+    [TestMethod]
+    public void MainWindow_GitTimeoutBox_BindsAndWritesBack()
+    {
+        WithTempDataRoot((_, _) => RunOnSta(() =>
+        {
+            var vm = new MainViewModel(new WorkspaceService());
+            var window = new MainWindow(vm);
+            window.ShowActivated = false;
+            window.Show();
+            window.UpdateLayout();
+
+            var box = Descendants(window).OfType<TextBox>()
+                .FirstOrDefault(t => BindingOperations.GetBinding(t, TextBox.TextProperty)?.Path?.Path
+                    == nameof(MainViewModel.GitTimeoutSeconds));
+            Assert.IsNotNull(box, "工具栏应有绑定 GitTimeoutSeconds 的超时输入框。");
+            Assert.AreEqual("0", box.Text, "默认超时应为 0（不超时）。");
+
+            vm.GitTimeoutSeconds = 120;
+            window.UpdateLayout();
+            Assert.AreEqual("120", box.Text, "设置变化应反映到输入框。");
+
+            box.Text = "180";
+            Assert.AreEqual(180, vm.GitTimeoutSeconds, "在输入框里修改应写回设置。");
+
+            window.Close();
+            vm.Dispose();
+        }));
     }
 
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
