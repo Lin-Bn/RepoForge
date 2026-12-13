@@ -1,6 +1,6 @@
 # 已知缺陷清单
 
-基线：**2026-12-13**，`develop` 分支，提交 `37a87fc` **+ 未提交的插件配置类型扩展**（测试总数 369）。
+基线：**2026-12-13**，`develop` 分支，提交 `54ce759` **+ 未提交的共享插件宿主**（测试总数 372）。
 
 文中位置写成 `文件:行号`，代码改动后会漂移，请以符号名称为准。
 
@@ -14,7 +14,7 @@
 
 ## 本批已修复（2026-12-13）
 
-以下 17 项已在工作区落地并通过测试（290 → 369，构建 0 警告 0 错误）。**不要再把它们当作未解决缺陷**；表里同时写明修复后仍然成立的口径。
+以下 18 项已在工作区落地并通过测试（290 → 372，构建 0 警告 0 错误）。**不要再把它们当作未解决缺陷**；表里同时写明修复后仍然成立的口径。
 
 | # | 项 | 修复落点（文件:行号） | 现在的行为 / 口径 |
 | --- | --- | --- | --- |
@@ -35,6 +35,7 @@
 | F15 | 可自动做 UI 检查且不影响真实环境 | `RepoForge/Services/WorkspaceService.cs`（`REPOFORGE_DATA_ROOT` / `REPOFORGE_LEGACY_ROOT` 覆盖数据根）<br>`RepoForge/MainWindow.xaml.cs`（`internal MainWindow(MainViewModel)` 注入）<br>`RepoForge.Tests/WindowUiTests.cs`（真实 `MainWindow` + 临时数据根：标题、下拉选中项、迁移落点） | `dotnet test` 就能跑真实 WPF 窗口级检查，全程只读写 `%TEMP%\repoforge-tests\<guid>`，不碰真实 `%LocalAppData%\RepoForge` 与用户工程。 |
 | F16 | 枚举改字符串落盘，旧模板数字仍兼容 | `RepoForge/Models/Pipeline/PipelineNodeModel.cs`、`RepoForge/Pipeline/PipelineStage.cs`（`[JsonConverter(typeof(JsonStringEnumConverter))]`）<br>回归：`SerializationCompatibilityTests`（5 例：字符串写出、数字读入、数字模板保存升级、settings 兼容、执行设置往返）、`WindowUiTests.PipelineEditor_LoadsLegacyNumericTemplate_AndSavesStringKinds` | 新模板写 `"Kind": "VersionSave"`，旧模板 `"Kind": 8` 照常载入并在下次保存时升级；枚举可以自由重排/插值，不再"静默变类型"。 |
 | F17 | 节点配置类型可动态注册（外部插件可自定义） | `RepoForge/Models/Pipeline/NodeConfig.cs`（去掉 `[JsonDerivedType]`，改 `[JsonConverter(typeof(NodeConfigConverter))]`）<br>`RepoForge/Models/Pipeline/NodeConfigRegistry.cs`（判别符 ↔ 类型映射，内置 9 种静态登记）<br>`RepoForge/Models/Pipeline/NodeConfigConverter.cs`（写 `$type` + 按注册表读）<br>`RepoForge/Pipeline/INodeType.cs`（可选 `ConfigType`）<br>`RepoForge/Plugins/PluginLoader.cs`（注册节点类型时自动登记配置类型，失败不阻断加载）<br>回归：`NodeConfigRegistryTests`（15 例）、`WindowUiTests.PipelineEditor_LoadsExternalPluginConfigType`（真实窗口载入自定义 `$type`） | 外部插件的 `NodeConfig` 子类现在能正常保存/载入；未知判别符会明确报"未知的节点配置类型"，不再静默丢节点。<br>**口径**：同一配置类型被多个判别符登记时，序列化使用**先登记**的判别符（确定但依赖注册顺序）。 |
+| F18 | 插件宿主收敛为共享单例 | `RepoForge/Plugins/PluginHost.cs`（`PluginHost.Shared`：内置插件 + 目录扫描 + `NodeTypeCatalog` 快照）<br>`MainViewModel` / `PipelineWindowViewModel` 均引用共享宿主（编辑器测试仍可注入独立 loader）<br>回归：`PluginHostTests`（2 例）、`WindowUiTests.MainWindowAndEditor_ShareThePluginHost` | 外部 DLL 只加载一次（一个 ALC），两个窗口的类型目录引用同一实例；新增内置插件只需改 `PluginHost` 一处。<br>**口径**：目录仍是启动快照，运行期注册新类型需要重启。 |
 
 ---
 
@@ -72,15 +73,9 @@
 
 `PipelineNodeKind` 与 `StageExecutionMode` 已加 `[JsonConverter(typeof(JsonStringEnumConverter))]`：新文件写字符串，旧文件里的数字仍可读入，保存时自动升级（`SerializationCompatibilityTests` + `WindowUiTests.PipelineEditor_LoadsLegacyNumericTemplate_AndSavesStringKinds` 覆盖）。枚举现在可以自由重排/插值。
 
-### D3. 两处组合根各自注册插件
+### ~~D3~~（已解决）
 
-`MainViewModel.cs:188-202` 与 `PipelineWindowViewModel.cs:52-61` 各自 `new PluginLoader()`、各自注册 4 个内置插件、各自 `new NodeTypeCatalog(...)`。后果：
-
-- 插件状态、注册顺序、类型实例都不共享（同一个节点类型逻辑存在两份实例）。
-- 任何"给主窗口加一个插件"的改动都要改两处，漏一处就只在一边生效。
-- `NodeTypeCatalog` 是构造时快照，运行期注册/注销不会反映到工具箱。
-
-建议：抽一个共享组合根，两个窗口共用同一份 `PluginLoader` 与 `NodeTypeCatalog`。
+插件宿主已收敛为 `PluginHost.Shared`（F18），两个窗口共用同一份 `PluginLoader` 与 `NodeTypeCatalog`。剩余注意点：目录是启动快照，运行期注册新类型不会自动出现在工具箱里。
 
 ### ~~D4 / D5~~（已解决）
 
@@ -108,7 +103,7 @@
 ## 验证状态
 
 - **基线**：`develop` 分支，提交 `5e99a91` + 本批**未提交**的工作区改动（2026-12-13）。本文档不把本批修复当作"已发布版本"。
-- **构建与测试**：本清单编写后由主代理运行确认：`dotnet build` 0 警告 0 错误，`dotnet test` **369 通过 / 0 失败**（2026-12-13）。静态统计与之吻合（30 个测试文件，336 个 `[TestMethod]` + 34 个 `[DataRow]`，其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`，故用例数 = (336 − 1) + 34 = 369）。
+- **构建与测试**：本清单编写后由主代理运行确认：`dotnet build` 0 警告 0 错误，`dotnet test` **372 通过 / 0 失败**（2026-12-13）。静态统计与之吻合（31 个测试文件，339 个 `[TestMethod]` + 34 个 `[DataRow]`，其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`，故用例数 = (339 − 1) + 34 = 372）。
 - **核实方式**：P0/P1/P2 与两节设计隐患的每一条都通过阅读上述 `文件:行号` 处的源码确认；没有一条来自运行期观察或日志。
 - **明确标注「待复核」的项**：
   1. 外部插件的自定义 `NodeConfig` 子类在反序列化时的具体异常类型与消息（D1）。

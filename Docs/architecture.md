@@ -44,7 +44,7 @@ Models（ProjectItem / ScriptEntry / RepoVersionInfo / Summary 树 / 画布模�
 分层边界上有两点值得注意：
 
 - **Pipeline 层不依赖 WPF**，只依赖 `Models` 与 `Services`（`PipelineContext` 仅持有 `Action<string>` 与 `CancellationToken`，`RepoForge/Pipeline/PipelineContext.cs:13-23`）。因此执行引擎可以在 MSTest 里直接跑。
-- **组合根有两处**：`MainViewModel` 构造（`RepoForge/ViewModels/MainViewModel.cs:188-202`）与 `PipelineWindowViewModel` 构造（`RepoForge/ViewModels/Pipeline/PipelineWindowViewModel.cs:52-61`）。两者各自 `new PluginLoader()`、各自注册 4 个内置插件、各自建一个 `NodeTypeCatalog` 快照。这个重复是当前设计层面的隐患之一（见 `Docs/known-issues.md`）。
+- **组合根只有一个**：`RepoForge/Plugins/PluginHost.cs` 的 `PluginHost.Shared` 在首次访问时加载内置插件与 `plugins\` 目录，并建一个 `NodeTypeCatalog` 快照；`MainViewModel` 与 `PipelineWindowViewModel` 都引用它（测试可给编辑器注入独立 `PluginLoader`）。外部 DLL 因此只加载一次，"加插件"也只需改宿主一处。
 
 ---
 
@@ -244,7 +244,7 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 - **注册冲突**：`RegisterNodeType` 用 `TryAdd`，先注册者胜，后注册者静默丢弃（`:122-126`）。
 - **卸载**：`Unload(pluginId)` 注销该插件名下、且没有其他插件共享的节点类型；当最后一个使用该 ALC 的插件被卸载时才真正 `ctx.Unload()`（`:56-78`）。
 - **外部 DLL 扫描**：`LoadFromDirectory(directory)` 只扫**顶层** `*.dll`（`SearchOption.TopDirectoryOnly`，`:85`）；每个 DLL 建一个 `isCollectible: true` 的 `AssemblyLoadContext`（`:90`），`LoadFromAssemblyPath` 后取 `GetExportedTypes()` 里的 `IPlugin` 实现（`:92-94`）；DLL 里没有插件就立刻 `Unload` 掉 ALC（`:96-101`）；全部插件都激活失败也会丢弃 ALC（`:110-116`），避免重复扫描堆积。
-- **扫描位置**：`MainViewModel` 构造时扫 `AppDomain.CurrentDomain.BaseDirectory\plugins`（`MainViewModel.cs:198-200`）。
+- **扫描位置**：`PluginHost.Shared` 首次访问时扫 `AppDomain.CurrentDomain.BaseDirectory\plugins`（`Plugins/PluginHost.cs`），两个窗口共用结果。
 
 ### 6.4 外部 DLL 插件的实际限制
 
@@ -252,7 +252,7 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 2. ~~模板持久化会失败~~：已修——`NodeConfig` 改为 `NodeConfigConverter` + `NodeConfigRegistry` 动态注册（`Models/Pipeline/NodeConfig.cs`、`NodeConfigRegistry.cs`）。外部插件只需让 `INodeType.ConfigType` 指向自己的配置类（或让 `CreateDefaultConfig()` 返回它），`PluginLoader` 就会按 `NodeTypeId` 登记判别符，模板可正常读写。未知判别符仍会明确报错，而不是静默丢节点。
 3. ~~编辑器看不到外部插件~~：已修——`PipelineWindowViewModel` 构造时同样调用 `LoadFromDirectory`，两个窗口的插件可见性一致。
 4. **目录不递归**：插件依赖的 DLL 若放在子目录，需自行处理 ALC 的 `Resolving`；当前代码没有实现（待复核：未测量这种场景的实际行为）。
-5. **注册表快照**：两个组合根都在启动时建 `NodeTypeCatalog`，运行期再注册的类型不会出现在工具箱里。
+5. **注册表快照**：共享宿主在启动时建 `NodeTypeCatalog`，运行期再注册的类型不会出现在工具箱里（要生效需重启或重建宿主）。
 
 ---
 
@@ -332,9 +332,9 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 
 ## 9. 测试策略
 
-现状：30 个测试文件、**369 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
+现状：31 个测试文件、**372 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
 
-用例数怎么来的：336 个 `[TestMethod]` 方法 + 34 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 4 个 `[DataTestMethod]`。因此 `(336 − 1) + 34 = 369`。
+用例数怎么来的：339 个 `[TestMethod]` 方法 + 34 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 4 个 `[DataTestMethod]`。因此 `(339 − 1) + 34 = 372`。
 
 分类概览：
 
@@ -350,6 +350,7 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 | 序列化兼容 | `SerializationCompatibilityTests`(5)：枚举字符串化、旧数字读入、数字模板保存升级、settings 兼容、执行设置往返 |
 | 窗口级 UI | `WindowUiTests`(6)：真实窗口 + 临时数据根；工作区下拉绑定/标题、迁移落点、工作区按钮命令绑定、编辑器运行按钮绑定、旧数字模板载入并可保存、外部插件配置类型载入 |
 | 插件扩展 | `NodeConfigRegistryTests`(15)：内置判别符解析、幂等/冲突注册、插件自动登记配置类型、外部配置往返、未知/缺失 `$type` 报错 |
+| 组合根 | `PluginHostTests`(2)：共享宿主单例与内置类型齐全、主窗口与编辑器引用同一份类型目录 |
 | 插件宿主 | `PluginHostingTests`(6) |
 | 回归审计 | `AuditRound2Tests`(29)、`AuditFixTests`(14)、`AsyncRelayCommandTests`(6) |
 
