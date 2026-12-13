@@ -13,6 +13,10 @@
         Height="750" Width="1200" MinHeight="400" MinWidth="600">
 
     <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/RepoForge;component/Themes/OutputPanel.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
         <Style x:Key="StatusDot" TargetType="Ellipse">
             <Setter Property="Width" Value="10"/>
             <Setter Property="Height" Value="10"/>
@@ -22,6 +26,7 @@
         </Style>
         <vm:StageExecutionModeConverter x:Key="ExecModeConverter"/>
         <vm:ParallelBoundedVisibilityConverter x:Key="ParallelBoundedVisibility"/>
+        </ResourceDictionary>
     </Window.Resources>
 
     <DockPanel>
@@ -587,53 +592,9 @@
                                  BorderThickness="0"
                                  VirtualizingPanel.IsVirtualizing="True"
                                  VirtualizingPanel.VirtualizationMode="Recycling"
-                                 ScrollViewer.HorizontalScrollBarVisibility="Auto">
-                            <ListBox.ItemTemplate>
-                                <DataTemplate>
-                                    <TextBlock Text="{Binding Text}" TextWrapping="NoWrap"/>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                            <ListBox.ItemContainerStyle>
-                                <Style TargetType="ListBoxItem">
-                                    <Setter Property="Padding" Value="4,1"/>
-                                    <Setter Property="Background" Value="Transparent"/>
-                                    <Setter Property="Foreground" Value="#D4D4D4"/>
-                                    <Setter Property="FontFamily" Value="Consolas"/>
-                                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                                    <Style.Triggers>
-                                        <Trigger Property="IsSelected" Value="True">
-                                            <Setter Property="Background" Value="#264F78"/>
-                                        </Trigger>
-                                        <DataTrigger Binding="{Binding Type}" Value="Error">
-                                            <Setter Property="Foreground" Value="#F48771"/>
-                                            <Setter Property="FontWeight" Value="SemiBold"/>
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding Type}" Value="Warning">
-                                            <Setter Property="Foreground" Value="#D7BA7D"/>
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding Type}" Value="Success">
-                                            <Setter Property="Foreground" Value="#4EC994"/>
-                                            <Setter Property="FontWeight" Value="SemiBold"/>
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding Type}" Value="Heading">
-                                            <Setter Property="Foreground" Value="#4FC1FF"/>
-                                            <Setter Property="FontWeight" Value="SemiBold"/>
-                                            <Setter Property="Padding" Value="4,3,4,1"/>
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding Type}" Value="Info">
-                                            <Setter Property="Foreground" Value="#9CDCFE"/>
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding Type}" Value="Separator">
-                                            <Setter Property="Foreground" Value="#383838"/>
-                                            <Setter Property="Padding" Value="4,3"/>
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding Type}" Value="Empty">
-                                            <Setter Property="Padding" Value="4,3"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </ListBox.ItemContainerStyle>
-                        </ListBox>
+                                 ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                                 ItemTemplate="{StaticResource OutputLineTemplate}"
+                                 ItemContainerStyle="{StaticResource OutputItemStyle}"/>
                     </DockPanel>
                 </TabItem>
 
@@ -698,22 +659,9 @@
                                              Background="#1E1E1E" FontFamily="Consolas" FontSize="11"
                                              BorderThickness="0"
                                              VirtualizingPanel.IsVirtualizing="True"
-                                             ScrollViewer.HorizontalScrollBarVisibility="Auto">
-                                        <ListBox.ItemContainerStyle>
-                                            <Style TargetType="ListBoxItem">
-                                                <Setter Property="Padding" Value="4,1"/>
-                                                <Setter Property="Background" Value="Transparent"/>
-                                                <Setter Property="Foreground" Value="#D4D4D4"/>
-                                                <Setter Property="FontFamily" Value="Consolas"/>
-                                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                                                <Style.Triggers>
-                                                    <Trigger Property="IsSelected" Value="True">
-                                                        <Setter Property="Background" Value="#264F78"/>
-                                                    </Trigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </ListBox.ItemContainerStyle>
-                                    </ListBox>
+                                             ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                                             ItemTemplate="{StaticResource OutputLineTemplate}"
+                                             ItemContainerStyle="{StaticResource OutputItemStyle}"/>
                                 </DockPanel>
 
                                 <GridSplitter Grid.Column="1" HorizontalAlignment="Center"

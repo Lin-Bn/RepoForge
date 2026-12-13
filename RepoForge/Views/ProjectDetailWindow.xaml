@@ -11,59 +11,20 @@
         WindowStartupLocation="CenterScreen">
 
     <Window.Resources>
-        <!-- Shared output item container style (dark theme, matching MainWindow) -->
-        <Style x:Key="OutputItemStyle" TargetType="ListBoxItem">
-            <Setter Property="Padding" Value="4,1"/>
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="#D4D4D4"/>
-            <Setter Property="FontFamily" Value="Consolas"/>
-            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-            <Style.Triggers>
-                <Trigger Property="IsSelected" Value="True">
-                    <Setter Property="Background" Value="#264F78"/>
-                </Trigger>
-                <DataTrigger Binding="{Binding Type}" Value="Error">
-                    <Setter Property="Foreground" Value="#F48771"/>
-                    <Setter Property="FontWeight" Value="SemiBold"/>
-                </DataTrigger>
-                <DataTrigger Binding="{Binding Type}" Value="Warning">
-                    <Setter Property="Foreground" Value="#D7BA7D"/>
-                </DataTrigger>
-                <DataTrigger Binding="{Binding Type}" Value="Success">
-                    <Setter Property="Foreground" Value="#4EC994"/>
-                    <Setter Property="FontWeight" Value="SemiBold"/>
-                </DataTrigger>
-                <DataTrigger Binding="{Binding Type}" Value="Heading">
-                    <Setter Property="Foreground" Value="#4FC1FF"/>
-                    <Setter Property="FontWeight" Value="SemiBold"/>
-                    <Setter Property="Padding" Value="4,3,4,1"/>
-                </DataTrigger>
-                <DataTrigger Binding="{Binding Type}" Value="Info">
-                    <Setter Property="Foreground" Value="#9CDCFE"/>
-                </DataTrigger>
-                <DataTrigger Binding="{Binding Type}" Value="Separator">
-                    <Setter Property="Foreground" Value="#383838"/>
-                    <Setter Property="Padding" Value="4,3"/>
-                </DataTrigger>
-                <DataTrigger Binding="{Binding Type}" Value="Empty">
-                    <Setter Property="Padding" Value="4,3"/>
-                </DataTrigger>
-            </Style.Triggers>
-        </Style>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/RepoForge;component/Themes/OutputPanel.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
 
-        <!-- Shared output ListBox item template -->
-        <DataTemplate x:Key="OutputLineTemplate">
-            <TextBlock Text="{Binding Text}" TextWrapping="NoWrap"/>
-        </DataTemplate>
-
-        <!-- Status dot style -->
-        <Style x:Key="StatusDot" TargetType="Ellipse">
-            <Setter Property="Width" Value="10"/>
-            <Setter Property="Height" Value="10"/>
-            <Setter Property="Margin" Value="4,0,2,0"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Fill" Value="#9E9E9E"/>
-        </Style>
+            <!-- Status dot style -->
+            <Style x:Key="StatusDot" TargetType="Ellipse">
+                <Setter Property="Width" Value="10"/>
+                <Setter Property="Height" Value="10"/>
+                <Setter Property="Margin" Value="4,0,2,0"/>
+                <Setter Property="VerticalAlignment" Value="Center"/>
+                <Setter Property="Fill" Value="#9E9E9E"/>
+            </Style>
+        </ResourceDictionary>
     </Window.Resources>
 
     <DockPanel>
