@@ -23,7 +23,7 @@
 | F3 | 版本链打通（Read → Bump → Save） | `RepoForge/Models/Pipeline/NodeConfigs.cs:207-213`（新增 `VersionSaveNodeConfig.VersionInputKey`）、`:230`（`Clone` 带上该字段）<br>`Plugins/Version/VersionSaveNodeType.cs:66-73`（属性面板新增 "Version Key"）、`:139`（传给节点）<br>`Plugins/Version/VersionNode.cs:18-19`、`:47-59`、`:83-95`（上下文值优先于手填三件套）<br>回归：`VersionServiceTests.cs:175-208`（端到端）、`:211-227`（key 缺失时失败且不写盘） | `VersionSave` 节点填了 `VersionInputKey` 后，会从 `PipelineContext` 取 `(Major, Minor, Patch)` 写盘，`BumpedVersion` 不再是"写进去没人读"。<br>**口径**：不填 key 时仍走面板里的 `Major/Minor/Patch`（`null` = 沿用文件当前值）。 |
 | F4 | 编辑器不再把模板原地渲染成死文件（节点侧） | `Plugins/Version/VersionSaveNodeType.cs:148-192`（新增 `BuildRepoFromConfig`）、`:129`（`ResolveRepo` 失败时回退）、`:168`（无模板配置时退回单文件原地写）<br>回归：`VersionServiceTests.cs:231-257` | 仓库根存在 `.repoforge-template.json` 时，按"模板只读 + 写入输出文件"处理，`.j2` 模板保持不变；没有该配置时仍退回单文件原地写。<br>**注意**：这一条只覆盖 `VersionSave` **节点**路径；项目管理对话框里的模板编辑见 **F8**。 |
 | F5 | Git 非交互 + 写操作超时 | `RepoForge/Services/GitService.cs:14`（`DefaultWriteTimeoutSeconds = 300`）、`:130-136`（`ApplyNonInteractiveEnvironment`：`GIT_TERMINAL_PROMPT=0` / `GCM_INTERACTIVE=never` / `GIT_PAGER=cat` / `GIT_OPTIONAL_LOCKS=0`）、`:138-160`（`RunGitAsync` 增加 `timeoutSeconds` 与链接取消）、`:175-178`（`WaitForExit()` 排空输出）、`:182-190`（超时/取消时 Kill 并给出明确输出）、`:77`/`:90`/`:98`/`:111`（commit/tag/push 默认 300s）<br>回归：`RobustnessTests.cs:100-111` | `commit` / `tag` / `push` 有 300s 超时，且不再可能停在凭据提示或分页器上；超时会结束整个进程树并打印 `timed out after 300s`。<br>**口径**：主窗口程序化的 `pull` / `fetch` 仍显式 `TimeoutSeconds = 0`（`MainViewModel.cs:662`、`:746`），见 **P2-5**；节点路径的 pull/fetch 超时由 `GitNode.cs:77-81` 自己实现。 |
-| F6 | 数值参数约束生效 | `RepoForge/ViewModels/Pipeline/ParameterItemViewModel.cs:279`、`:281`（写入时调用）、`:298-310`（`ClampInt` / `ClampDouble` 按 `Def.MinValue/MaxValue` 夹紧）<br>回归：`RobustnessTests.cs:125-153`（-5 → 10、99999 → 3600、非数字 → 300） | `int` / `double` 参数在写回配置前按 `ParameterDef` 声明的范围夹紧；非数字输入先回退 `DefaultValue` 再夹紧。<br>**口径**：`Step` 仍然没有读者；`ParameterDef.MaxLength` / `Placeholder` / `KeyFieldName` / `ValueFieldName` 仍然没有读者（见"死代码"一节）。 |
+| F6 | 数值参数约束生效 | `RepoForge/ViewModels/Pipeline/ParameterItemViewModel.cs:279`、`:281`（写入时调用）、`:298-310`（`ClampInt` / `ClampDouble` 按 `Def.MinValue/MaxValue` 夹紧）<br>回归：`RobustnessTests.cs:125-153`（-5 → 10、99999 → 3600、非数字 → 300） | `int` / `double` 参数在写回配置前按 `ParameterDef` 声明的范围夹紧；非数字输入先回退 `DefaultValue` 再夹紧。<br>**口径**：`Step` / `MaxLength` / `Placeholder` / `KeyFieldName` / `ValueFieldName` 已在本批删除，不再有"声明了但不生效"的元数据。 |
 | F7 | 持久化容错 | `RepoForge/Services/ProjectConfigService.cs:31-40`（构造可注入目录）、`:48-67`（读损坏 → 改名备份 + `LastError`）、`:69-70`、`:87-88`（`Save` / `SaveSettings` 返回 `bool`）、`:90-107`（临时文件 + 改名原子写）、`:109-122`（`TryBackupCorrupt`）<br>`RepoForge/ViewModels/MainViewModel.cs:845-846`（启动时提示）、`:949`、`:963`、`:967-972`（保存失败只提示一次）<br>回归：`RobustnessTests.cs:157-199` | `projects.json` 损坏时改名为 `projects.json.corrupt-<时间戳>` 并**以空项目列表启动**（不再抛到界面）；写入失败返回 `false` 并在输出面板提示一次，不会让属性 setter 里的保存把界面炸掉。<br>**口径**：`settings.json` 损坏仍静默回默认值（损坏的文件不会被备份，只是不加载）。 |
 | F8 | 项目管理器的模板编辑不再无条件回写 | `RepoForge/ViewModels/ProjectManagerViewModel.cs:25-26`、`:85-99`（脏标记 + `LastError`）、`:174-190`（回填时抑制脏标记、只读一次）、`:217-243`（`SaveTemplateContent` 改返回 `bool`：无改动不写、不凭空创建空模板、写失败记录错误）、`:491-512`（`SaveProfiles` 汇总各仓库错误）<br>`RepoForge/ViewModels/MainViewModel.cs:284`（把保存错误输出到面板）<br>回归：`RobustnessTests.cs:211-235` | 打开项目管理器点「确定」不再重写未改动的模板，也不会在仓库里创建空的 `CI/version.h.j2`；模板写失败不再被 `catch {}` 吞掉，而是在输出面板提示。<br>**口径**：仍以"打开对话框时读到的内容"为基准做脏判断，编辑期间被外部工具改动同一文件时的合并策略没有做。 |
 | F9 | `git commit` 不再卷走无关的已暂存文件 | `RepoForge/Services/GitService.cs`（`CommitAsync`：`diff --cached --quiet -- <path>` 与 `commit -m … -- <path>` 都限定到目标文件）<br>回归：`RobustnessTests.CommitAsync_DoesNotSweepOtherStagedFilesIntoTheCommit`（真实仓库：先暂存无关文件，再提交版本文件） | 提交只包含目标文件；用户先前 `git add` 的其它文件保持暂存状态不变。<br>**口径**：`FilePath` 留空时按仓库根 `.` 提交（等价于"提交全部已暂存/已跟踪改动"），这是既有配置语义。 |
@@ -85,12 +85,8 @@
 
 ## 已确认的死代码 / 空转元数据
 
-| 项 | 证据 | 说明 |
-| --- | --- | --- |
-| `PropertyValueType.KeyValuePairs` | `Models/Pipeline/PropertyDefs.cs:14-19` | 没有任何编辑器实现（面板会退化成单行文本框，而字典目标类型又不接受写回，用户输入被静默丢弃）；全仓**没有任何节点类型声明它**。代码注释自己也写了"要用它必须先实现编辑器"。 |
-| `ParameterDef.Placeholder` / `MaxLength` | `PropertyDefs.cs:44-45` | 无赋值、无读取。 |
-| `ParameterDef.Step` | `PropertyDefs.cs:50` | 被 3 个节点类型赋值（`MSBuildNodeType.cs:156-158`、`GitNodeType.cs:112-114`、`VersionSaveNodeType.cs:86-88`），但**从未被读取**（本批 F6 只让 `MinValue`/`MaxValue` 有了读者）。 |
-| `ParameterDef.KeyFieldName` / `ValueFieldName` | `PropertyDefs.cs:65-66` | 无赋值、无读取（本是为 `KeyValuePairs` 预留的）。 |
+当前已确认的死代码/空转元数据为空（下方「已移除」逐项列出清理结果）。
+
 已从本清单移除的项：
 
 - `BumpedVersion` 无人消费（本批 F3 已打通 Read → Bump → Save，`VersionSaveNodeConfig.VersionInputKey` 会读它，见 `NodeConfigs.cs:207-213`）。
@@ -98,6 +94,8 @@
 - 两个空 `ICommand`（`DeleteSelectedNodeCommand` / `ClearCanvasCommand`）：本批已删除，删除/清空继续走 code-behind。
 - `VersionService` 注释里的 `TemplateProfile.Targets`：本批已修正为不存在的描述。
 - `BuildService.BuildProjectAsync(string, ...)` 兼容重载、`SingleProjectBuildNodeParams.OnScriptOutput`：本批已删除（零调用点）。
+- `PropertyValueType.KeyValuePairs` 与 `ParameterDef.KeyFieldName/ValueFieldName`：本批已删除（没有任何编辑器实现，也没有任何节点类型声明）。
+- `ParameterDef.Placeholder/MaxLength/Step`：本批已删除（无读取者；`Step` 的 3 处赋值一并移除）。
 
 ---
 
