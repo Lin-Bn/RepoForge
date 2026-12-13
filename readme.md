@@ -1,0 +1,85 @@
+# RepoForge
+
+RepoForge 是一个 Windows 桌面工具（.NET 10 / WPF），把「多个工程批量编译 + Git 同步 + 版本号写入 + 构建后脚本」编排成一条可重复执行的流水线。
+
+`net10.0-windows` · WPF · MSTest ｜ 版本 0.2.1（RepoForge/RepoForge.csproj:5、:10）
+现状：构建 0 警告、317 个测试通过（2026-12-13，develop 分支，提交 5e99a91 + 未提交的修复）
+
+> 定位：个人 / 小团队自用工具，**不是生产级产品**。设计取舍与已知缺陷见 `Docs/known-issues.md`。
+
+## 它解决什么问题
+
+一个产品常常拆在多个仓库 / 工程里（典型顺序：第三方库 → 基础库 → 服务端 → 主程序），每个仓库有自己的解决方案、依赖顺序、构建后脚本和版本号模板。手工按顺序做的代价是：
+
+- 依赖顺序靠人记，漏一步就编译不过；
+- 每个工程要单独 `git pull`，再单独 `msbuild`；
+- 版本号要改模板、保存、提交、打 tag、push，四步都容易漏；
+- 整个流程没有记录，事后无法回溯。
+
+RepoForge 把这些操作做成**节点**，由画布或固定编排串起来，一次点击跑完并留下运行历史。
+
+## 快速开始
+
+前置：Windows、.NET 10 SDK；编译需要 MSBuild（Visual Studio，或 Developer Command Prompt 里的 `msbuild`）；Git 操作需要 PATH 上有 `git`。
+
+```powershell
+dotnet build RepoForge.slnx
+dotnet test  RepoForge.slnx
+```
+
+运行：`RepoForge\bin\Debug\net10.0-windows\RepoForge.exe`。
+
+首次使用：主界面工具栏「Projects」打开项目管理 → 添加 `.sln` / `.csproj`，或直接添加一个 Git 仓库目录（`FilePath` 指向目录的条目会被当作 Git-only：只做 Git 操作，不参与编译，见 RepoForge\Models\ProjectItem.cs:39）。
+
+## 主要能力
+
+- **9 种节点类型**：MSBuild、Git（pull / fetch）、Git Commit、Git Tag、Git Push、Script、Version Save / Version Read / Version Bump。元数据、参数面板、校验、建节点全部由节点类型自己声明，宿主里没有节点专属代码（RepoForge\Pipeline\INodeType.cs:9）。
+- **画布编辑器**：工具箱拖拽建节点、连线成阶段、按拓扑分层执行；检测到环时拒绝运行，而不是静默乱序（RepoForge\ViewModels\Pipeline\PipelineCanvasViewModel.cs:271）。
+- **程序化编排**：主界面的 Build / Git Pull / Git Fetch 把勾选的工程按依赖排序、再分波执行；波次之间串行，波内可选 Sequential / Parallel / ParallelBounded，并可在主界面配置（RepoForge\ViewModels\MainViewModel.cs:443-485、:543）。
+- **运行历史**：每次运行记录操作类型、开始时间、耗时、状态与涉及工程，最多保留 200 条（RepoForge\Services\RunHistoryService.cs:26）。
+- **版本管理**：批量读取 / 设置版本号，渲染版本模板文件，然后提交、打 tag、push（RepoForge\ViewModels\VersionManagerViewModel.cs:190）。画布上的 `Version Read → Version Bump → Version Save` 通过 `PipelineContext` 串成一条链，Save 节点填 `VersionInputKey` 即可消费上游结果（RepoForge\Models\Pipeline\NodeConfigs.cs:207-213）。
+- **插件**：4 个内置插件；`plugins\` 目录下的外部 DLL 会被扫描加载（仅主窗口路径会扫描，见 known-issues）。
+
+## 数据文件在哪
+
+| 文件 | 位置 | 内容 |
+| --- | --- | --- |
+| `projects.json` | 程序所在目录（`AppDomain.CurrentDomain.BaseDirectory`） | 工程列表：名称、路径、勾选、配置、依赖、脚本 |
+| `settings.json` | 同上 | 全局配置名、Build / Git 阶段的执行模式与并发数 |
+| `*.pipeline.json` | 保存画布时用户自选 | 画布模板：节点、连线、视口 |
+| `.repoforge-template.json` | 目标仓库根目录 | 版本模板文件路径与输出文件路径 |
+| `run-history.json` | `%LocalAppData%\RepoForge\` | 运行历史（最近 200 条） |
+
+路径来源：RepoForge\Services\ProjectConfigService.cs:38-39、RepoForge\Services\TemplateProfileService.cs:10、RepoForge\Services\RunHistoryService.cs:28-30。
+
+`projects.json` 损坏不会阻止启动：读取失败时会被改名为 `projects.json.corrupt-<时间戳>` 留档，程序以空项目列表启动并在输出面板提示（RepoForge\Services\ProjectConfigService.cs:48-67）。写入走「临时文件 + 改名」，失败只提示不抛异常。
+
+## 仓库结构
+
+```text
+RepoForge/                 主程序（WPF，net10.0-windows）
+  Models/                  数据模型：工程、脚本、版本信息、Summary 树、画布与节点配置
+  Pipeline/                执行引擎与契约：PipelineExecutor、阶段、节点、节点类型目录、旧模板升级
+  Plugins/                 4 个内置插件（Build / Git / Script / Version）+ 插件发现与注册
+  Services/                无 UI 依赖的服务：MSBuild、Git、脚本、版本、配置与历史读写
+  ViewModels/              MVVM 视图模型（主窗口、项目管理、版本管理、画布、属性面板）
+  Views/                   XAML 窗口与控件
+RepoForge.Tests/           MSTest 测试（24 个文件，317 个用例）
+CI/                        目标仓库的 CI 目录样例（projects.json / version.h.j2），不是本程序的配置
+Docs/                      架构与缺陷文档
+plan/                      历史设计笔记（背景资料，不代表当前实现）
+```
+
+## 文档
+
+- **架构与实践**：`Docs/architecture.md` —— 分层、核心契约、执行语义、两条执行路径的差异、节点类型一览、插件机制、持久化格式、**新增一种节点类型的改动清单**、测试策略。
+- **已知缺陷**：`Docs/known-issues.md` —— 按 P0 / P1 / P2 分级，含证据位置与建议修法。
+
+## 已知限制
+
+完整清单见 `Docs/known-issues.md`。最容易踩到的几点：
+
+1. 主界面的「构建后脚本」统一在**全部**构建波次之后执行（"编译完再跑脚本"），且任一构建阶段失败时脚本阶段会被跳过；它不是"每个工程编译完立刻跑"。
+2. 画布编辑器不是完整的编排环境：阶段固定串行、不加载外部插件、运行中无法取消、Summary 面板没有界面绑定。
+3. 版本文件必须包含三种可识别标记之一（`return "x.y.z"`、`{{ 'x.y.z' }}`、`{{ version }}`），否则写盘会明确失败而不是静默成功。
+4. 项目管理对话框里的模板编辑只在内容**确有改动**时写盘，也不会凭空创建空模板；但它以「打开对话框时读到的内容」为基准，编辑期间被外部工具改动同一文件时不会合并。
