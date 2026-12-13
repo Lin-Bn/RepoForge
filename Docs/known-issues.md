@@ -1,6 +1,6 @@
 # 已知缺陷清单
 
-基线：**2026-12-13**，`develop` 分支，提交 `d16fee6` **+ 未提交的主界面编排用例**（测试总数 408）。
+基线：**2026-12-13**，`develop` 分支，提交 `989a49f` **+ 未提交的独立审计修复**（测试总数 413）。
 
 文中位置写成 `文件:行号`，代码改动后会漂移，请以符号名称为准。
 
@@ -14,7 +14,7 @@
 
 ## 本批已修复（2026-12-13）
 
-以下 22 项已在工作区落地并通过测试（290 → 395，构建 0 警告 0 错误）。**不要再把它们当作未解决缺陷**；表里同时写明修复后仍然成立的口径。
+以下 30 项已在工作区落地并通过测试（290 → 413，构建 0 警告 0 错误）。**不要再把它们当作未解决缺陷**；表里同时写明修复后仍然成立的口径。
 
 | # | 项 | 修复落点（文件:行号） | 现在的行为 / 口径 |
 | --- | --- | --- | --- |
@@ -40,6 +40,14 @@
 | F20 | 运行历史改内存 + 防抖后台写 | `RepoForge/Services/RunHistoryService.cs`（内存缓存、400ms 防抖合并、临时文件 + 改名、写失败置回 dirty、`Flush()` 等待在途快照、快照版本号防旧覆盖新、`Load()` 返回深拷贝快照）<br>`RepoForge/ViewModels/MainViewModel.cs`（切换工作区前 / 退出前 `Flush()`）<br>回归：`RunHistoryServiceTests`（10 例：内存即时、Flush 落盘、200 条截断、并发 Append、防抖写盘、Flush 后重启循环、写失败重试、并发 Flush 一致） | 运行时不再在 UI 线程写 JSON；关闭/切换前能确定性落盘；写失败不会永久停写。<br>**口径**：首次 `Append`/打开历史窗口仍会同步读一次文件（几十 KB）；被取消运行的收尾记录在“取消后立刻关窗”的窗口内仍可能丢。 |
 | F21 | 审查低风险项收尾 | `RepoForge/Plugins/Git/GitNodeType.cs`（分支缓存上限 32，避免逐字输入导致无界增长）<br>`RepoForge/Services/GitService.cs`（`RunGitAsync` 用两条流的 EOF + 2s 有界等待取代无参 `WaitForExit`；分支/远端解析前先取快照）<br>回归：`RunHistoryServiceTests` 的并发/失败用例间接覆盖；Git 输出排空由现有 `CommitAsync` 消息往返用例覆盖 | 孙进程持有管道时不再永久挂住调用方；最后几行输出仍尽量排空；分支缓存不会无界增长。<br>**口径**：EOF 等待超时后可能丢最后几行（有界优先于完整）。 |
 | F22 | 程序化 Git Pull/Fetch 超时可配置 | `RepoForge/Models/ProjectConfig.cs`（`AppSettings.GitTimeoutSeconds`，默认 0 = 不超时）<br>`RepoForge/ViewModels/MainViewModel.cs`（属性夹紧 0..3600、按工作区持久化、pull/fetch 传给 `GitNodeConfig.TimeoutSeconds`）<br>`RepoForge/MainWindow.xaml`（工具栏「超时:」输入框）<br>回归：`GitTimeoutSettingTests`（2 例：默认/夹紧/持久化/恢复）、`SerializationCompatibilityTests.AppSettings_GitTimeout…`、`WindowUiTests.MainWindow_GitTimeoutBox_BindsAndWritesBack` | 用户可在工具栏给程序化 pull/fetch 设超时；默认仍为 0（不超时），不改变历史行为。<br>**口径**：节点编排里的超时仍由各节点配置决定，与此设置无关。 |
+| F23 | 工程管理器的模板编辑不再被跳过 | `RepoForge/ViewModels/ProjectManagerViewModel.cs`（`SaveProfiles` 按仓库分组、以真正改过的工程为 owner；无改动时不写 profile；每个工程都尝试保存模板内容；新增脚本默认空路径）<br>回归：`PersistenceRegressionTests`（同仓库第二个工程的模板编辑、无改动不写 profile、AddScript 默认空路径） | 同一仓库多个工程时，非首个工程里的模板编辑/路径选择不再静默丢失；打开工程管理器点确定不再给未配置的仓库凭空写 `.repoforge-template.json`。 |
+| F24 | 勾选与单工程配置会落盘 | `RepoForge/ViewModels/MainViewModel.cs`（`OnProjectPropertyChanged` 纳入 `IsSelected` / `SelectedConfiguration`；批量全选/全不选/反选与 Build/Rebuild 批量设置只写一次）<br>回归：`PersistenceRegressionTests.MainViewModel_SelectionAndConfiguration_PersistAcrossRestart` | 只切勾选或 Configuration 后重启不再回退；批量操作不会逐项触发几十次写盘。 |
+| F25 | 版本页加载可失败、可作废 | `RepoForge/ViewModels/MainViewModel.cs`（`try/catch` + `[ERROR]` 输出、失败清空 `_lastLoadedProjectNames` 允许重试、`_versionLoadGeneration` 代际令牌 + 工作区校验、工程管理器确定后重置版本页） | 目录被删/无权限时不再成为未观察异常导致版本页空白；加载途中切工作区不会把旧仓库列表赋给新工作区（避免 Apply/tag 打到别的仓库）。 |
+| F26 | 运行页操作期间禁用会互相干扰的命令 | `RepoForge/ViewModels/MainViewModel.cs`（`IsAnyOperationRunning` = 构建/Git/版本页批量操作；Build/Git/RunTemplate/工程管理器统一用它）<br>回归：`MainViewModel_RefusesSwitchWhileRunning`（切换工作区路径） | 版本页批量 Apply 时不能再点 Build/运行模板/工程管理器，避免同仓库并发写版本文件或提交。 |
+| F27 | VersionSave 不再改共享版本信息 | `RepoForge/Models/RepoVersionInfo.cs`（`Clone()`）<br>`RepoForge/Plugins/Version/VersionSaveNodeType.cs`（建节点时复制）<br>回归：`VersionNodeTypeTests`（显式三件套/显式 0 断言节点自己的仓库值，且共享实例不变） | 运行含显式版本号的模板不再悄悄改掉版本页正在显示的数字，也不会出现两个节点互相覆盖。 |
+| F28 | 同名工程不再让程序崩溃 | `RepoForge/ViewModels/MainViewModel.cs`（构建/波次的 `ToDictionary` 改 GroupBy；详情窗口与 VM 改按 **ProjectItem 实例**索引）<br>`RepoForge/ViewModels/ProjectManagerViewModel.cs`（依赖环检测的字典改 GroupBy）<br>回归：`MainViewModelScriptRunTests.BuildCommand_DuplicateProjectNames_RunsBothWithoutCrashing` | 不同目录下存在同名工程时，构建不再抛「已添加了具有相同键的项」，两个工程的脚本都会执行；双击工程打开的也是它自己的详情窗口。<br>**口径**：依赖关系仍按名字匹配，同名工程的依赖语义依然有歧义（见 P2）。 |
+| F29 | 运行标志不再可能永久卡住 | `RepoForge/ViewModels/MainViewModel.cs`（Build / Git Pull / Git Fetch 的 `IsBuilding`/`IsGitRunning` 与 CTS 移到所有建节点之后、`try` 之前） | 内置节点类型缺失或插件异常导致建节点抛错时，界面不会永久显示“运行中”、所有按钮保持禁用。 |
+| F30 | 工作区新建/重命名失败可见 | `RepoForge/Services/WorkspaceService.cs`（保留设备名回退 `workspace`；`WriteWorkspaceFile` 返回失败；重命名失败返回 false）<br>`RepoForge/ViewModels/MainViewModel.cs`（新建失败写入输出面板） | 名称非法/目录不可写时给出可见错误，而不是弹全局未处理异常框；重命名写盘失败不会再假装成功。 |
 
 ---
 
@@ -51,13 +59,18 @@
 
 ## P1
 
-当前没有已知 P1。原先唯一的 P1（`git commit` 不带 pathspec）已在 **F9** 修复。
+| # | 现象 | 证据（文件:行号） | 影响 | 建议修法 |
+| --- | --- | --- | --- | --- |
+| P1-2 | 关闭主窗口时若有构建/脚本/git 在跑，会留下孤儿进程 | `MainWindow.xaml.cs:166-170`（Closing 只调 `Dispose`）、`MainViewModel.Dispose`（只 `Cancel` 不等待）、`BuildService.cs`/`ScriptService.cs`（Kill 依赖取消后的续体） | `msbuild.exe` / `git.exe` / 脚本在程序退出后继续运行，可能仍在写文件或推远端 | 运行中关闭时 `e.Cancel = true` 并提示确认，或同步等待流水线结束（带超时）再关 |
 
 ---
 
 ## P2
 
-当前没有已知 P2。原先的三项（编辑器不能取消、运行历史同步写、pull/fetch 无超时）分别由 **F12 / F20 / F22** 修复；分支下拉的阻塞由 **F19** 修复。
+| # | 现象 | 证据（文件:行号） | 影响 | 建议修法 |
+| --- | --- | --- | --- | --- |
+| P2-6 | 同名工程的依赖关系仍按名字匹配 | `MainViewModel.BuildAsync`（依赖名 → 工程映射）、`ProjectManagerViewModel.WouldCreateCycle` | 两个同名工程时依赖可能串到另一个工程；现在不会崩溃，但语义有歧义 | 依赖改为按路径/实例引用，或在新增工程时强制显示名唯一 |
+| P2-7 | 无改动的 Git 提交仍打印 “✔ Committed.” | `GitService.CommitAsync`（无 diff 时返回 true 并输出 skipping）、`VersionManagerViewModel`（true 一律打印 Committed） | 日志同时出现 “No staged changes” 与 “✔ Committed.”，用户误以为产生了提交 | `CommitAsync` 返回三态（Committed / NothingToCommit / Failed），调用方分别展示 |
 
 ---
 
@@ -102,7 +115,8 @@
 ## 验证状态
 
 - **基线**：`develop` 分支，提交 `5e99a91` + 本批**未提交**的工作区改动（2026-12-13）。本文档不把本批修复当作"已发布版本"。
-- **构建与测试**：本清单编写后由主代理运行确认：`dotnet build` 0 警告 0 错误，`dotnet test` **408 通过 / 0 失败**（2026-12-13）。静态统计与之吻合（38 个测试文件，375 个 `[TestMethod]` + 34 个 `[DataRow]`，其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`，故用例数 = (375 − 1) + 34 = 408）。
+- **构建与测试**：本清单编写后由主代理运行确认：`dotnet build` 0 警告 0 错误，`dotnet test` **413 通过 / 0 失败**（2026-12-13）。静态统计与之吻合（39 个测试文件，380 个 `[TestMethod]` + 34 个 `[DataRow]`，其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`，故用例数 = (380 − 1) + 34 = 413）。
+- **仍值得补的测试**：`VersionManagerViewModel` 仍是零测试（批量 Apply 的 Save→Commit→Tag→Push 顺序、非 git 仓库、取消后不继续打 tag、`RunExclusive` 异常路径）。它属于 P2 级风险，改动前应先补一条假 `GitService` 记录调用序列的用例。
 - **核实方式**：P0/P1/P2 与两节设计隐患的每一条都通过阅读上述 `文件:行号` 处的源码确认；没有一条来自运行期观察或日志。
 - **明确标注「待复核」的项**：
   1. 外部插件的自定义 `NodeConfig` 子类在反序列化时的具体异常类型与消息（D1）。
