@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using RepoForge.Models.Pipeline;
+using RepoForge.Plugins;
 using RepoForge.ViewModels.Pipeline;
 
 namespace RepoForge.Views.Pipeline;
@@ -11,9 +12,9 @@ public partial class PipelineWindow : Window
     /// <summary>超过这个位移（设备无关像素）才算「拖拽」而不是「点击」。</summary>
     private const double DragThreshold = 4;
 
-    public PipelineWindow(string? templateDirectory = null)
+    public PipelineWindow(string? templateDirectory = null, PluginLoader? pluginLoader = null)
     {
-        DataContext = new PipelineWindowViewModel(templateDirectory);
+        DataContext = new PipelineWindowViewModel(templateDirectory, pluginLoader);
         InitializeComponent();
     }
 

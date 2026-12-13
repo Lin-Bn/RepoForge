@@ -32,6 +32,15 @@ public interface INodeType
     /// <summary>创建一个该类型的默认配置。</summary>
     NodeConfig CreateDefaultConfig();
 
+    /// <summary>
+    /// 可选：本节点类型使用的配置类型（用于模板里 <c>$type</c> 的反序列化注册）。
+    /// <para>
+    /// 外部插件必须让宿主管道能解析到自己的配置类型；返回 <c>null</c> 时，
+    /// <see cref="Plugins.PluginLoader"/> 会用 <see cref="CreateDefaultConfig"/> 的运行时类型兜底登记。
+    /// </para>
+    /// </summary>
+    Type? ConfigType => null;
+
     /// <summary>属性面板的数据源（参数分组）。</summary>
     IReadOnlyList<ParameterGroup> ParameterGroups { get; }
 

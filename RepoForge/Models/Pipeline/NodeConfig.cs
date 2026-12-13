@@ -2,15 +2,15 @@ using System.Text.Json.Serialization;
 
 namespace RepoForge.Models.Pipeline;
 
-[JsonDerivedType(typeof(MSBuildNodeConfig), "MSBuild")]
-[JsonDerivedType(typeof(GitNodeConfig), "Git")]
-[JsonDerivedType(typeof(GitCommitNodeConfig), "GitCommit")]
-[JsonDerivedType(typeof(GitTagNodeConfig), "GitTag")]
-[JsonDerivedType(typeof(GitPushNodeConfig), "GitPush")]
-[JsonDerivedType(typeof(ScriptNodeConfig), "Script")]
-[JsonDerivedType(typeof(VersionSaveNodeConfig), "VersionSave")]
-[JsonDerivedType(typeof(VersionReadNodeConfig), "VersionRead")]
-[JsonDerivedType(typeof(VersionBumpNodeConfig), "VersionBump")]
+/// <summary>
+/// 节点配置基类。
+/// <para>
+/// 序列化走 <see cref="NodeConfigConverter"/>（<c>$type</c> 判别符 + <see cref="NodeConfigRegistry"/>），
+/// 因此**不再需要**在宿主里维护 <c>[JsonDerivedType]</c> 白名单：
+/// 外部插件只要在 <see cref="Pipeline.INodeType.ConfigType"/> 里声明配置类型即可。
+/// </para>
+/// </summary>
+[JsonConverter(typeof(NodeConfigConverter))]
 public abstract class NodeConfig
 {
     public string NodeTypeId { get; init; } = string.Empty;

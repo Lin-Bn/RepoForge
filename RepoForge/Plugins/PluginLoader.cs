@@ -1,6 +1,7 @@
 using System.IO;
 using System.Reflection;
 using System.Runtime.Loader;
+using RepoForge.Models.Pipeline;
 using RepoForge.Pipeline;
 
 namespace RepoForge.Plugins;
@@ -123,6 +124,24 @@ public sealed class PluginLoader : IPluginRegistry
     {
         if (_nodeTypes.TryAdd(nodeType.NodeTypeId, nodeType))
             _nodeTypesOrdered.Add(nodeType);
+
+        // 模板反序列化依赖「$type → 配置类型」注册表；内置类型已在 NodeConfigRegistry
+        // 静态构造里登记，这里主要服务外部插件。
+        RegisterConfigType(nodeType);
+    }
+
+    private static void RegisterConfigType(INodeType nodeType)
+    {
+        try
+        {
+            var configType = nodeType.ConfigType ?? nodeType.CreateDefaultConfig()?.GetType();
+            if (configType != null)
+                NodeConfigRegistry.Register(nodeType.NodeTypeId, configType);
+        }
+        catch
+        {
+            // 插件自身实现有问题不应让整个加载失败；对应模板节点会在载入时报"未知配置类型"
+        }
     }
 
     public void UnregisterNodeType(string nodeTypeId)
