@@ -147,7 +147,19 @@ public sealed class PluginLoader : IPluginRegistry
     public void UnregisterNodeType(string nodeTypeId)
     {
         if (_nodeTypes.Remove(nodeTypeId, out var removed))
+        {
             _nodeTypesOrdered.Remove(removed);
+
+            // 配置类型注册也要撤销：否则重载同名插件会因判别符被占用而静默失败
+            Type? configType = removed.ConfigType;
+            if (configType == null)
+            {
+                try { configType = removed.CreateDefaultConfig()?.GetType(); }
+                catch { /* 插件实现有问题时不要阻断卸载 */ }
+            }
+            if (configType != null)
+                NodeConfigRegistry.Unregister(nodeTypeId, configType);
+        }
     }
 
     public INodeType? GetNodeType(string nodeTypeId)

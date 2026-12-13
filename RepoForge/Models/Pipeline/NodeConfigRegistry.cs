@@ -77,4 +77,25 @@ public static class NodeConfigRegistry
     /// <summary>取得配置类型序列化时使用的判别符；未登记时返回 <c>null</c>。</summary>
     public static string? GetDiscriminator(Type configType)
         => ByType.TryGetValue(configType, out var discriminator) ? discriminator : null;
+
+    /// <summary>
+    /// 注销一个判别符（仅当它仍映射到给定配置类型时）。
+    /// 插件卸载后必须调用，否则同名判别符的新版插件会注册失败、旧类型也会拖住可卸载 ALC。
+    /// </summary>
+    public static void Unregister(string discriminator, Type configType)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(discriminator);
+        ArgumentNullException.ThrowIfNull(configType);
+
+        var key = discriminator.Trim();
+        if (ByDiscriminator.TryGetValue(key, out var mapped) && mapped == configType)
+            ByDiscriminator.TryRemove(key, out _);
+
+        if (ByType.TryGetValue(configType, out var disc) &&
+            string.Equals(disc, key, StringComparison.Ordinal) &&
+            !ByDiscriminator.Values.Contains(configType))
+        {
+            ByType.TryRemove(configType, out _);
+        }
+    }
 }

@@ -118,6 +118,32 @@ public class NodeConfigRegistryTests
     }
 
     [TestMethod]
+    public void UnregisterNodeType_ReleasesConfigDiscriminator_ForHotReload()
+    {
+        var loader = new PluginLoader();
+        try
+        {
+            loader.Register(new TestExternalPlugin());
+            Assert.IsTrue(NodeConfigRegistry.TryResolve(TestExternalNodeConfig.Discriminator, out _),
+                "插件注册后应登记自己的 $type。");
+
+            loader.UnregisterNodeType(TestExternalNodeType.TypeId);
+
+            Assert.IsFalse(NodeConfigRegistry.TryResolve(TestExternalNodeConfig.Discriminator, out _),
+                "卸载节点类型必须同时注销配置判别符，否则重载同名插件会因判别符被占用而静默失败。");
+
+            // 模拟热重载：同一判别符/类型应能重新登记
+            loader.Register(new TestExternalPlugin());
+            Assert.IsTrue(NodeConfigRegistry.TryResolve(TestExternalNodeConfig.Discriminator, out var resolved));
+            Assert.AreEqual(typeof(TestExternalNodeConfig), resolved);
+        }
+        finally
+        {
+            loader.Unload("RepoForge.Tests.External");
+        }
+    }
+
+    [TestMethod]
     public void MissingDiscriminator_ThrowsJsonException()
     {
         const string json = """
