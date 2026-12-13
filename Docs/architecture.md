@@ -176,9 +176,9 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 
 | 维度 | 主窗口（程序化） | 画布编辑器（模板） |
 | --- | --- | --- |
-| 入口 | `MainViewModel.BuildAsync` / `GitPullAsync` / `GitFetchAsync`（`MainViewModel.cs:350`、`:612`、`:698`） | `PipelineWindowViewModel.ExecuteAsync`（`PipelineWindowViewModel.cs:95`） |
+| 入口 | `MainViewModel.BuildAsync` / `GitPullAsync` / `GitFetchAsync`（`MainViewModel.cs:350`、`:612`、`:698`）；另有「▶ 模板」按钮 → `RunTemplateFileAsync` 直接运行 `.pipeline.json` | `PipelineWindowViewModel.ExecuteAsync`（`PipelineWindowViewModel.cs:95`） |
 | 阶段怎么来 | 拓扑排序 + `BuildWaves` 分波，每波一个阶段（`MainViewModel.cs:443-485`、`:543-564`） | 画布连线做 Kahn 分层，每层一个阶段（`PipelineCanvasViewModel.cs:271-326`） |
-| 阶段内模式 | 可配置：`BuildExecutionMode` / `GitExecutionMode`（默认 Build=Sequential、Git=Parallel，`MainViewModel.cs:47-50`） | **固定 Sequential**（`:176` 只 new 阶段，不设 `ExecutionMode`） |
+| 阶段内模式 | 可配置：`BuildExecutionMode` / `GitExecutionMode`（默认 Build=Sequential、Git=Parallel，`MainViewModel.cs:47-50`） | 可配置且**随模板保存**：`PipelineCanvasViewModel.ExecutionMode / MaxParallelism / ContinueOnFailure`，建模阶段时套用（默认仍为 Sequential） |
 | 节点来源 | 直接用配置 `CreateNode`，只用到 MSBuild / Script / Git 三个类型 | 模板反序列化 → `Config` → 按 `NodeTypeId` 建节点，9 种都可能 |
 | 运行时对象 | 注入 `Projects`；MSBuild 配置直接挂 `ProjectItem` 活对象（`MainViewModel.cs:526-538`） | 不注入任何运行时集合，节点按路径合成等价对象 |
 | 输出路由 | 全局 + 分项目四路回调（`MainViewModel.cs:433-441`、`:590-600`） | 只有 `OnOutput`，全部进同一个日志 |
@@ -187,11 +187,11 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 | 取消 | 有取消按钮，`_cts.Cancel()`（`:520`） | **没有取消入口**：局部 `using var cts` 创建后永不 `Cancel`（`PipelineWindowViewModel.cs:191-194`） |
 | 校验失败处理 | 依赖 `config.Validate()`，不通过由节点自己报错 | 先弹窗汇总未配置节点，用户可选择"只跑有效节点"（`:133-177`） |
 | 结果回写 | `ProjectItem.BuildStatus` / `GitStatus` + 运行历史 JSON | 画布节点 `IsRunning` / `RunSuccess` |
-| Summary | 绑定到 `MainWindow.xaml:418` 的 TreeView | 数据有生成，但 XAML 没有绑定（只绑了日志，`PipelineWindow.xaml:131`） |
-| 插件 | 内置 4 个 + 扫描 `plugins\` 目录 | 仅内置 4 个，不扫描外部目录 |
+| Summary | 绑定到 `MainWindow.xaml:418` 的 TreeView | 绑定到底部「Summary」标签页的 TreeView；`OnStepStatus` 已实现，步骤状态会实时更新 |
+| 插件 | 内置 4 个 + 扫描 `plugins\` 目录 | 同样扫描 `plugins\` 目录（与主窗口一致） |
 | 环检测 | 拓扑排序抛 `InvalidOperationException`，输出错误后中止（`MainViewModel.cs:378-382`、`Services/TopologicalSorter.cs:21-22`） | 画布分层返回 `unordered`，明确拒绝运行（`PipelineWindowViewModel.cs:111-118`） |
 
-结论：**编辑器是"演示 + 手工编排"用途**，不是主窗口能力的超集。它不能并行、不能取消、看不到外部插件，也没有 Summary 面板；反过来它能编排主窗口没有的操作（Commit / Tag / Push / Version 系列）。
+结论：编辑器现在具备并行执行设置、外部插件可见性与 Summary 面板，主窗口也能直接运行编辑器保存的模板；主要差距只剩**运行中不能取消**（P2-1），以及主窗口的按项目状态回调更完整。反过来编辑器能编排主窗口按钮里没有的操作（Commit / Tag / Push / Version 系列）。
 
 关于"构建后脚本"的时序：`Scripts` 阶段固定排在所有构建阶段之后（`MainViewModel.cs:477-485`），因此是"全部编译完再跑脚本"；任一构建阶段失败时后续阶段都会被跳过（`PipelineExecutor.cs:65-76`），脚本也就不会执行。需要"每个工程编译完立刻跑自己的脚本"时，目前只能到画布编辑器里自己连线。
 
@@ -203,7 +203,7 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 | --- | --- | --- | --- | --- |
 | `MSBuild` | MSBuild | `MSBuild` | `msbuild "<项目>" /t:<Target> /p:Configuration="..." /p:Platform="..." [/p:OutputPath="..."] /nologo /verbosity:<V> [开关] [额外参数]`（`Services/MSBuildRequest.cs:38-60`）；`msbuild.exe` 先用 `vswhere` 定位，失败退回 PATH 上的 `msbuild`（`Services/BuildService.cs:12-42`） | `ProjectPath`、`Configuration`、`Platform`、`Target`、`Verbosity`、`Switches`、`ExtraArguments`、`OutputDirectory`、`TimeoutSeconds` |
 | `Git` | Git | `Git` + `GitPull`/`GitFetch` | `git pull` 或 `git fetch`；fetch 时按配置加 `--prune` / `--tags`；指定分支时追加 `<remote> <branch>`（`Plugins/Git/GitNode.cs:119-150`） | `RepoRoot`、`Operation`、`Remote`、`Branch`、`Prune`、`FetchTags`、`TimeoutSeconds` |
-| `GitCommit` | Git Commit | `GitCommit` | `git add "<相对路径>"` → `git diff --cached --quiet` → `git commit -m "<消息>"`；无暂存变化时**算成功**（`Services/GitService.cs:108-124`）。注意：`commit` 不带 pathspec，暂存区里其他已暂存文件会被一起提交，见 `Docs/known-issues.md` 的 P1-1 | `RepoRoot`、`FilePath`（空→仓库根）、`Message`（空→`Bump version`） |
+| `GitCommit` | Git Commit | `GitCommit` | `git add "<相对路径>"` → `git diff --cached --quiet -- "<路径>"` → `git commit -m "<消息>" -- "<路径>"`；无暂存变化时**算成功**（`Services/GitService.cs`）。提交范围**限定到目标文件**，不会带走用户先前暂存的其它文件 | `RepoRoot`、`FilePath`（空→仓库根，等价于提交全部）、`Message`（空→`Bump version`） |
 | `GitTag` | Git Tag | `GitTag` | `git tag "<名>"` 或 `git tag -a "<名>" -m "<消息>"`（`GitService.cs:69-76`） | `RepoRoot`、`TagName`、`Message`（空→`Release <tag>`） |
 | `GitPush` | Git Push | `GitPush` | `git push`；若 `PushTags && TagName 非空` 再 `git push origin "<tag>"`（`Plugins/Git/GitPushNode.cs:32-40`） | `RepoRoot`、`PushTags`、`TagName` |
 | `Script` | Script | `Script` | 按扩展名选解释器：`.ps1`→`powershell -File`、`.bat/.cmd`→`cmd /c`、`.py`→`py.exe`/`python`、`.sh`→bash（优先 Git for Windows，避开 WSL bash），其它直接执行（`Services/ScriptService.cs:29-58`） | `ScriptPath`、`Arguments`（写入 `ScriptEntry.Arguments[当前配置]`）、`ProjectPaths`（仅程序化路径） |
@@ -249,7 +249,7 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 
 1. **只能用无参构造**：`Activator.CreateInstance(type)`（`PluginLoader.cs:106`），外部插件拿不到宿主的 `BuildService` 等服务（内置 BuildPlugin 的构造注入是宿主自己 `new` 的特例）。
 2. **模板持久化会失败**：`NodeConfig` 的派生类型是 `[JsonDerivedType]` 封闭白名单（`Models/Pipeline/NodeConfig.cs:5-13`），外部插件自定义的 `NodeConfig` 子类不在其中，`*.pipeline.json` 里的这类节点反序列化会抛异常（待复核：未实测具体异常类型）。**结论：外部插件目前只能提供"用内置 `NodeConfig`"的节点类型，否则需要先改造序列化策略。**
-3. **编辑器看不到外部插件**：`PipelineWindowViewModel` 从不调用 `LoadFromDirectory`，因此含外部类型的模板在编辑器里会被当作"未知节点类型"跳过（`PipelineWindowViewModel.cs:279-284`）。
+3. ~~编辑器看不到外部插件~~：已修——`PipelineWindowViewModel` 构造时同样调用 `LoadFromDirectory`，两个窗口的插件可见性一致。
 4. **目录不递归**：插件依赖的 DLL 若放在子目录，需自行处理 ALC 的 `Resolving`；当前代码没有实现（待复核：未测量这种场景的实际行为）。
 5. **注册表快照**：两个组合根都在启动时建 `NodeTypeCatalog`，运行期再注册的类型不会出现在工具箱里。
 
@@ -263,7 +263,7 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 | `workspace.json` | `%LocalAppData%\RepoForge\workspaces\<id>\` | `{ Name, CreatedAt }`；**Id 以目录名为准**，不落盘（`WorkspaceService.WorkspaceFile`） | 描述文件损坏 → 用目录名当显示名，工作区仍可用；写入为「临时文件 + 改名」 |
 | `projects.json` | 每个工作区目录一份（构造时可注入，测试用临时目录） | `{ "Projects": [ { Name, FilePath, IsSelected, SelectedConfiguration, DependencyNames, DoBuild, DoRebuild, Scripts } ] }`（`Models/ProjectConfig.cs:5-36`） | 读损坏 → 改名为 `projects.json.corrupt-<时间戳>` 留档、返回空配置、`LastError` 说明（`Services/ProjectConfigService.cs:48-67`、`:109-122`），`MainViewModel` 启动时打印一次警告（`MainViewModel.cs:845-846`）；写入走「临时文件 + 改名」原子替换，失败返回 `false` 不再抛（`:90-107`），UI 只提示一次（`:949`、`:963`、`:967-972`） |
 | `settings.json` | 每个工作区目录一份（同上可注入） | `{ GlobalConfiguration, BuildExecutionMode, BuildMaxParallelism, GitExecutionMode, GitMaxParallelism }`（`ProjectConfig.cs:13-24`） | `LoadSettings` 吞异常回默认值、**不备份**损坏文件（`:72-85`）；`SaveSettings` 与 `Save` 共用原子写（`:88`）。历史版本存过 `null`，读取处做了兜底（`MainViewModel.cs:212-214`） |
-| `*.pipeline.json` | 默认保存到工作区 `templates\`（对话框初始目录），也可另存到任意路径 | `{ Nodes: [PipelineNodeModel], Edges, ViewportX/Y/Zoom, TemplateName }`（`Models/Pipeline/PipelineCanvasModel.cs:4-12`） | 载入前先浅校验"根是对象且含 `Nodes` 数组"，否则抛 `InvalidDataException` 且**不动现有画布**（`PipelineCanvasViewModel.cs:362-378`）；深层的坏数据（如未知 `$type`）会抛，由 `LoadTemplate` 捕获并提示（`PipelineWindowViewModel.cs:249-259`） |
+| `*.pipeline.json` | 默认保存到工作区 `templates\`（对话框初始目录），也可另存到任意路径 | `{ Nodes: [PipelineNodeModel], Edges, ViewportX/Y/Zoom, TemplateName, ExecutionMode, MaxParallelism, ContinueOnFailure }`（`Models/Pipeline/PipelineCanvasModel.cs`） | 载入前先浅校验"根是对象且含 `Nodes` 数组"，否则抛 `InvalidDataException` 且**不动现有画布**（`PipelineCanvasViewModel.cs:362-378`）；旧模板缺执行设置时回退 Sequential / 4 / false；深层的坏数据（如未知 `$type`）会抛，由 `LoadTemplate` 捕获并提示（`PipelineWindowViewModel.cs:249-259`） |
 | `.repoforge-template.json` | 目标仓库根目录 | `{ FilePath, OutputFile }`（`Models/TemplateProfile.cs:7-19`） | `Load` 吞异常回默认（`FilePath = "CI/version.h.j2"`、`OutputFile = ""`）；`Save` 无保护（`Services/TemplateProfileService.cs:34-39`） |
 | `run-history.json` | 每个工作区目录一份 | `[ { Operation, StartedAt, Elapsed, Status, ProjectNames } ]`（`Services/RunHistoryService.cs:10-18`） | 读写都吞异常（`:49-74`），写失败静默；最多 200 条，超出裁剪（`:39-46`） |
 
@@ -329,9 +329,9 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 
 ## 9. 测试策略
 
-现状：25 个测试文件、**329 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
+现状：26 个测试文件、**336 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
 
-用例数怎么来的：305 个 `[TestMethod]` 方法 + 25 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 3 个 `[DataTestMethod]`。因此 `(305 − 1) + 25 = 329`。
+用例数怎么来的：312 个 `[TestMethod]` 方法 + 25 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 3 个 `[DataTestMethod]`。因此 `(312 − 1) + 25 = 336`。
 
 分类概览：
 
@@ -343,6 +343,7 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 | 契约 / 序列化 / 升级 | `PipelineNodeConfigTests`(12)、`LegacyNodeUpgraderTests`(11)、`NodeCreationContextTests`(7)、`NodeTypeCatalogTests`(6) |
 | 版本链与持久化 | `VersionServiceTests`(15)、`RobustnessTests`(12) |
 | 工作区 | `WorkspaceServiceTests`(12)：迁移、唯一目录名、重命名/删除约束、上次使用记忆、切换隔离、运行中拒绝切换 |
+| 模板运行 | `PipelineTemplateRunTests`(5)：执行设置往返、旧模板回退、主窗口运行模板端到端、成环拒绝、未知类型跳过 |
 | 插件宿主 | `PluginHostingTests`(6) |
 | 回归审计 | `AuditRound2Tests`(29)、`AuditFixTests`(14)、`AsyncRelayCommandTests`(6) |
 

@@ -1,6 +1,6 @@
 # 已知缺陷清单
 
-基线：**2026-12-13**，`develop` 分支，提交 `8b00899` **+ 未提交的工作区特性**（工作区服务与 UI、12 个新用例；测试总数 329）。
+基线：**2026-12-13**，`develop` 分支，提交 `2228dfe` **+ 未提交的编辑器与模板运行能力**（编辑器 Summary / 执行设置 / 外部插件、主窗口运行模板、提交范围修复；测试总数 336）。
 
 文中位置写成 `文件:行号`，代码改动后会漂移，请以符号名称为准。
 
@@ -14,7 +14,7 @@
 
 ## 本批已修复（2026-12-13）
 
-以下 8 项已在工作区落地并通过测试（290 → 329，构建 0 警告 0 错误）。**不要再把它们当作未解决缺陷**；表里同时写明修复后仍然成立的口径。
+以下 11 项已在工作区落地并通过测试（290 → 336，构建 0 警告 0 错误）。**不要再把它们当作未解决缺陷**；表里同时写明修复后仍然成立的口径。
 
 | # | 项 | 修复落点（文件:行号） | 现在的行为 / 口径 |
 | --- | --- | --- | --- |
@@ -26,6 +26,9 @@
 | F6 | 数值参数约束生效 | `RepoForge/ViewModels/Pipeline/ParameterItemViewModel.cs:279`、`:281`（写入时调用）、`:298-310`（`ClampInt` / `ClampDouble` 按 `Def.MinValue/MaxValue` 夹紧）<br>回归：`RobustnessTests.cs:125-153`（-5 → 10、99999 → 3600、非数字 → 300） | `int` / `double` 参数在写回配置前按 `ParameterDef` 声明的范围夹紧；非数字输入先回退 `DefaultValue` 再夹紧。<br>**口径**：`Step` 仍然没有读者；`ParameterDef.MaxLength` / `Placeholder` / `KeyFieldName` / `ValueFieldName` 仍然没有读者（见"死代码"一节）。 |
 | F7 | 持久化容错 | `RepoForge/Services/ProjectConfigService.cs:31-40`（构造可注入目录）、`:48-67`（读损坏 → 改名备份 + `LastError`）、`:69-70`、`:87-88`（`Save` / `SaveSettings` 返回 `bool`）、`:90-107`（临时文件 + 改名原子写）、`:109-122`（`TryBackupCorrupt`）<br>`RepoForge/ViewModels/MainViewModel.cs:845-846`（启动时提示）、`:949`、`:963`、`:967-972`（保存失败只提示一次）<br>回归：`RobustnessTests.cs:157-199` | `projects.json` 损坏时改名为 `projects.json.corrupt-<时间戳>` 并**以空项目列表启动**（不再抛到界面）；写入失败返回 `false` 并在输出面板提示一次，不会让属性 setter 里的保存把界面炸掉。<br>**口径**：`settings.json` 损坏仍静默回默认值（损坏的文件不会被备份，只是不加载）。 |
 | F8 | 项目管理器的模板编辑不再无条件回写 | `RepoForge/ViewModels/ProjectManagerViewModel.cs:25-26`、`:85-99`（脏标记 + `LastError`）、`:174-190`（回填时抑制脏标记、只读一次）、`:217-243`（`SaveTemplateContent` 改返回 `bool`：无改动不写、不凭空创建空模板、写失败记录错误）、`:491-512`（`SaveProfiles` 汇总各仓库错误）<br>`RepoForge/ViewModels/MainViewModel.cs:284`（把保存错误输出到面板）<br>回归：`RobustnessTests.cs:211-235` | 打开项目管理器点「确定」不再重写未改动的模板，也不会在仓库里创建空的 `CI/version.h.j2`；模板写失败不再被 `catch {}` 吞掉，而是在输出面板提示。<br>**口径**：仍以"打开对话框时读到的内容"为基准做脏判断，编辑期间被外部工具改动同一文件时的合并策略没有做。 |
+| F9 | `git commit` 不再卷走无关的已暂存文件 | `RepoForge/Services/GitService.cs`（`CommitAsync`：`diff --cached --quiet -- <path>` 与 `commit -m … -- <path>` 都限定到目标文件）<br>回归：`RobustnessTests.CommitAsync_DoesNotSweepOtherStagedFilesIntoTheCommit`（真实仓库：先暂存无关文件，再提交版本文件） | 提交只包含目标文件；用户先前 `git add` 的其它文件保持暂存状态不变。<br>**口径**：`FilePath` 留空时按仓库根 `.` 提交（等价于"提交全部已暂存/已跟踪改动"），这是既有配置语义。 |
+| F10 | 编辑器补齐 Summary / 并行设置 / 外部插件 | `RepoForge/ViewModels/Pipeline/PipelineWindowViewModel.cs`（`OnStepStatus` 真正更新步骤状态 + `SettleSteps` 收尾；构造时 `LoadFromDirectory`；按 `Canvas.ExecutionMode/MaxParallelism/ContinueOnFailure` 建阶段）<br>`RepoForge/Models/Pipeline/PipelineCanvasModel.cs`（执行设置随模板序列化）<br>`RepoForge/Views/Pipeline/PipelineWindow.xaml`（工具栏模式/并发/失败继续控件 + 底部 Summary 标签页）<br>回归：`PipelineTemplateRunTests`（往返/旧模板回退）、`PanelRenderDiagnosticTests.PipelineEditorWindow_RendersWithRunSettingsAndSummaryTab`（STA 真加载窗口） | 编辑器能显示阶段/任务/步骤三级状态，同层可并行，外部插件与主窗口一致。<br>**口径**：模板级设置作用于**每个拓扑层**，不是逐阶段单独配置；运行中仍不能取消（见 P2-1）。 |
+| F11 | 主窗口可直接运行模板 | `RepoForge/ViewModels/MainViewModel.cs`（`RunTemplateFileAsync`：浅校验 → 拓扑分层 → 按节点类型建节点 → 执行；工具栏「▶ 模板」）<br>回归：`PipelineTemplateRunTests`（端到端写版本文件、成环拒绝、未注册类型跳过） | 不必先打开编辑器；运行时使用主窗口的活工程集合与分项目输出，Summary 树与运行历史都会记录。<br>**口径**：模板运行不设置 `OnProjectStatus`（同一回调无法同时正确映射 Build 与 Git 状态），因此脚本节点不会刷新左列表徽标；MSBuild / Git 节点仍会直接写自己的状态。 |
 
 ---
 
@@ -37,9 +40,7 @@
 
 ## P1
 
-| # | 现象 | 证据（文件:行号） | 影响 | 建议修法 |
-| --- | --- | --- | --- | --- |
-| P1-1 | **`git commit` 不带 pathspec**：先 `git add <目标文件>`，再 `git commit -m`，因此暂存区里**其他**已暂存的文件会一起被提交。 | `RepoForge/Services/GitService.cs:113-124`（`add` → `diff --cached --quiet` → `commit -m`，没有 `--only` 或 pathspec）<br>`RepoForge/Plugins/Git/GitCommitNodeType.cs:86`（`FilePath` 留空时用仓库根，等价于提交全部改动） | 用户工作区里本来已 `git add` 的内容会被卷进"Bump version"这类提交，事后难以拆分。 | 改成 `git commit -m "<msg>" --only -- <path>`（或 `--pathspec-from-file`）；留空提交全部的那条路径显式用 `-a` 语义并提示。 |
+当前没有已知 P1。原先唯一的 P1（`git commit` 不带 pathspec）已在 **F9** 修复。
 
 ---
 
@@ -47,7 +48,6 @@
 
 | # | 现象 | 证据（文件:行号） | 影响 | 建议修法 |
 | --- | --- | --- | --- | --- |
-| P2-1 | 编辑器里所有阶段固定 `Sequential`，无法并行同层节点。 | `RepoForge/ViewModels/Pipeline/PipelineWindowViewModel.cs:176`（`new PipelineStage(name, nodes)` 不设 `ExecutionMode` / `MaxParallelism`，默认 `Sequential` / 4） | 画布上同层多个 Git 操作会一个接一个跑，比主窗口的并行慢。 | 在工具栏/阶段属性里暴露 `ExecutionMode`，或对 Git 类节点默认 `ParallelBounded`。 |
 | P2-2 | 编辑器运行中**无法取消**。 | `PipelineWindowViewModel.cs:191-194`（局部 `using var cts`，没有任何地方 `Cancel()`） | 长任务在编辑器里只能等或强杀进程。 | CTS 提到字段，工具栏加 "Stop"。 |
 | P2-3 | 运行历史在 UI 线程上同步读写文件：每记录一条都要读全量 + 写全量。 | `RepoForge/Services/RunHistoryService.cs:39-46`（`Append` = `Load()` + `Save()`）<br>`RepoForge/ViewModels/MainViewModel.cs:508`、`:1158-1172`（在 `await RunAsync` 之后的 UI 上下文里调用，写盘是同步的） | 历史超过几十条后每次运行结束有可感知停顿；写失败静默。 | 内存列表 + 防抖后台写。 |
 | P2-4 | 分支下拉在 UI 线程上同步等待 git 子进程（死锁已规避，仍会卡顿）。 | `RepoForge/Services/GitService.cs:219-223`（`GetAwaiter().GetResult()`）<br>`RepoForge/Plugins/Git/GitNodeType.cs:153-183`（`GetOptions` 里调用，面板刷新在 UI 线程）<br>缓解措施见 `GitService.cs:172-174`（`ConfigureAwait(false)` 防止被阻塞的 UI 线程无法执行续体） | 大仓库 / 慢盘上选中 Git 节点会短暂卡住界面。 | 异步填充下拉，或把 `ListBranches` 移到 `Task.Run`。 |
@@ -87,17 +87,9 @@
 
 建议：抽一个共享组合根，两个窗口共用同一份 `PluginLoader` 与 `NodeTypeCatalog`。
 
-### D4. 编辑器不加载外部插件
+### ~~D4 / D5~~（已解决）
 
-`PipelineWindowViewModel`（`:52-61`）从不调用 `LoadFromDirectory`，而主窗口会（`MainViewModel.cs:198-200`）。后果：`plugins\` 下的外部节点类型在编辑器里是"未知节点类型"，载入含这类节点的模板时会被静默跳过（`PipelineWindowViewModel.cs:279-284`），重新保存后这些节点就消失了。
-
-建议：修 D3 后自然消失；在此之前至少应在载入模板时给出显式警告。
-
-### D5. 编辑器的 Summary 没有 XAML 绑定
-
-`PipelineWindowViewModel` 声明了 `SummaryEntries`（`:25`）并实现了完整的 `IPipelineSummaryCallback`，但 `PipelineWindow.xaml` 只绑定了 `OutputLines`（`:131`），没有任何 TreeView；`OnStepStatus` 也是空实现（`PipelineWindowViewModel.cs:394`）。后果：编辑器运行时 Summary 树的数据结构被完整构造（含阶段/任务/步骤），却永远不显示——纯空转。
-
-建议：把 `MainWindow.xaml:418` 那套 TreeView 复用到编辑器，或删掉这份实现，避免后续维护者误以为它在工作。
+原来的 D4（编辑器不加载外部插件）与 D5（编辑器 Summary 没有 XAML 绑定、`OnStepStatus` 空实现）已在本批 **F10** 修复：编辑器构造时扫描 `plugins\`，底部新增 Summary 标签页，步骤状态实时更新。设计层面剩下的只有 **D3（两处组合根）**——它仍然意味着插件注册要改两处。
 
 ---
 
@@ -121,7 +113,7 @@
 ## 验证状态
 
 - **基线**：`develop` 分支，提交 `5e99a91` + 本批**未提交**的工作区改动（2026-12-13）。本文档不把本批修复当作"已发布版本"。
-- **构建与测试**：本清单编写后由主代理运行确认：`dotnet build` 0 警告 0 错误，`dotnet test` **329 通过 / 0 失败**（2026-12-13，含工作区特性）。静态统计与之吻合（25 个测试文件，305 个 `[TestMethod]` + 25 个 `[DataRow]`，其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`，故用例数 = (305 − 1) + 25 = 329）。
+- **构建与测试**：本清单编写后由主代理运行确认：`dotnet build` 0 警告 0 错误，`dotnet test` **336 通过 / 0 失败**（2026-12-13）。静态统计与之吻合（26 个测试文件，312 个 `[TestMethod]` + 25 个 `[DataRow]`，其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`，故用例数 = (312 − 1) + 25 = 336）。
 - **核实方式**：P0/P1/P2 与两节设计隐患的每一条都通过阅读上述 `文件:行号` 处的源码确认；没有一条来自运行期观察或日志。
 - **明确标注「待复核」的项**：
   1. 外部插件的自定义 `NodeConfig` 子类在反序列化时的具体异常类型与消息（D1）。
