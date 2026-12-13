@@ -1,6 +1,6 @@
 # 已知缺陷清单
 
-基线：**2026-12-14**，`develop` 分支，提交 `e70a414` **+ 未提交的框架阶段 1/2 与测试覆盖**（测试总数 523）。
+基线：**2026-12-14**，`develop` 分支，提交 `0e6934c` **+ 未提交的测试发现项记录**（测试总数 523）。
 
 文中位置写成 `文件:行号`，代码改动后会漂移，请以符号名称为准。
 
@@ -74,7 +74,11 @@
 
 ## P2
 
-当前没有已知 P2。同名工程的旧数据由 **F34** 在载入时自动迁移（备份 + 幂等 + 可关闭）；新数据由 F28 的唯一命名保证。
+| # | 现象 | 证据（文件:行号） | 影响 | 建议修法 |
+| --- | --- | --- | --- | --- |
+| P2-9 | 混合模板“报成功但残留占位符” | `RepoForge/Services/VersionService.cs`（`TryApplyVersion` 先命中 `return "1.0.0"` 字面量分支就返回 true，不再处理 `{{ version }}`） | 同一模板同时含字面量与 Jinja 占位符时，`{{ version }}` 原样写回却报告成功，版本文件静默错误 | 两个分支都执行（先字面量后占位符），或发现混合时明确报错 |
+| P2-10 | 配置被删后脚本参数静默丢失 | `RepoForge/ViewModels/ScriptEntryViewModel.cs`（`ToScriptEntry` 只遍历当前配置行，`ScriptEntry.Arguments` 里多余键被丢弃） | 用户删过配置/外部编辑过 projects.json 后，再保存脚本会丢参数 | 回写时合并未被当前配置覆盖的原参数 |
+| P2-11 | 工作区 `Create(name, preferredId)` 不校验 id | `RepoForge/Services/WorkspaceService.cs`（`preferredId` 直接 `Path.Combine(WorkspacesDirectory, id)`，未走 `Slug`/非法字符校验） | 目前唯一调用方传 `Default`；将来接外部输入时 `..\x` 可逃出工作区目录，`a:b` 会抛异常 | 对 `preferredId` 也做 `Slug` + 保留名校验，失败回退 `workspace-<n>` |
 
 ---
 
