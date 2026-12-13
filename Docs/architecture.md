@@ -79,11 +79,12 @@ Models（ProjectItem / ScriptEntry / RepoVersionInfo / Summary 树 / 画布模�
 | `Validate(NodeConfig)` | 配置校验，通常直接转调 `config.Validate()`。 |
 | `CreateNode(config, context)` | 用配置 + 运行时上下文造出 `IPipelineNode`。 |
 
-五个可选钩子（都是接口默认实现，不需要可以不写）：
+六个可选钩子（都是接口默认实现，不需要可以不写）：
 
 | 钩子 | 默认返回 | 谁在用 |
 | --- | --- | --- |
-| `GetOptions(config, def)` | `null`（回退到 `ParameterDef.Options` 静态项） | MSBuild 用它从所选工程解析 Configuration / Platform（`Plugins/Build/MSBuildNodeType.cs:213-226`）；Git 用它列出分支（`Plugins/Git/GitNodeType.cs:153-160`） |
+| `GetOptions(config, def)` | `null`（回退到 `ParameterDef.Options` 静态项） | 同步选项，**必须快**（UI 线程调用）：MSBuild 从所选工程解析 Configuration / Platform（`MSBuildNodeType.cs:213-226`）；Git 只读缓存或返回「（当前分支）」占位（`GitNodeType.cs`），绝不在这里 spawn git |
+| `GetOptionsAsync(config, def)` | 包装同步 `GetOptions` | 慢速选项的后台版本：Git 在 `Task.Run` 里枚举分支，结果回投 UI 线程后就地替换占位项。占位项标了 `SelectOption.IsPlaceholder`，不参与「值不在选项里 → 回退首项」（避免清空用户已配置的分支） |
 | `IsParameterVisible(config, def)` | `true` | MSBuild 在 Target=Restore 时只留 ProjectPath/Target/Timeout（`MSBuildNodeType.cs:270-278`）；Git 在 Operation=pull 时隐藏 Prune/FetchTags（`GitNodeType.cs:129-134`） |
 | `GetNodeTitle(config)` | `null`（保持原标题） | 所有内置类型都实现了；返回 `null` 时画布标题不被覆盖（`PipelineCanvasViewModel.cs:96-105`） |
 | `MigrateLegacy(node)` | `null` | 旧模板（配置写在节点的扁平字段上）升级到 `Config`，见 `LegacyNodeUpgrader` |
@@ -332,16 +333,16 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 
 ## 9. 测试策略
 
-现状：31 个测试文件、**372 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
+现状：33 个测试文件、**381 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
 
-用例数怎么来的：339 个 `[TestMethod]` 方法 + 34 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 4 个 `[DataTestMethod]`。因此 `(339 − 1) + 34 = 372`。
+用例数怎么来的：348 个 `[TestMethod]` 方法 + 34 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 4 个 `[DataTestMethod]`。因此 `(348 − 1) + 34 = 381`。
 
 分类概览：
 
 | 分类 | 文件（用例数） |
 | --- | --- |
 | 执行引擎与编排 | `PipelineExecutorTests`(12)、`TopologicalSorterTests`(8)、`BuildWavesTests`(6) |
-| 节点类型行为 | `GitNodeTypeTests`(38)、`VersionNodeTypeTests`(25)、`ScriptNodeTypeTests`(19)、`MSBuildNodeTypeTests`(16)、`GitBranchOptionsTests`(16)、`MSBuildParameterWiringTests`(9)、`DynamicParameterOptionsTests`(9) |
+| 节点类型行为 | `GitNodeTypeTests`(38)、`VersionNodeTypeTests`(25)、`ScriptNodeTypeTests`(19)、`MSBuildNodeTypeTests`(16)、`GitBranchOptionsTests`(17)、`MSBuildParameterWiringTests`(9)、`DynamicParameterOptionsTests`(9) |
 | 画布与属性面板 | `PipelineCanvasViewModelTests`(25)、`ParameterPanelTests`(8)、`PanelRenderDiagnosticTests`(5)、`PanelSelectionTests`(3) |
 | 契约 / 序列化 / 升级 | `PipelineNodeConfigTests`(12)、`LegacyNodeUpgraderTests`(11)、`NodeCreationContextTests`(7)、`NodeTypeCatalogTests`(6) |
 | 版本链与持久化 | `VersionServiceTests`(15)、`RobustnessTests`(12) |
@@ -349,6 +350,7 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 | 模板运行 | `PipelineTemplateRunTests`(8)：执行设置往返、旧模板回退、主窗口运行模板端到端、成环拒绝、未知类型跳过、部分运行（含未选中时提示）、编辑器取消 |
 | 序列化兼容 | `SerializationCompatibilityTests`(5)：枚举字符串化、旧数字读入、数字模板保存升级、settings 兼容、执行设置往返 |
 | 窗口级 UI | `WindowUiTests`(6)：真实窗口 + 临时数据根；工作区下拉绑定/标题、迁移落点、工作区按钮命令绑定、编辑器运行按钮绑定、旧数字模板载入并可保存、外部插件配置类型载入 |
+| 异步选项 | `AsyncOptionsTests`(7)：占位替换、过期结果丢弃、null 回退静态项、占位不清用户值、分组透传；`GitOptionsWindowTests`(1)：真实窗口 + 真实仓库，选中 Git 节点不阻塞且下拉异步填充 |
 | 插件扩展 | `NodeConfigRegistryTests`(15)：内置判别符解析、幂等/冲突注册、插件自动登记配置类型、外部配置往返、未知/缺失 `$type` 报错 |
 | 组合根 | `PluginHostTests`(2)：共享宿主单例与内置类型齐全、主窗口与编辑器引用同一份类型目录 |
 | 插件宿主 | `PluginHostingTests`(6) |
