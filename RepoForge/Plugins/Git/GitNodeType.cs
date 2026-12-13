@@ -228,9 +228,23 @@ public sealed class GitNodeType : INodeType
             Display = b.IsCurrent ? $"{b.Name}（当前）" : b.Name
         }));
 
-        lock (_branchLock) _branchCache[repoRoot] = (stamp, options);
+        lock (_branchLock)
+        {
+            _branchCache[repoRoot] = (stamp, options);
+
+            // 缓存键是用户逐字输入的路径：加个上限，避免长时间使用后无限增长
+            if (_branchCache.Count > MaxCachedRepositories)
+            {
+                var victim = _branchCache.Keys.FirstOrDefault(k =>
+                    !string.Equals(k, repoRoot, StringComparison.OrdinalIgnoreCase));
+                if (victim != null) _branchCache.Remove(victim);
+            }
+        }
         return options;
     }
+
+    /// <summary>分支选项缓存的最大仓库数。</summary>
+    internal const int MaxCachedRepositories = 32;
 
     /// <summary>
     /// 分支列表的失效戳：建 / 删分支会改动 <c>refs/heads</c>（或 <c>refs/remotes</c>）目录的 mtime，

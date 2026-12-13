@@ -178,17 +178,32 @@ public class GitService
             process = Process.Start(psi);
             if (process == null) return false;
 
-            process.OutputDataReceived += (_, e) => { if (e.Data != null) onOutput(e.Data); };
-            process.ErrorDataReceived += (_, e) => { if (e.Data != null) onOutput($"[ERR] {e.Data}"); };
+            var stdoutDone = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var stderrDone = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            process.OutputDataReceived += (_, e) =>
+            {
+                if (e.Data != null) onOutput(e.Data);
+                else stdoutDone.TrySetResult(true);   // null 行 = 流 EOF
+            };
+            process.ErrorDataReceived += (_, e) =>
+            {
+                if (e.Data != null) onOutput($"[ERR] {e.Data}");
+                else stderrDone.TrySetResult(true);
+            };
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
             // ConfigureAwait(false) 是**必需的**：ListBranches 会在 UI 线程上同步等待这个方法
             //（属性面板的选项是同步 API）。若这里捕获了 SynchronizationContext，
             // 被阻塞的 UI 线程永远无法执行续体 → 整个界面死锁。
             await process.WaitForExitAsync(token).ConfigureAwait(false);
-            // WaitForExitAsync 不保证异步输出事件已排空；无参 WaitForExit 会等待重定向流结束，
-            // 否则最后几行（往往正是失败原因）可能落到下一次运行的输出里
-            process.WaitForExit();
+            // WaitForExitAsync 只保证进程退出，不保证重定向流已读到 EOF。无参 WaitForExit 会等 EOF，
+            // 但孙进程持有管道时会永久挂住；这里改为**有上限**地等两条流的 EOF（最多 2s），
+            // 既尽量排空最后几行（往往是失败原因），又不会让调用方（及其 in-flight 标记）永久等待。
+            await Task.WhenAny(
+                    Task.WhenAll(stdoutDone.Task, stderrDone.Task),
+                    Task.Delay(TimeSpan.FromSeconds(2), CancellationToken.None))
+                .ConfigureAwait(false);
             return process.ExitCode == 0;
         }
         catch (OperationCanceledException)
@@ -239,7 +254,9 @@ public class GitService
             CancellationToken.None,
             EnumerationTimeoutSeconds).GetAwaiter().GetResult();
 
-        return ok ? ParseBranches(lines) : [];
+        if (!ok) return [];
+        // 取快照再解析：迟到的输出回调可能仍在追加（有上限的 EOF 等待之后亦然）
+        lock (gate) return ParseBranches([.. lines]);
     }
 
     /// <summary>列出仓库的远端名（<c>git remote</c>）；git 不可用 / 不是仓库时返回空列表。</summary>
@@ -255,9 +272,8 @@ public class GitService
         var ok = RunGitAsync(repoRoot, "remote", Collect, CancellationToken.None, EnumerationTimeoutSeconds)
             .GetAwaiter().GetResult();
 
-        return ok
-            ? [.. lines.Select(l => l.Trim()).Where(l => l.Length > 0)]
-            : [];
+        if (!ok) return [];
+        lock (gate) return [.. lines.Select(l => l.Trim()).Where(l => l.Length > 0)];
     }
 
     /// <summary>
