@@ -333,9 +333,9 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 
 ## 9. 测试策略
 
-现状：35 个测试文件、**395 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
+现状：36 个测试文件、**401 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
 
-用例数怎么来的：362 个 `[TestMethod]` 方法 + 34 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 4 个 `[DataTestMethod]`。因此 `(362 − 1) + 34 = 395`。
+用例数怎么来的：368 个 `[TestMethod]` 方法 + 34 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 4 个 `[DataTestMethod]`。因此 `(368 − 1) + 34 = 401`。
 
 分类概览：
 
@@ -353,6 +353,7 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 | 异步选项 | `AsyncOptionsTests`(7)：占位替换、过期结果丢弃、null 回退静态项、占位不清用户值、分组透传；`GitOptionsWindowTests`(1)：真实窗口 + 真实仓库，选中 Git 节点不阻塞且下拉异步填充 |
 | 运行历史 | `RunHistoryServiceTests`(10)：内存即时可见、Flush 落盘、200 条截断、并发 Append、防抖写盘、Flush 后重启循环、写失败重试、并发 Flush 与内存一致 |
 | Git 超时设置 | `GitTimeoutSettingTests`(2)：默认 0（不超时）、夹紧到 0..3600、按工作区持久化并在启动时恢复 |
+| 窗口渲染冒烟 | `WindowRenderSmokeTests`(6)：About / RunHistory / ProjectManager / ProjectDetail / OperationConfirm / ApplyConfirm 真实 Show + UpdateLayout，含图标资源与关键绑定断言 |
 | 插件扩展 | `NodeConfigRegistryTests`(15)：内置判别符解析、幂等/冲突注册、插件自动登记配置类型、外部配置往返、未知/缺失 `$type` 报错 |
 | 组合根 | `PluginHostTests`(2)：共享宿主单例与内置类型齐全、主窗口与编辑器引用同一份类型目录 |
 | 插件宿主 | `PluginHostingTests`(6) |
