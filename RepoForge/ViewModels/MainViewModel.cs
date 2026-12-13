@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
@@ -20,7 +19,7 @@ using RepoForge.ViewModels.Pipeline;
 
 namespace RepoForge.ViewModels;
 
-public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposable
+public class MainViewModel : ViewModelBase, IDisposable
 {
     private readonly WorkspaceService _workspaceService;
     private ProjectConfigService _configService = null!;
@@ -28,13 +27,9 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
     private WorkspaceInfo? _currentWorkspace;
     private readonly PluginLoader _pluginLoader;
     private readonly PipelineExecutor _pipelineExecutor;
+    private readonly PipelineRunProjector _summaryProjector = new();
     private readonly NodeTypeCatalog _nodeTypes;
     private readonly object _outputLinesLock = new();
-    private readonly object _summaryEntriesLock = new();
-
-    // 并行阶段下摘要在工作线程上回调，必须用线程安全容器（曾用普通 Dictionary，存在并发写损坏风险）
-    private readonly ConcurrentDictionary<(TaskSummary Task, string StepName), StepSummary> _activeSteps = [];
-    private int _runCounter;
     private ProjectItem? _selectedProject;
     private bool _isBuilding;
     private bool _isGitRunning;
@@ -59,8 +54,12 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
     public ObservableCollection<ProjectItem> Projects { get; } = [];
     public ObservableCollection<WorkspaceInfo> Workspaces { get; } = [];
     public ObservableCollection<OutputLine> OutputLines { get; } = [];
-    public ObservableCollection<RunSummary> SummaryEntries { get; } = [];
+    /// <summary>Summary 树的运行列表（投影器持有；名字保持不变以兼容既有绑定）。</summary>
+    public ObservableCollection<RunSummary> SummaryEntries => _summaryProjector.Runs;
     public ObservableCollection<string> GlobalConfigurations { get; } = ["Debug", "Release"];
+
+    /// <summary>Summary 投影器（测试用）。</summary>
+    internal PipelineRunProjector SummaryProjector => _summaryProjector;
 
     public string GlobalConfiguration
     {
@@ -282,7 +281,7 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         // 外部 DLL 不会被加载两次，"加插件"也只需改 PluginHost 一处。
         _pluginLoader = PluginHost.Shared.Loader;
         _nodeTypes = PluginHost.Shared.NodeTypes;
-        _pipelineExecutor = new PipelineExecutor(this);
+        _pipelineExecutor = new PipelineExecutor(_summaryProjector);
 
         // 加载持久化设置（在属性和命令初始化之后、LoadProjects 之前）
         _suppressSettingsSave = true;
@@ -317,7 +316,6 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         GitFetchCommand        = new AsyncRelayCommand(GitFetchAsync,
                 () => !IsAnyOperationRunning && Projects.Count > 0);
         BindingOperations.EnableCollectionSynchronization(OutputLines, _outputLinesLock);
-        BindingOperations.EnableCollectionSynchronization(SummaryEntries, _summaryEntriesLock);
         LoadProjects();
     }
 
@@ -1172,19 +1170,29 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
             _                         => GitStatus.Idle
         };
 
-    private async Task GitPullAsync()
+    private Task GitPullAsync()
+        => RunGitOperationAsync(GitNodeType.OperationPull, "Git Pull", "pull", "update");
+
+    private Task GitFetchAsync()
+        => RunGitOperationAsync(GitNodeType.OperationFetch, "Git Fetch", "fetch", "fetch");
+
+    /// <summary>
+    /// 程序化 Git 操作的共用路径（pull/fetch 只差操作名与少量文案）。
+    /// 生命周期：建节点 → 置运行标志/CTS → 执行 → 计数/历史 → 收尾。
+    /// </summary>
+    private async Task RunGitOperationAsync(string operation, string title, string verb, string targetWord)
     {
         var selected = Projects.Where(p => p.IsSelected).ToList();
         if (selected.Count == 0)
         {
-            AppendOutput("No projects selected for git pull.");
+            AppendOutput($"No projects selected for git {verb}.");
             return;
         }
 
         var startedAt = DateTime.Now;
         lock (_outputLinesLock) OutputLines.Clear();
         ClearSummaries();
-        AppendHeading($"Git Pull  ·  {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+        AppendHeading($"{title}  ·  {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
         foreach (var p in selected) p.GitOutputLines.Clear();
         foreach (var p in Projects) p.GitStatus = GitStatus.Idle;
 
@@ -1209,20 +1217,20 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
             .GroupBy(x => x.Root!, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        AppendOutput($"Git pull — {repoGroups.Count} repository(-ies) to update.");
+        AppendOutput($"Git {verb} — {repoGroups.Count} repository(-ies) to {targetWord}.");
         AppendOutput(new string('─', 60));
 
-        var pullNodes = repoGroups.Select(g => gitNodeType.CreateNode(new GitNodeConfig
+        var nodes = repoGroups.Select(g => gitNodeType.CreateNode(new GitNodeConfig
         {
             NodeTypeId = GitNodeType.TypeId,
             RepoRoot = g.Key,
-            Operation = GitNodeType.OperationPull,
+            Operation = operation,
             TimeoutSeconds = _gitTimeoutSeconds   // 0（默认）= 不超时，可在工具栏配置
         }, gitContext));
 
-        var definition = new PipelineDefinition("Git Pull",
+        var definition = new PipelineDefinition(title,
         [
-            new PipelineStage("Git Pull", pullNodes)
+            new PipelineStage(title, nodes)
             {
                 ExecutionMode  = GitExecutionMode,
                 MaxParallelism = GitMaxParallelism
@@ -1245,95 +1253,10 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
             int skipped   = selected.Count(p => p.GitStatus == GitStatus.NotARepo);
             var cancelled = _cts.IsCancellationRequested;
             AppendOutput(cancelled
-                ? $"Git pull cancelled — {succeeded} succeeded, {failed} failed, {skipped} skipped (no repo)."
-                : $"Git pull complete — {succeeded} succeeded, {failed} failed, {skipped} skipped (no repo).");
+                ? $"Git {verb} cancelled — {succeeded} succeeded, {failed} failed, {skipped} skipped (no repo)."
+                : $"Git {verb} complete — {succeeded} succeeded, {failed} failed, {skipped} skipped (no repo).");
 
-            RecordRunHistory("Git Pull", startedAt, selected.Select(p => p.Name).ToList(), succeeded, failed, cancelled);
-        }
-        finally
-        {
-            _cts?.Cancel();
-            _cts?.Dispose();
-            _cts = null;
-            IsGitRunning = false;
-        }
-    }
-
-    private async Task GitFetchAsync()
-    {
-        var selected = Projects.Where(p => p.IsSelected).ToList();
-        if (selected.Count == 0)
-        {
-            AppendOutput("No projects selected for git fetch.");
-            return;
-        }
-
-        var startedAt = DateTime.Now;
-        lock (_outputLinesLock) OutputLines.Clear();
-        ClearSummaries();
-        AppendHeading($"Git Fetch  ·  {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
-        foreach (var p in selected) p.GitOutputLines.Clear();
-        foreach (var p in Projects) p.GitStatus = GitStatus.Idle;
-
-        var gitNodeType = _nodeTypes.Get(GitNodeType.TypeId)
-            ?? throw new InvalidOperationException($"节点类型 '{GitNodeType.TypeId}' 未注册。");
-        var gitContext = GitContext();
-
-        var resolved = selected
-            .Select(p => (Project: p, Root: GitService.FindGitRoot(p.FilePath)))
-            .ToList();
-
-        foreach (var (proj, root) in resolved.Where(x => x.Root == null))
-        {
-            proj.GitStatus = GitStatus.NotARepo;
-            AppendOutput($"⚠  {proj.Name} — not a git repository, skipped.");
-        }
-
-        var repoGroups = resolved
-            .Where(x => x.Root != null)
-            .GroupBy(x => x.Root!, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        AppendOutput($"Git fetch — {repoGroups.Count} repository(-ies) to fetch.");
-        AppendOutput(new string('─', 60));
-
-        var fetchNodes = repoGroups.Select(g => gitNodeType.CreateNode(new GitNodeConfig
-        {
-            NodeTypeId = GitNodeType.TypeId,
-            RepoRoot = g.Key,
-            Operation = GitNodeType.OperationFetch,
-            TimeoutSeconds = _gitTimeoutSeconds   // 0（默认）= 不超时，可在工具栏配置
-        }, gitContext));
-
-        var definition = new PipelineDefinition("Git Fetch",
-        [
-            new PipelineStage("Git Fetch", fetchNodes)
-            {
-                ExecutionMode  = GitExecutionMode,
-                MaxParallelism = GitMaxParallelism
-            }
-        ]);
-
-        // 标志与 CTS 放在建节点之后：缺插件时不至于让界面永久处于"运行中"
-        IsGitRunning = true;
-        _cts?.Dispose();
-        _cts = new CancellationTokenSource();
-        _ = RunElapsedTimerAsync(_cts.Token);
-
-        try
-        {
-            await _pipelineExecutor.RunAsync(definition, AppendOutput, _cts.Token);
-
-            AppendOutput(new string('─', 60));
-            int succeeded = selected.Count(p => p.GitStatus == GitStatus.Success);
-            int failed    = selected.Count(p => p.GitStatus == GitStatus.Failed);
-            int skipped   = selected.Count(p => p.GitStatus == GitStatus.NotARepo);
-            var cancelled = _cts.IsCancellationRequested;
-            AppendOutput(cancelled
-                ? $"Git fetch cancelled — {succeeded} succeeded, {failed} failed, {skipped} skipped (no repo)."
-                : $"Git fetch complete — {succeeded} succeeded, {failed} failed, {skipped} skipped (no repo).");
-
-            RecordRunHistory("Git Fetch", startedAt, selected.Select(p => p.Name).ToList(), succeeded, failed, cancelled);
+            RecordRunHistory(title, startedAt, selected.Select(p => p.Name).ToList(), succeeded, failed, cancelled);
         }
         finally
         {
@@ -1367,12 +1290,7 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         => project.GitOutputLines.Add(OutputLine.From(line));
 
     // ── Summary output system ────────────────────────────────────────────
-    private void ClearSummaries()
-    {
-        lock (_summaryEntriesLock)
-            SummaryEntries.Clear();
-        _activeSteps.Clear();
-    }
+    private void ClearSummaries() => _summaryProjector.Clear();
 
     private async Task RunElapsedTimerAsync(CancellationToken ct)
     {
@@ -1380,23 +1298,7 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         {
             using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
             while (await timer.WaitForNextTickAsync(ct))
-            {
-                lock (_summaryEntriesLock)
-                    foreach (var run in SummaryEntries)
-                    {
-                        run.UpdateElapsed();
-                        foreach (var phase in run.Phases)
-                        {
-                            phase.UpdateElapsed();
-                            foreach (var task in phase.Tasks)
-                            {
-                                task.UpdateElapsed();
-                                foreach (var step in task.Steps)
-                                    step.UpdateElapsed();
-                            }
-                        }
-                    }
-            }
+                _summaryProjector.UpdateElapsed();
         }
         catch (OperationCanceledException) { }
     }
@@ -1659,103 +1561,6 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         win.Closed += (_, _) => _openDetailWindows.Remove(project);
         _openDetailWindows[project] = win;
         win.Show();
-    }
-
-    // ── IPipelineSummaryCallback 实现 ────────────────────────────────────
-
-    RunSummary IPipelineSummaryCallback.OnRunBegin(string runLabel)
-    {
-        _activeSteps.Clear();
-        var run = new RunSummary(++_runCounter, runLabel);
-        BindingOperations.EnableCollectionSynchronization(run.Phases, _summaryEntriesLock);
-        lock (_summaryEntriesLock)
-            SummaryEntries.Add(run);
-        run.Start();
-        return run;
-    }
-
-    PhaseSummary IPipelineSummaryCallback.OnPhaseBegin(RunSummary run, string phaseName)
-    {
-        var phase = new PhaseSummary(phaseName);
-        BindingOperations.EnableCollectionSynchronization(phase.Tasks, _summaryEntriesLock);
-        lock (_summaryEntriesLock)
-            run.Phases.Add(phase);
-        return phase;
-    }
-
-    TaskSummary IPipelineSummaryCallback.OnNodeBegin(PhaseSummary phase, IPipelineNode node, string operationType, IEnumerable<string> stepNames)
-    {
-        // 主窗口按**项目名**索引运行状态（Git/MSBuild 节点的 Name 就是项目名）——这里保持该约定
-        var nodeName = node.Name;
-        var task = new TaskSummary(nodeName, operationType);
-        BindingOperations.EnableCollectionSynchronization(task.Steps, _summaryEntriesLock);
-        foreach (var stepName in stepNames)
-        {
-            var step = new StepSummary(stepName);
-            lock (_summaryEntriesLock) task.Steps.Add(step);
-            _activeSteps[(task, stepName)] = step;
-        }
-        lock (_summaryEntriesLock)
-            phase.Tasks.Add(task);
-        return task;
-    }
-
-    void IPipelineSummaryCallback.OnStepStatus(TaskSummary task, string stepName, OperationStatus status)
-    {
-        var key = (task, stepName);
-        switch (status)
-        {
-            case OperationStatus.Running:
-                if (_activeSteps.TryGetValue(key, out var s0)) s0.Start();
-                break;
-            case OperationStatus.Succeeded:
-                if (_activeSteps.TryRemove(key, out var s1)) s1.Complete(true);
-                break;
-            case OperationStatus.Failed:
-                if (_activeSteps.TryRemove(key, out var s2)) s2.Complete(false);
-                break;
-            case OperationStatus.Cancelled:
-                if (_activeSteps.TryRemove(key, out var s3)) s3.Cancel();
-                break;
-            case OperationStatus.Skipped:
-                if (_activeSteps.TryRemove(key, out var s4)) s4.Skip();
-                break;
-        }
-    }
-
-    void IPipelineSummaryCallback.OnNodeComplete(TaskSummary task, bool success)
-    {
-        foreach (var s in task.Steps.Where(s => s.Status == OperationStatus.Pending).ToList())
-        { _activeSteps.TryRemove((task, s.StepName), out _); s.Skip(); }
-        task.Complete(success);
-    }
-
-    void IPipelineSummaryCallback.OnNodeCancel(TaskSummary task)
-    {
-        foreach (var s in task.Steps.ToList())
-        {
-            if (s.Status is OperationStatus.Pending or OperationStatus.Running)
-            {
-                _activeSteps.TryRemove((task, s.StepName), out _);
-                if (s.Status == OperationStatus.Pending) s.Skip(); else s.Cancel();
-            }
-        }
-        task.Cancel();
-    }
-
-    void IPipelineSummaryCallback.OnNodeSkip(TaskSummary task, string? reason)
-    {
-        foreach (var s in task.Steps.Where(s => s.Status == OperationStatus.Pending).ToList())
-        { _activeSteps.TryRemove((task, s.StepName), out _); s.Skip(); }
-        task.Skip(reason);
-    }
-
-    void IPipelineSummaryCallback.OnPhaseComplete(PhaseSummary phase)
-        => phase.CompleteFromTasks();
-
-    void IPipelineSummaryCallback.OnRunComplete(RunSummary run)
-    {
-        run.CompleteFromPhases();
     }
 
     private void RecordRunHistory(string operation, DateTime startedAt,

@@ -15,21 +15,25 @@ using RepoForge.Services;
 
 namespace RepoForge.ViewModels.Pipeline;
 
-public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
+public class PipelineWindowViewModel : ViewModelBase
 {
     private bool _isExecuting;
     private string _statusText = string.Empty;
 
     public PipelineCanvasViewModel Canvas { get; } = new();
     public ObservableCollection<OutputLine> OutputLines { get; } = [];
-    public ObservableCollection<RunSummary> SummaryEntries { get; } = [];
+    /// <summary>Summary 树的运行列表（投影器持有；名字保持不变以兼容既有绑定）。</summary>
+    public ObservableCollection<RunSummary> SummaryEntries => _summaryProjector.Runs;
 
     private readonly object _outputLock = new();
-    private readonly object _summaryLock = new();
+    private readonly PipelineRunProjector _summaryProjector;
     private readonly GitService _gitService = new();
     private readonly PluginLoader _pluginLoader;
     private readonly PipelineExecutor _pipelineExecutor;
     private readonly NodeTypeCatalog _nodeTypes;
+
+    /// <summary>Summary 投影器（测试用）。</summary>
+    internal PipelineRunProjector SummaryProjector => _summaryProjector;
 
     /// <summary>当前工作区的模板目录（保存/打开模板时的默认位置）。null = 不干预对话框初始目录。</summary>
     private readonly string? _templateDirectory;
@@ -65,9 +69,13 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
         PluginLoader? pluginLoader = null, bool addDemoNodes = true)
     {
         _templateDirectory = string.IsNullOrWhiteSpace(templateDirectory) ? null : templateDirectory;
+        // 画布显示名可能与节点名不同（同名节点也必须能分别显示），由投影器统一取显示名
+        _summaryProjector = new PipelineRunProjector { TaskLabel = LabelForNode };
+        _summaryProjector.NodeStarted += OnSummaryNodeStarted;
+        _summaryProjector.NodeSettled += OnSummaryNodeSettled;
         // 默认用应用级共享宿主（与主窗口同一份加载器/目录）；测试可注入独立加载器
         _pluginLoader = pluginLoader ?? PluginHost.Shared.Loader;
-        _pipelineExecutor = new PipelineExecutor(this);
+        _pipelineExecutor = new PipelineExecutor(_summaryProjector);
         _nodeTypes = pluginLoader == null
             ? PluginHost.Shared.NodeTypes
             : new NodeTypeCatalog(_pluginLoader.NodeTypes);
@@ -390,138 +398,46 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
         dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, action);
     }
 
-    // ── IPipelineSummaryCallback ─────────────────────────────────────────
-
-    private RunSummary? _currentRun;
-    private PhaseSummary? _currentPhase;
-
+    // ── Summary 投影 → 画布状态 ───────────────────────────────────────────
     /// <summary>节点对象 → 画布模型（本次运行创建的可执行节点）。按对象身份回写状态，不靠名字。</summary>
     private readonly System.Collections.Concurrent.ConcurrentDictionary<IPipelineNode, PipelineNodeModel> _modelOfNode = new();
 
     /// <summary>正在执行的节点对应的画布模型（按 TaskSummary 实例索引，重名不冲突）。</summary>
     private readonly System.Collections.Concurrent.ConcurrentDictionary<TaskSummary, PipelineNodeModel> _modelOfTask = new();
 
-    /// <summary>已建出的步骤（按任务 + 步骤名索引），供 OnStepStatus 精确更新。</summary>
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<(TaskSummary Task, string StepName), StepSummary> _activeSteps = [];
-
-    private int _runCounter;
-
     private void ClearSummaries()
     {
-        lock (_summaryLock) SummaryEntries.Clear();
+        _summaryProjector.Clear();
         _modelOfTask.Clear();
-        _activeSteps.Clear();
-        _currentRun = null;
-        _currentPhase = null;
     }
 
     /// <summary>按显示名找画布节点（仅供无法拿到节点对象的兼容调用；重名时会命中第一个）。</summary>
     private PipelineNodeModel? FindCanvasNodeByName(string label)
         => Canvas.Nodes.FirstOrDefault(n => n.DisplayName == label);
 
-    RunSummary IPipelineSummaryCallback.OnRunBegin(string runLabel)
-    {
-        var run = new RunSummary(++_runCounter, runLabel);
-        lock (_summaryLock) SummaryEntries.Add(run);
-        _currentRun = run;
-        run.Start();
-        return run;
-    }
+    /// <summary>画布节点显示名优先（同名节点的任务标签因此可读），拿不到模型时退回节点名。</summary>
+    private string LabelForNode(IPipelineNode node)
+        => _modelOfNode.TryGetValue(node, out var model) ? model.DisplayName : node.Name;
 
-    PhaseSummary IPipelineSummaryCallback.OnPhaseBegin(RunSummary run, string phaseName)
-    {
-        var phase = new PhaseSummary(phaseName);
-        lock (_summaryLock) run.Phases.Add(phase);
-        _currentPhase = phase;
-        return phase;
-    }
-
-    TaskSummary IPipelineSummaryCallback.OnNodeBegin(PhaseSummary phase, IPipelineNode node, string operationType, IEnumerable<string> stepNames)
+    /// <summary>节点开始执行 → 画布上点亮「运行中」。</summary>
+    private void OnSummaryNodeStarted(IPipelineNode node, TaskSummary task)
     {
         var model = _modelOfNode.TryGetValue(node, out var m) ? m : FindCanvasNodeByName(node.Name);
-        var task = new TaskSummary(model?.DisplayName ?? node.Name, operationType);
-        foreach (var sn in stepNames)
-        {
-            var step = new StepSummary(sn);
-            task.Steps.Add(step);
-            _activeSteps[(task, sn)] = step;
-        }
-        lock (_summaryLock) phase.Tasks.Add(task);
         if (model != null) _modelOfTask[task] = model;
 
         SetCanvasRunState(model, isRunning: true, runSuccess: null);
-
-        return task;
     }
 
-    void IPipelineSummaryCallback.OnStepStatus(TaskSummary task, string stepName, OperationStatus status)
+    /// <summary>节点结算 → 回写画布结果色。取消 / 跳过都保持中性（既不是成功也不是失败）。</summary>
+    private void OnSummaryNodeSettled(IPipelineNode node, TaskSummary task, NodeSettlement settlement)
     {
-        var key = (task, stepName);
-        switch (status)
+        var model = TakeModel(task);
+        SetCanvasRunState(model, isRunning: false, runSuccess: settlement switch
         {
-            case OperationStatus.Running:
-                if (_activeSteps.TryGetValue(key, out var running)) running.Start();
-                break;
-            case OperationStatus.Succeeded:
-                if (_activeSteps.TryRemove(key, out var ok)) ok.Complete(true);
-                break;
-            case OperationStatus.Failed:
-                if (_activeSteps.TryRemove(key, out var failed)) failed.Complete(false);
-                break;
-            case OperationStatus.Cancelled:
-                if (_activeSteps.TryRemove(key, out var cancelled)) cancelled.Cancel();
-                break;
-            case OperationStatus.Skipped:
-                if (_activeSteps.TryRemove(key, out var skipped)) skipped.Skip();
-                break;
-        }
-    }
-
-    void IPipelineSummaryCallback.OnNodeComplete(TaskSummary task, bool success)
-    {
-        SettleSteps(task, success);
-        var model = TakeModel(task);
-        task.Complete(success);
-        SetCanvasRunState(model, isRunning: false, runSuccess: success);
-    }
-
-    void IPipelineSummaryCallback.OnNodeCancel(TaskSummary task)
-    {
-        SettleSteps(task, success: null);
-        var model = TakeModel(task);
-        task.Cancel();
-        // 取消不是失败：保持中性色，也不计入失败数
-        SetCanvasRunState(model, isRunning: false, runSuccess: null);
-    }
-
-    void IPipelineSummaryCallback.OnNodeSkip(TaskSummary task, string? reason)
-    {
-        SettleSteps(task, success: false);
-        var model = TakeModel(task);
-        task.Skip(reason);
-        // 跳过的节点根本没执行 → 不能画成失败（否则前序失败会把后续节点全部染红并虚增失败数）
-        SetCanvasRunState(model, isRunning: false, runSuccess: null);
-    }
-
-    /// <summary>
-    /// 收尾：节点没上报状态的步骤不能永远停在 Pending/Running。
-    /// <paramref name="success"/> 为 null 表示取消（Running → Cancelled）。
-    /// </summary>
-    private void SettleSteps(TaskSummary task, bool? success)
-    {
-        foreach (var step in task.Steps.ToList())
-        {
-            if (step.Status == OperationStatus.Pending)
-            {
-                _activeSteps.TryRemove((task, step.StepName), out _);
-                step.Skip();
-            }
-            else if (step.Status == OperationStatus.Running)
-            {
-                _activeSteps.TryRemove((task, step.StepName), out _);
-                if (success is { } ok) step.Complete(ok); else step.Cancel();
-            }
-        }
+            NodeSettlement.Succeeded => true,
+            NodeSettlement.Failed    => false,
+            _                        => (bool?)null   // Cancelled / Skipped
+        });
     }
 
     /// <summary>取出该任务对应的画布模型并清掉记录；取不到时退回按名字匹配。</summary>
@@ -530,9 +446,6 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
         if (_modelOfTask.TryRemove(task, out var model)) return model;
         return FindCanvasNodeByName(task.TaskLabel);
     }
-
-    void IPipelineSummaryCallback.OnPhaseComplete(PhaseSummary phase) => phase.CompleteFromTasks();
-    void IPipelineSummaryCallback.OnRunComplete(RunSummary run) => run.CompleteFromPhases();
 
     /// <summary>把节点执行状态映射回画布节点（需在 UI 线程上修改绑定对象）。</summary>
     private void SetCanvasRunState(PipelineNodeModel? canvasNode, bool isRunning, bool? runSuccess)

@@ -153,7 +153,7 @@ public class AuditFixTests
         Assert.IsNotNull(nodeB);
         Assert.IsNotNull(nodeC);
 
-        var cb = (IPipelineSummaryCallback)vm;
+        var cb = vm.SummaryProjector;
         var run = cb.OnRunBegin("t");
         var phase = cb.OnPhaseBegin(run, "stage");
 
@@ -174,16 +174,16 @@ public class AuditFixTests
 
     // ══ 缺陷 4：跳过的节点被画成失败并计入失败数 ═══════════════════════════
 
-    private static (PipelineWindowViewModel Vm, PipelineNodeModel Node, IPipelineSummaryCallback Cb) EditorWithOneNode()
+    private static (PipelineWindowViewModel Vm, PipelineNodeModel Node, PipelineRunProjector Cb) EditorWithOneNode()
     {
         var vm = new PipelineWindowViewModel();
         vm.Canvas.Nodes.Clear();
 
         var node = vm.Canvas.AddNode(PipelineNodeKind.MSBuild, 0, 0);
-        return (vm, node, (IPipelineSummaryCallback)vm);
+        return (vm, node, vm.SummaryProjector);
     }
 
-    private static TaskSummary BeginTask(IPipelineSummaryCallback cb, PipelineNodeModel node)
+    private static TaskSummary BeginTask(PipelineRunProjector cb, PipelineNodeModel node)
     {
         var run = cb.OnRunBegin("t");
         var phase = cb.OnPhaseBegin(run, "stage");
