@@ -16,9 +16,36 @@ public partial class PipelineWindow : Window
     {
         DataContext = new PipelineWindowViewModel(templateDirectory, pluginLoader);
         InitializeComponent();
+        InputBindings.Add(new KeyBinding(VM.SaveCommand, Key.S, ModifierKeys.Control));
+        Closing += OnEditorClosing;
     }
 
     private PipelineWindowViewModel VM => (PipelineWindowViewModel)DataContext;
+
+    /// <summary>有未保存改动时先确认，避免画布编辑被静默丢弃。</summary>
+    private void OnEditorClosing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        // 无头测试/宿主没有 Application 时不要弹模态框（会阻塞 STA 测试线程）
+        if (Application.Current is null) return;
+        if (!VM.IsDirty) return;
+
+        var result = MessageBox.Show(
+            this,
+            "当前模板有未保存的改动。\n\n是：保存后关闭；否：放弃改动；取消：继续编辑。",
+            "关闭流水线编辑器",
+            MessageBoxButton.YesNoCancel,
+            MessageBoxImage.Warning);
+
+        switch (result)
+        {
+            case MessageBoxResult.Yes:
+                VM.SaveCommand.Execute(null);
+                break;
+            case MessageBoxResult.Cancel:
+                e.Cancel = true;
+                break;
+        }
+    }
 
     /// <summary>
     /// 工具箱条目的「点击 = 加节点 / 拖拽 = 落到画布」。

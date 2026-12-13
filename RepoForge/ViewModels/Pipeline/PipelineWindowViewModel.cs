@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.ComponentModel;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
@@ -19,6 +21,8 @@ public class PipelineWindowViewModel : ViewModelBase
 {
     private bool _isExecuting;
     private string _statusText = string.Empty;
+    private bool _isDirty;
+    private bool _suppressDirty;
 
     public PipelineCanvasViewModel Canvas { get; } = new();
     public ObservableCollection<OutputLine> OutputLines { get; } = [];
@@ -48,6 +52,13 @@ public class PipelineWindowViewModel : ViewModelBase
     {
         get => _statusText;
         set => SetField(ref _statusText, value);
+    }
+
+    /// <summary>画布/节点是否被修改且尚未保存（关闭窗口前用于确认）。</summary>
+    public bool IsDirty
+    {
+        get => _isDirty;
+        private set => SetField(ref _isDirty, value);
     }
 
     public ICommand ExecuteCommand { get; }
@@ -80,6 +91,7 @@ public class PipelineWindowViewModel : ViewModelBase
             ? PluginHost.Shared.NodeTypes
             : new NodeTypeCatalog(_pluginLoader.NodeTypes);
         Canvas.SetNodeTypes(_nodeTypes);
+        SubscribeCanvasChanges();
 
         // 始终可点击：空画布 / 无有效节点时给出明确提示，避免"按钮灰着像没反应"。
         // 用 AsyncRelayCommand 而非 RelayCommand(async …)：
@@ -96,8 +108,41 @@ public class PipelineWindowViewModel : ViewModelBase
         if (addDemoNodes) AddDemoNodes();
     }
 
+    private void SubscribeCanvasChanges()
+    {
+        Canvas.PropertyChanged += OnCanvasPropertyChanged;
+        Canvas.Nodes.CollectionChanged += OnNodesCollectionChanged;
+        Canvas.Edges.CollectionChanged += (_, _) => MarkDirty();
+        foreach (var node in Canvas.Nodes) node.PropertyChanged += OnNodePropertyChanged;
+    }
+
+    private void OnCanvasPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        // 执行模式/并发/模板名/视口等改动都算「未保存」
+        MarkDirty();
+    }
+
+    private void OnNodesCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (e.OldItems != null)
+            foreach (PipelineNodeModel node in e.OldItems) node.PropertyChanged -= OnNodePropertyChanged;
+        if (e.NewItems != null)
+            foreach (PipelineNodeModel node in e.NewItems) node.PropertyChanged += OnNodePropertyChanged;
+        MarkDirty();
+    }
+
+    private void OnNodePropertyChanged(object? sender, PropertyChangedEventArgs e) => MarkDirty();
+
+    private void MarkDirty()
+    {
+        if (!_suppressDirty) IsDirty = true;
+    }
+
     private void AddDemoNodes()
     {
+        _suppressDirty = true;
+        try
+        {
         var build = Canvas.AddNode(PipelineNodeKind.Build, 100, 80);
         build.DisplayName = "Build Project";
         // ProjectName left empty — user must configure before running
@@ -113,6 +158,12 @@ public class PipelineWindowViewModel : ViewModelBase
         Canvas.Connect(build.Id, script.Id);
         Canvas.Connect(script.Id, git.Id);
         Canvas.SelectedNode = null;
+        }
+        finally
+        {
+            _suppressDirty = false;
+            IsDirty = false;
+        }
     }
 
     internal async Task ExecuteAsync(bool selectedOnly = false)
@@ -286,6 +337,7 @@ public class PipelineWindowViewModel : ViewModelBase
         {
             File.WriteAllText(dlg.FileName, Canvas.SerializeToJson(), System.Text.Encoding.UTF8);
             StatusText = $"Saved to {Path.GetFileName(dlg.FileName)}";
+            IsDirty = false;
         }
         catch (Exception ex)
         {
@@ -311,7 +363,7 @@ public class PipelineWindowViewModel : ViewModelBase
         try
         {
             // 解析失败时 DeserializeFromJson 会抛异常，且**不会**动到现有画布
-            Canvas.DeserializeFromJson(File.ReadAllText(dlg.FileName));
+            LoadFromJson(File.ReadAllText(dlg.FileName));
             StatusText = $"Loaded — {Canvas.Nodes.Count} nodes, {Canvas.Edges.Count} connections.";
         }
         catch (Exception ex)
@@ -319,6 +371,15 @@ public class PipelineWindowViewModel : ViewModelBase
             AppendOutput($"[ERROR] 载入失败：{ex.Message}");
             StatusText = "Load failed — canvas unchanged.";
         }
+    }
+
+    /// <summary>载入模板并重置脏标记（测试直接调用，避免弹文件对话框）。</summary>
+    internal void LoadFromJson(string json)
+    {
+        _suppressDirty = true;
+        try { Canvas.DeserializeFromJson(json); }
+        finally { _suppressDirty = false; }
+        IsDirty = false;
     }
 
     /// <summary>
