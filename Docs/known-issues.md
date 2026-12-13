@@ -1,6 +1,6 @@
 # 已知缺陷清单
 
-基线：**2026-12-13**，`develop` 分支，提交 `989a49f` **+ 未提交的独立审计修复**（测试总数 413）。
+基线：**2026-12-13**，`develop` 分支，提交 `fc32c06` **+ 未提交的版本页测试与退出等待**（测试总数 420）。
 
 文中位置写成 `文件:行号`，代码改动后会漂移，请以符号名称为准。
 
@@ -14,7 +14,7 @@
 
 ## 本批已修复（2026-12-13）
 
-以下 30 项已在工作区落地并通过测试（290 → 413，构建 0 警告 0 错误）。**不要再把它们当作未解决缺陷**；表里同时写明修复后仍然成立的口径。
+以下 31 项已在工作区落地并通过测试（290 → 420，构建 0 警告 0 错误）。**不要再把它们当作未解决缺陷**；表里同时写明修复后仍然成立的口径。
 
 | # | 项 | 修复落点（文件:行号） | 现在的行为 / 口径 |
 | --- | --- | --- | --- |
@@ -48,6 +48,7 @@
 | F28 | 同名工程不再让程序崩溃 | `RepoForge/ViewModels/MainViewModel.cs`（构建/波次的 `ToDictionary` 改 GroupBy；详情窗口与 VM 改按 **ProjectItem 实例**索引）<br>`RepoForge/ViewModels/ProjectManagerViewModel.cs`（依赖环检测的字典改 GroupBy）<br>回归：`MainViewModelScriptRunTests.BuildCommand_DuplicateProjectNames_RunsBothWithoutCrashing` | 不同目录下存在同名工程时，构建不再抛「已添加了具有相同键的项」，两个工程的脚本都会执行；双击工程打开的也是它自己的详情窗口。<br>**口径**：依赖关系仍按名字匹配，同名工程的依赖语义依然有歧义（见 P2）。 |
 | F29 | 运行标志不再可能永久卡住 | `RepoForge/ViewModels/MainViewModel.cs`（Build / Git Pull / Git Fetch 的 `IsBuilding`/`IsGitRunning` 与 CTS 移到所有建节点之后、`try` 之前） | 内置节点类型缺失或插件异常导致建节点抛错时，界面不会永久显示“运行中”、所有按钮保持禁用。 |
 | F30 | 工作区新建/重命名失败可见 | `RepoForge/Services/WorkspaceService.cs`（保留设备名回退 `workspace`；`WriteWorkspaceFile` 返回失败；重命名失败返回 false）<br>`RepoForge/ViewModels/MainViewModel.cs`（新建失败写入输出面板） | 名称非法/目录不可写时给出可见错误，而不是弹全局未处理异常框；重命名写盘失败不会再假装成功。 |
+| F31 | 版本页批量操作可测、异常/取消安全 | `RepoForge/Services/IGitService.cs`（`GitService` 实现，`VersionManagerViewModel` 可注入假实现）<br>`RepoForge/ViewModels/VersionManagerViewModel.cs`（`RunExclusive` 捕获异常并释放 CTS；提交/取消后不再继续打 tag 或 push）<br>回归：`VersionManagerViewModelTests`（6 例：顺序、DoSave=false、非 git、提交中取消、异常、确认取消） | git 异常不会从 `async void` 命令逃逸成未观察异常；取消后不会在用户不知情时继续打 tag/push；批量顺序（Save→Commit→Tag→Push）被测试锁定。 |
 
 ---
 
@@ -69,7 +70,7 @@
 | --- | --- | --- | --- | --- |
 | P2-6 | 同名工程的依赖关系仍按名字匹配 | `MainViewModel.BuildAsync`（依赖名 → 工程映射）、`ProjectManagerViewModel.WouldCreateCycle` | 两个同名工程时依赖可能串到另一个工程；现在不会崩溃，但语义有歧义 | 依赖改为按路径/实例引用，或在新增工程时强制显示名唯一 |
 | P2-7 | 无改动的 Git 提交仍打印 “✔ Committed.” | `GitService.CommitAsync`（无 diff 时返回 true 并输出 skipping）、`VersionManagerViewModel`（true 一律打印 Committed） | 日志同时出现 “No staged changes” 与 “✔ Committed.”，用户误以为产生了提交 | `CommitAsync` 返回三态（Committed / NothingToCommit / Failed），调用方分别展示 |
-| P2-8 | 运行中确认退出后，外部进程仍可能来不及结束 | `MainWindow.xaml.cs`（Closing 已加确认；确认后 `Dispose` 只 `Cancel` 不等待）、`BuildService.cs`/`ScriptService.cs`（Kill 依赖取消后的续体） | 用户确认退出后 `msbuild.exe` / `git.exe` / 脚本仍可能是孤儿进程 | 在 Closing 中同步等待流水线结束（带超时）或显式终止子进程，再允许关闭 |
+| P2-8 | 运行中确认退出后，外部进程仍可能来不及结束 | `MainWindow.xaml.cs`（Closing 已确认 + `WaitForIdle(3s)`；Kill 依赖取消后的续体） | 已尽量等待取消续体执行 Kill；若子进程 3 秒内仍未结束，仍可能成为孤儿 | 显式跟踪并终止子进程，或把等待上限做成可配置 |
 
 ---
 
@@ -114,8 +115,7 @@
 ## 验证状态
 
 - **基线**：`develop` 分支，提交 `5e99a91` + 本批**未提交**的工作区改动（2026-12-13）。本文档不把本批修复当作"已发布版本"。
-- **构建与测试**：本清单编写后由主代理运行确认：`dotnet build` 0 警告 0 错误，`dotnet test` **413 通过 / 0 失败**（2026-12-13）。静态统计与之吻合（39 个测试文件，380 个 `[TestMethod]` + 34 个 `[DataRow]`，其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`，故用例数 = (380 − 1) + 34 = 413）。
-- **仍值得补的测试**：`VersionManagerViewModel` 仍是零测试（批量 Apply 的 Save→Commit→Tag→Push 顺序、非 git 仓库、取消后不继续打 tag、`RunExclusive` 异常路径）。它属于 P2 级风险，改动前应先补一条假 `GitService` 记录调用序列的用例。
+- **构建与测试**：本清单编写后由主代理运行确认：`dotnet build` 0 警告 0 错误，`dotnet test` **420 通过 / 0 失败**（2026-12-13）。静态统计与之吻合（40 个测试文件，387 个 `[TestMethod]` + 34 个 `[DataRow]`，其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`，故用例数 = (387 − 1) + 34 = 420）。
 - **核实方式**：P0/P1/P2 与两节设计隐患的每一条都通过阅读上述 `文件:行号` 处的源码确认；没有一条来自运行期观察或日志。
 - **明确标注「待复核」的项**：
   1. 外部插件的自定义 `NodeConfig` 子类在反序列化时的具体异常类型与消息（D1）。
