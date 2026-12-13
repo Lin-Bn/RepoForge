@@ -48,6 +48,7 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
     }
 
     public ICommand ExecuteCommand { get; }
+    public ICommand RunSelectedCommand { get; }
     public ICommand StopCommand { get; }
     public ICommand SaveCommand { get; }
     public ICommand LoadCommand { get; }
@@ -81,7 +82,8 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
         // 用 AsyncRelayCommand 而非 RelayCommand(async …)：
         //   1) 执行期间自带重入保护，避免连点并发跑同一条流水线；
         //   2) await 语义正确，配合 ExecuteAsync 内部的 try/catch 兜底，异常不会逃逸成 async void 未观察异常。
-        ExecuteCommand = new AsyncRelayCommand(ExecuteAsync, () => !IsExecuting);
+        ExecuteCommand = new AsyncRelayCommand(() => ExecuteAsync(), () => !IsExecuting);
+        RunSelectedCommand = new AsyncRelayCommand(() => ExecuteAsync(selectedOnly: true), () => !IsExecuting);
         StopCommand = new RelayCommand(StopExecution, () => IsExecuting);
         SaveCommand = new RelayCommand(SaveTemplate);
         LoadCommand = new RelayCommand(LoadTemplate);
@@ -110,7 +112,7 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
         Canvas.SelectedNode = null;
     }
 
-    internal async Task ExecuteAsync()
+    internal async Task ExecuteAsync(bool selectedOnly = false)
     {
         // 约定：**每条提前返回的分支都必须留下可见输出**，否则用户会看到"点了没反应"。
         // IsExecuting 由 finally 兜底复位，避免异常后按钮永久禁用。
@@ -123,7 +125,15 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
             _modelOfNode.Clear();   // 本次运行会重新创建节点对象，旧映射不再需要
             AppendOutput($"[INFO] Pipeline run started · {DateTime.Now:HH:mm:ss}");
 
-            var stages = Canvas.TopologicalStages(out var unordered);
+            var startNodeId = selectedOnly ? Canvas.SelectedNode?.Id : null;
+            if (selectedOnly && startNodeId == null)
+            {
+                AppendOutput("[WARN] 请先在画布上选中一个节点，再使用「Run Selected」。");
+                StatusText = "Select a node first.";
+                return;
+            }
+
+            var stages = Canvas.TopologicalStagesFor(startNodeId, out var unordered);
 
             // 循环依赖：位置无法确定。宁可拒绝运行，也不能按错误顺序执行
             if (unordered.Count > 0)
@@ -147,8 +157,11 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
                 foreach (var node in stageNodes)
                     node.RunSuccess = null;
 
+            // 部分运行只校验/统计被选中的那部分，避免无关的未配置节点弹出警告
+            var stageNodeList = stages.SelectMany(s => s).ToList();
+
             // Validate and warn
-            var invalidNodes = Canvas.Nodes
+            var invalidNodes = stageNodeList
                 .Select(n => (Node: n, Error: n.Validate()))
                 .Where(x => x.Error != null)
                 .ToList();
@@ -218,9 +231,9 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
             // 或取消）在计数里既不是成功也不是失败，会把「什么都没跑成」显示成 “Done — 0 succeeded, 0 failed.”
             bool succeeded = await _pipelineExecutor.RunAsync(definition, AppendOutput, token);
 
-            int ok = Canvas.Nodes.Count(n => n.RunSuccess == true);
-            int fail = Canvas.Nodes.Count(n => n.RunSuccess == false);
-            int skipped = Canvas.Nodes.Count - ok - fail;
+            int ok = stageNodeList.Count(n => n.RunSuccess == true);
+            int fail = stageNodeList.Count(n => n.RunSuccess == false);
+            int skipped = stageNodeList.Count - ok - fail;
             var cancelled = token.IsCancellationRequested;
             var verdict = cancelled ? "Cancelled" : succeeded ? "Done" : "Finished with failures";
             var detail = $"{ok} succeeded, {fail} failed" + (skipped > 0 ? $", {skipped} skipped" : string.Empty);

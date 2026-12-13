@@ -31,6 +31,13 @@
                     <TextBlock Text="Run Pipeline"/>
                 </StackPanel>
             </Button>
+            <Button Command="{Binding RunSelectedCommand}" Padding="8,3"
+                    ToolTip="只运行画布上选中的节点及其下游（便于调试单条链路）">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="▶" Margin="0,0,4,0" Foreground="#2E7D32"/>
+                    <TextBlock Text="Selected"/>
+                </StackPanel>
+            </Button>
             <Button Command="{Binding StopCommand}" IsEnabled="{Binding IsExecuting}" Padding="8,3"
                     ToolTip="取消当前运行（取消不算成功）">
                 <StackPanel Orientation="Horizontal">

@@ -354,6 +354,39 @@ public class PipelineCanvasViewModel : ViewModelBase
         return stages;
     }
 
+    /// <summary>从指定节点出发（含自身）沿连线可达的全部节点 Id。</summary>
+    public HashSet<string> DownstreamNodeIds(string startNodeId)
+    {
+        var reached = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var queue = new Queue<string>();
+        queue.Enqueue(startNodeId);
+
+        while (queue.TryDequeue(out var id))
+        {
+            if (!reached.Add(id)) continue;
+            foreach (var edge in Edges.Where(e =>
+                         string.Equals(e.SourceNodeId, id, StringComparison.OrdinalIgnoreCase)))
+                queue.Enqueue(edge.TargetNodeId);
+        }
+
+        return reached;
+    }
+
+    /// <summary>
+    /// 按拓扑分层；给定 <paramref name="startNodeId"/> 时只保留该节点及其下游（部分运行）。
+    /// 空阶段会被剔除，避免把"只跑选中"变成一堆空阶段。
+    /// </summary>
+    public List<List<PipelineNodeModel>> TopologicalStagesFor(string? startNodeId, out List<PipelineNodeModel> unordered)
+    {
+        var stages = TopologicalStages(out unordered);
+        if (string.IsNullOrWhiteSpace(startNodeId)) return stages;
+
+        var keep = DownstreamNodeIds(startNodeId);
+        return [.. stages
+            .Select(stage => stage.Where(n => keep.Contains(n.Id)).ToList())
+            .Where(stage => stage.Count > 0)];
+    }
+
     // ── Serialization ───────────────────────────────────────────────────────
 
     public PipelineCanvasModel ToModel()

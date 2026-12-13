@@ -234,4 +234,57 @@ public class PipelineTemplateRunTests
         Assert.IsFalse(vm.IsExecuting);
         StringAssert.Contains(vm.StatusText, "Cancelled", $"状态应显示已取消，实际：{vm.StatusText}");
     }
+
+    // ── 部分运行（只跑选中节点及其下游） ────────────────────────────────────
+
+    [TestMethod]
+    public void TopologicalStagesFor_SelectedNode_KeepsItAndDownstreamOnly()
+    {
+        var canvas = new PipelineCanvasViewModel();
+        canvas.SetNodeTypes(Catalog());
+        var a = canvas.AddNode(PipelineNodeKind.VersionSave, 0, 0);
+        var b = canvas.AddNode(PipelineNodeKind.VersionSave, 200, 0);
+        var c = canvas.AddNode(PipelineNodeKind.VersionSave, 400, 0);
+        Assert.IsNotNull(canvas.Connect(a.Id, b.Id), "A → B 连线应建立。");
+
+        var stages = canvas.TopologicalStagesFor(a.Id, out var unordered);
+
+        Assert.AreEqual(0, unordered.Count);
+        CollectionAssert.AreEquivalent(
+            new[] { a.Id, b.Id },
+            stages.SelectMany(s => s).Select(n => n.Id).ToArray());
+        Assert.IsFalse(stages.SelectMany(s => s).Any(n => n.Id == c.Id),
+            "与选中节点无关的节点不应参与运行。");
+    }
+
+    [TestMethod]
+    public async Task RunSelected_ExecutesOnlySelectedChain()
+    {
+        var root = NewTempDir();
+        var selectedFile = Path.Combine(root, "selected.h");
+        var untouchedFile = Path.Combine(root, "untouched.h");
+        File.WriteAllText(selectedFile, "{{ '0.0.0' }}");
+        File.WriteAllText(untouchedFile, "{{ '0.0.0' }}");
+
+        var vm = new PipelineWindowViewModel(null, null, addDemoNodes: false);
+
+        var selected = vm.Canvas.AddNode(PipelineNodeKind.VersionSave, 0, 0);
+        var save = (VersionSaveNodeConfig)selected.Config!;
+        save.VersionFilePath = selectedFile;
+        save.Major = 4;
+        save.Minor = 5;
+        save.Patch = 6;
+
+        var other = vm.Canvas.AddNode(PipelineNodeKind.VersionSave, 300, 0);
+        var untouched = (VersionSaveNodeConfig)other.Config!;
+        untouched.VersionFilePath = untouchedFile;
+
+        vm.Canvas.SelectedNode = selected;
+        await vm.ExecuteAsync(selectedOnly: true);
+
+        Assert.AreEqual("4.5.6", File.ReadAllText(selectedFile).Trim(),
+            "被选中的节点应执行并写入版本。");
+        Assert.AreEqual("{{ '0.0.0' }}", File.ReadAllText(untouchedFile).Trim(),
+            "未选中的无关节点不应被执行。");
+    }
 }
