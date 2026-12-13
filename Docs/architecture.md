@@ -65,7 +65,7 @@ Models（ProjectItem / ScriptEntry / RepoVersionInfo / Summary 树 / 画布模�
 
 ### 2.2 `INodeType` —— 一次声明驱动整个宿主
 
-`RepoForge/Pipeline/INodeType.cs:9-71`。宿主（工具箱、属性面板、校验、建节点）全部由此驱动，因此**新增节点类型不需要改宿主代码**——除了序列化白名单，见 §8。
+`RepoForge/Pipeline/INodeType.cs`。宿主（工具箱、属性面板、校验、建节点）全部由此驱动，因此**新增节点类型不需要改宿主代码**。配置类型通过可选的 `ConfigType` 自报，由 `NodeConfigRegistry` 动态登记，模板里的 `$type` 因此也能被外部插件扩展（见 §6.4 / §8）。
 
 必备成员：
 
@@ -249,7 +249,7 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 ### 6.4 外部 DLL 插件的实际限制
 
 1. **只能用无参构造**：`Activator.CreateInstance(type)`（`PluginLoader.cs:106`），外部插件拿不到宿主的 `BuildService` 等服务（内置 BuildPlugin 的构造注入是宿主自己 `new` 的特例）。
-2. **模板持久化会失败**：`NodeConfig` 的派生类型是 `[JsonDerivedType]` 封闭白名单（`Models/Pipeline/NodeConfig.cs:5-13`），外部插件自定义的 `NodeConfig` 子类不在其中，`*.pipeline.json` 里的这类节点反序列化会抛异常（待复核：未实测具体异常类型）。**结论：外部插件目前只能提供"用内置 `NodeConfig`"的节点类型，否则需要先改造序列化策略。**
+2. ~~模板持久化会失败~~：已修——`NodeConfig` 改为 `NodeConfigConverter` + `NodeConfigRegistry` 动态注册（`Models/Pipeline/NodeConfig.cs`、`NodeConfigRegistry.cs`）。外部插件只需让 `INodeType.ConfigType` 指向自己的配置类（或让 `CreateDefaultConfig()` 返回它），`PluginLoader` 就会按 `NodeTypeId` 登记判别符，模板可正常读写。未知判别符仍会明确报错，而不是静默丢节点。
 3. ~~编辑器看不到外部插件~~：已修——`PipelineWindowViewModel` 构造时同样调用 `LoadFromDirectory`，两个窗口的插件可见性一致。
 4. **目录不递归**：插件依赖的 DLL 若放在子目录，需自行处理 ALC 的 `Resolving`；当前代码没有实现（待复核：未测量这种场景的实际行为）。
 5. **注册表快照**：两个组合根都在启动时建 `NodeTypeCatalog`，运行期再注册的类型不会出现在工具箱里。
@@ -301,7 +301,7 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 两个关键格式细节：
 
 1. **`Kind` 与执行模式按字符串落盘**。`PipelineNodeKind`（`Models/Pipeline/PipelineNodeModel.cs`）与 `StageExecutionMode`（`Pipeline/PipelineStage.cs`）都标了 `[JsonConverter(typeof(JsonStringEnumConverter))]`：新保存的模板写 `"Kind": "VersionSave"`、settings 写 `"BuildExecutionMode": "ParallelBounded"`。`JsonStringEnumConverter` 默认仍接受整数，因此**旧模板里的 `"Kind": 8` 能直接读入**，下次保存自动升级为字符串。回归：`SerializationCompatibilityTests`（字符串写出、数字读入、数字模板保存后升级、settings 数字兼容），以及 `WindowUiTests.PipelineEditor_LoadsLegacyNumericTemplate_AndSavesStringKinds`（真实窗口载入旧模板）。**结论：枚举现在可以自由重排/插值；新增值仍建议追加，但不再是硬约束。**
-2. **`Config` 用 `$type` 判别**。`NodeConfig` 上的 `[JsonDerivedType(typeof(XxxNodeConfig), "Xxx")]` 同时是存档的判别符和反序列化的白名单（`Models/Pipeline/NodeConfig.cs:5-13`）。落盘字段名断言见 `RepoForge.Tests/PipelineNodeConfigTests.cs:251-267`（迁移后的节点只剩 `Id/Kind/Config/DisplayName/X/Y` 六个字段）。
+2. **`Config` 用 `$type` 判别，且判别符可动态注册**。`NodeConfig` 标了 `[JsonConverter(typeof(NodeConfigConverter))]`：写入时从 `NodeConfigRegistry` 取判别符，读取时按判别符解析具体类型。内置 9 种在注册表静态构造里登记（名称与历史模板一致），外部插件由 `PluginLoader` 按 `NodeTypeId` 自动登记。落盘字段名断言见 `RepoForge.Tests/PipelineNodeConfigTests.cs`（迁移后的节点只剩 `Id/Kind/Config/DisplayName/X/Y` 六个字段）。
 
 ---
 
@@ -312,8 +312,8 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 | 步骤 | 文件 | 改动 | 参考行数 |
 | --- | --- | --- | --- |
 | 1 | `RepoForge/Models/Pipeline/NodeConfigs.cs` | 新增 `XxxNodeConfig : NodeConfig`：属性 + `Validate()` + `Clone()` | 30-55 行（`MSBuildNodeConfig` 55 行，`GitPushNodeConfig` 24 行） |
-| 2 | `RepoForge/Models/Pipeline/NodeConfig.cs` | 加一行 `[JsonDerivedType(typeof(XxxNodeConfig), "Xxx")]`。**漏了这行，模板反序列化必失败** | 1 行 |
-| 3 | `RepoForge/Models/Pipeline/PipelineNodeModel.cs` | 在 `PipelineNodeKind` **末尾**追加枚举值；需要兼容旧名时用别名（`Xxx = XxxOld`） | 1-2 行 |
+| 2 | `RepoForge/Plugins/<Category>/XxxNodeType.cs` | 声明 `ConfigType => typeof(XxxNodeConfig)`（或让 `CreateDefaultConfig()` 返回它），`PluginLoader` 会按 `NodeTypeId` 自动登记判别符。**外部插件必做；内置类型也建议显式声明** | 1 行 |
+| 3 | `RepoForge/Models/Pipeline/PipelineNodeModel.cs` | 在 `PipelineNodeKind` 追加枚举值；枚举已按字符串落盘，重排/插值不再漂移（旧数字模板仍可读） | 1-2 行 |
 | 4 | `RepoForge/Plugins/<Category>/XxxNodeType.cs` | `INodeType` 实现：元数据 5 项 + `CreateDefaultConfig` + `ParameterGroups` + `Validate` + `CreateNode`，按需实现 5 个可选钩子 | 85-195 行（`VersionReadNodeType` 85 行，`GitPushNodeType` 99 行，带仓库解析的 `VersionSaveNodeType` 193 行；带动态选项/别名的 `GitNodeType` 307 行、`MSBuildNodeType` 331 行） |
 | 5 | `RepoForge/Plugins/<Category>/XxxNode.cs` | `IPipelineNode` 实现：`Name` + `ExecuteAsync`，按需实现 `IOperationTypeProvider` / `IStepNamesProvider` | 40-115 行（`GitPushNode` 46 行，`ScriptNode` 115 行） |
 | 6 | 插件注册 | 在现有插件的 `Activate` 里加一行 `registry.RegisterNodeType(new XxxNodeType())`；新开插件则要多写一个 `IPlugin` 实现，并在**两个组合根**各注册一行（`MainViewModel.cs:191-194`、`PipelineWindowViewModel.cs:55-58`） | 1-20 行 |
@@ -321,11 +321,10 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 | 8（可选） | `RepoForge/Views/Pipeline/PipelineWindow.xaml` | 工具箱配色 `DataTrigger`（现有 5 个配色触发器，`Kind` 值需与枚举一致） | 4-5 行（`:74-94`） |
 | 9 | `RepoForge.Tests/XxxNodeTypeTests.cs` | 至少四条：① 参数 Key 必须对应配置属性；② 分组结构合法（Key 唯一）；③ `CreateNode` 字段映射；④ 若拼命令行，断言最终字符串 | 100-250 行（`VersionNodeTypeTests` 400 行，`GitNodeTypeTests` 465 行） |
 
-容易漏的三处，按踩坑概率排序：
+容易漏的两处，按踩坑概率排序：
 
-1. **`[JsonDerivedType]` 白名单**（第 2 步）——漏了只有"保存后再载入"才会炸。
-2. **枚举必须追加在末尾**（第 3 步）——插在中间会让所有旧模板的 `Kind` 数字含义漂移。
-3. **两处组合根**（第 6 步）——只在主窗口注册，编辑器工具箱里就没有这个类型。
+1. **`ConfigType` 声明**（第 2 步）——外部插件漏了它，模板保存后再次载入会报"未知的节点配置类型"。
+2. **两处组合根**（第 6 步）——只在主窗口注册，编辑器工具箱里就没有这个类型。
 
 如果新类型要和其他节点通过 `PipelineContext` 串数据（像 `Version Read → Version Bump → Version Save` 那样），记得在 `ParameterGroups` 里把 key 暴露成参数，并在 `CreateNode` 里把 key 传给节点（参考 `VersionSaveNodeConfig.VersionInputKey`，`Models/Pipeline/NodeConfigs.cs:207-213`）。key 拼错不会编译报错，只会表现为运行期"找不到版本"。
 
@@ -333,9 +332,9 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 
 ## 9. 测试策略
 
-现状：28 个测试文件、**353 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
+现状：30 个测试文件、**369 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
 
-用例数怎么来的：329 个 `[TestMethod]` 方法 + 25 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 3 个 `[DataTestMethod]`。因此 `(329 − 1) + 25 = 353`。
+用例数怎么来的：336 个 `[TestMethod]` 方法 + 34 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 4 个 `[DataTestMethod]`。因此 `(336 − 1) + 34 = 369`。
 
 分类概览：
 
@@ -349,7 +348,8 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 | 工作区 | `WorkspaceServiceTests`(12)：迁移、唯一目录名、重命名/删除约束、上次使用记忆、切换隔离、运行中拒绝切换 |
 | 模板运行 | `PipelineTemplateRunTests`(8)：执行设置往返、旧模板回退、主窗口运行模板端到端、成环拒绝、未知类型跳过、部分运行（含未选中时提示）、编辑器取消 |
 | 序列化兼容 | `SerializationCompatibilityTests`(5)：枚举字符串化、旧数字读入、数字模板保存升级、settings 兼容、执行设置往返 |
-| 窗口级 UI | `WindowUiTests`(5)：真实窗口 + 临时数据根；工作区下拉绑定/标题、迁移落点、工作区按钮命令绑定、编辑器运行按钮绑定、旧数字模板载入并可保存 |
+| 窗口级 UI | `WindowUiTests`(6)：真实窗口 + 临时数据根；工作区下拉绑定/标题、迁移落点、工作区按钮命令绑定、编辑器运行按钮绑定、旧数字模板载入并可保存、外部插件配置类型载入 |
+| 插件扩展 | `NodeConfigRegistryTests`(15)：内置判别符解析、幂等/冲突注册、插件自动登记配置类型、外部配置往返、未知/缺失 `$type` 报错 |
 | 插件宿主 | `PluginHostingTests`(6) |
 | 回归审计 | `AuditRound2Tests`(29)、`AuditFixTests`(14)、`AsyncRelayCommandTests`(6) |
 
