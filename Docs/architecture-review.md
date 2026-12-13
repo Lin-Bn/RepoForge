@@ -63,13 +63,18 @@
 | 节点颜色改 `INodeType.Color` 绑定 | 新增节点类型不再改 XAML；5 种节点画布/工具箱配色修正 |
 | `NodeConfigRegistry.Unregister` + Loader 联动 | 插件热重载/卸载真正生效，不再拖住 ALC |
 | `Themes/OutputPanel.xaml` | 三份输出样式收敛；版本页输出补上状态染色 |
+| `PipelineRunProjector`（阶段 1） | 两宿主共享 Run→Phase→Task→Step 投影与结算语义；编辑器只剩画布状态映射，主窗口只剩绑定 |
+| Git Pull/Fetch 生命周期合并（阶段 2） | 两条路径合并为 `RunGitOperationAsync`；新增 Git 操作只加一个入口，不再复制 CTS/清屏/历史/收尾 |
 
 ## 5. 后续路线（建议顺序）
 
-1. **`PipelineRunProjector`**（H2）：+1 类 ≈150 行，两个宿主各减 90~130 行；先补“两宿主对同一执行结果树一致”的对比测试。
-2. **`RunCoordinator`**（H1）：先搬 Git pull/fetch 两条路径，再搬 Build；保留 `WaitForIdle`/`ChildProcessRegistry.KillAll` 的退出语义。
+1. ~~**`PipelineRunProjector`**（H2）~~ ✅ 已完成：新增 209 行投影器，两宿主各删约 100 行；`PipelineProjectorTests` 锁定同序列结果一致与画布状态映射。
+2. **`RunCoordinator`**（H1）第一步（Git）✅ 已完成；下一步只在需要改 Build 运行语义时再搬 Build，保留 `WaitForIdle`/`ChildProcessRegistry.KillAll` 的退出语义。
 3. **资源层剩余部分**（H3）：状态色/`StatusDot`/窗口图标集中到 `Themes/`。
 4. **`BuildPlanner`**（H1）：`BuildWaves`/`ScriptProjectsFor`/`ApplyBuildStatus` 移到服务层，宿主只做 I/O 与状态绑定。
+
+> 测试覆盖：本轮联合 4 个 agent 新增 84 例（服务/模型 36、执行内核 24、UI 15、投影器 9），总数 439 → 523；
+> 同时修复了配置注册表“注销主判别符后序列化指向失效 `$type`”与 `ConfigurationReader` 空 `<Configurations>` 返回空下拉两个测试暴露的问题。
 
 ### 不建议做（过度设计风险）
 

@@ -1,6 +1,6 @@
 # 已知缺陷清单
 
-基线：**2026-12-13**，`develop` 分支，提交 `33b6b0d` **+ 未提交的框架收口**（测试总数 439）。
+基线：**2026-12-14**，`develop` 分支，提交 `e70a414` **+ 未提交的框架阶段 1/2 与测试覆盖**（测试总数 523）。
 
 文中位置写成 `文件:行号`，代码改动后会漂移，请以符号名称为准。
 
@@ -14,7 +14,7 @@
 
 ## 本批已修复（2026-12-13）
 
-以下 37 项已在工作区落地并通过测试（290 → 439，构建 0 警告 0 错误）。**不要再把它们当作未解决缺陷**；表里同时写明修复后仍然成立的口径。
+以下 39 项已在工作区落地并通过测试（290 → 523，构建 0 警告 0 错误）。**不要再把它们当作未解决缺陷**；表里同时写明修复后仍然成立的口径。
 
 | # | 项 | 修复落点（文件:行号） | 现在的行为 / 口径 |
 | --- | --- | --- | --- |
@@ -55,6 +55,8 @@
 | F35 | 节点颜色改由类型元数据驱动 | `RepoForge/Models/Pipeline/PipelineNodeModel.cs`（`Color`，不落盘）<br>`RepoForge/ViewModels/Pipeline/PipelineCanvasViewModel.cs`（节点/工具箱取 `INodeType.Color`，工具箱背景自动向白混合）<br>`PipelineCanvasView.xaml` / `PipelineWindow.xaml`（删除 Kind 触发器，绑定 Color/Background）<br>回归：`PipelineCanvasViewModelTests.Toolbox_AndNodes_UseTypeColorMetadata` | 新增节点类型不再需要在 2 处 XAML 补配色；GitCommit/GitTag/GitPush/VersionRead/VersionBump 在画布与工具箱中不再错误显示为“构建绿”。 |
 | F36 | 插件卸载时同步注销配置判别符 | `RepoForge/Models/Pipeline/NodeConfigRegistry.cs`（`Unregister`）<br>`RepoForge/Plugins/PluginLoader.cs`（`UnregisterNodeType` 同时撤销 `$type` 注册）<br>回归：`NodeConfigRegistryTests.UnregisterNodeType_ReleasesConfigDiscriminator_ForHotReload` | 热重载同名判别符的新版插件不再因“判别符被占用”而静默失效；旧注册表也不再拖住可卸载 ALC。 |
 | F37 | 输出面板样式收敛到共享资源字典 | 新增 `RepoForge/Themes/OutputPanel.xaml`（`OutputItemStyle` + `OutputLineTemplate`）<br>`MainWindow.xaml`、`Views/ProjectDetailWindow.xaml` 改为引用；版本页输出补上错误/成功/警告染色<br>回归：`WindowRenderSmokeTests` 真实渲染全部窗口 | 三份重复样式变一份；版本页输出不再与主输出/详情窗口配色不一致。 |
+| F38 | 注销主判别符后序列化不再指向失效 `$type` | `RepoForge/Models/Pipeline/NodeConfigRegistry.cs`（`Unregister` 在移除 backing 判别符时把反向映射改指到仍存活的别名）<br>回归：`CoveragePipelineTests.Unregister_PrimaryDiscriminator_RepointsSerializationToRemainingAlias` | 同一配置类型有多个判别符时，注销主判别符后插件仍能正确序列化（不会写出读不回来的 `$type`）。 |
+| F39 | 空 `<Configurations>` / `<Platforms>` 回退默认 | `RepoForge/Services/ConfigurationReader.cs`（空配置列表回退 `Debug|Any CPU`/`Release|Any CPU`，空平台回退 `Any CPU`）<br>回归：`CoverageServicesTests.Read_Csproj_EmptyConfigurationsOrPlatforms_FallsBackToSaneDefaults` | 老工程写了空元素时，界面的配置下拉不再为空。 |
 
 ---
 
@@ -117,7 +119,7 @@
 ## 验证状态
 
 - **基线**：`develop` 分支，提交 `5e99a91` + 本批**未提交**的工作区改动（2026-12-13）。本文档不把本批修复当作"已发布版本"。
-- **构建与测试**：本清单编写后由主代理运行确认：`dotnet build` 0 警告 0 错误，`dotnet test` **439 通过 / 0 失败**（2026-12-13）。静态统计与之吻合（42 个测试文件，406 个 `[TestMethod]` + 34 个 `[DataRow]`，其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`，故用例数 = (406 − 1) + 34 = 439）。
+- **构建与测试**：本清单编写后由主代理运行确认：`dotnet build` 0 警告 0 错误，`dotnet test` **523 通过 / 0 失败**（2026-12-14）。静态统计与之吻合（46 个测试文件，490 个 `[TestMethod]` + 34 个 `[DataRow]`，其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`，故用例数 = (490 − 1) + 34 = 523）。
 - **核实方式**：P0/P1/P2 与两节设计隐患的每一条都通过阅读上述 `文件:行号` 处的源码确认；没有一条来自运行期观察或日志。
 - **明确标注「待复核」的项**：
   1. 外部插件的自定义 `NodeConfig` 子类在反序列化时的具体异常类型与消息（D1）。
