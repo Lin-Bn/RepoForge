@@ -494,6 +494,9 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
 
         TearDownWorkspace();
 
+        // 上一个工作区可能有尚未落盘的历史（防抖写盘），切换前先写完
+        _runHistory.Flush();
+
         _currentWorkspace = target;
         _configService = new ProjectConfigService(target.Directory);
         _runHistory = new RunHistoryService(target.RunHistoryPath);
@@ -1636,5 +1639,6 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         _cts?.Cancel();
         _cts?.Dispose();
         _cts = null;
+        _runHistory.Flush();   // 退出前把防抖中的历史写完
     }
 }
