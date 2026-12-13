@@ -333,9 +333,9 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 
 ## 9. 测试策略
 
-现状：42 个测试文件、**437 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
+现状：42 个测试文件、**439 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
 
-用例数怎么来的：404 个 `[TestMethod]` 方法 + 34 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 4 个 `[DataTestMethod]`。因此 `(404 − 1) + 34 = 437`。
+用例数怎么来的：406 个 `[TestMethod]` 方法 + 34 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 4 个 `[DataTestMethod]`。因此 `(406 − 1) + 34 = 439`。
 
 分类概览：
 
@@ -343,7 +343,7 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 | --- | --- |
 | 执行引擎与编排 | `PipelineExecutorTests`(12)、`TopologicalSorterTests`(8)、`BuildWavesTests`(6) |
 | 节点类型行为 | `GitNodeTypeTests`(38)、`VersionNodeTypeTests`(25)、`ScriptNodeTypeTests`(19)、`MSBuildNodeTypeTests`(16)、`GitBranchOptionsTests`(17)、`MSBuildParameterWiringTests`(9)、`DynamicParameterOptionsTests`(9) |
-| 画布与属性面板 | `PipelineCanvasViewModelTests`(25)、`ParameterPanelTests`(8)、`PanelRenderDiagnosticTests`(5)、`PanelSelectionTests`(3) |
+| 画布与属性面板 | `PipelineCanvasViewModelTests`(26)（含节点颜色元数据绑定）、`ParameterPanelTests`(8)、`PanelRenderDiagnosticTests`(5)、`PanelSelectionTests`(3) |
 | 契约 / 序列化 / 升级 | `PipelineNodeConfigTests`(12)、`LegacyNodeUpgraderTests`(11)、`NodeCreationContextTests`(7)、`NodeTypeCatalogTests`(6) |
 | 版本链与持久化 | `VersionServiceTests`(15)、`RobustnessTests`(12) |
 | 工作区 | `WorkspaceServiceTests`(12)：迁移、唯一目录名、重命名/删除约束、上次使用记忆、切换隔离、运行中拒绝切换 |

@@ -1,6 +1,6 @@
 # 已知缺陷清单
 
-基线：**2026-12-13**，`develop` 分支，提交 `478a10a` **+ 未提交的同名工程迁移**（测试总数 437）。
+基线：**2026-12-13**，`develop` 分支，提交 `33b6b0d` **+ 未提交的框架收口**（测试总数 439）。
 
 文中位置写成 `文件:行号`，代码改动后会漂移，请以符号名称为准。
 
@@ -14,7 +14,7 @@
 
 ## 本批已修复（2026-12-13）
 
-以下 34 项已在工作区落地并通过测试（290 → 437，构建 0 警告 0 错误）。**不要再把它们当作未解决缺陷**；表里同时写明修复后仍然成立的口径。
+以下 37 项已在工作区落地并通过测试（290 → 439，构建 0 警告 0 错误）。**不要再把它们当作未解决缺陷**；表里同时写明修复后仍然成立的口径。
 
 | # | 项 | 修复落点（文件:行号） | 现在的行为 / 口径 |
 | --- | --- | --- | --- |
@@ -52,6 +52,9 @@
 | F32 | 提交结果三态，不再把“无改动”谎报为已提交 | `RepoForge/Services/IGitService.cs`（`GitCommitResult`：Committed / NothingToCommit / Failed）<br>`RepoForge/Services/GitService.cs`（`CommitAsync` 返回三态）<br>`RepoForge/Plugins/Git/GitCommitNode.cs`、`RepoForge/ViewModels/VersionManagerViewModel.cs`（分别展示三种结果）<br>回归：`AuditRound2Tests`（无改动 = NothingToCommit）、`VersionManagerViewModelTests.Apply_NothingToCommit_DoesNotClaimCommitted` | 日志不再同时出现 “No staged changes” 和 “✔ Committed.”；用户能区分“真的提交了”和“版本号没变、没产生提交”。 |
 | F33 | 退出时强制终止在途子进程 | `RepoForge/Services/ChildProcessRegistry.cs`（登记/解除登记/KillAll，能杀进程树）<br>`BuildService`、`ScriptService`、`GitService`（启动后登记、结束时解除）<br>`RepoForge/MainWindow.xaml.cs`（确认退出 → 等待 3s → KillAll）<br>回归：`ChildProcessRegistryTests`（3 例：KillAll 终止、Untrack 不误杀、已退出安全忽略） | 用户确认退出后，msbuild/git/脚本不会继续留在后台跑（最坏 3s 后强制终止进程树）。 |
 | F34 | 旧数据同名工程自动迁移 | `RepoForge/Services/DuplicateNameMigrator.cs`（重命名 + 依赖重映射；同目录 → 最长公共前缀 → 文件顺序；未知/自依赖告警）<br>`RepoForge/Services/ProjectConfigService.cs`（`BackupConfig`）<br>`RepoForge/ViewModels/MainViewModel.cs`（载入时迁移、写盘前备份、开关关闭时只告警）<br>`RepoForge/Models/ProjectConfig.cs`（`AutoMigrateDuplicateProjectNames`，默认 true）<br>回归：`DuplicateNameMigrationTests`（12 例：后缀/大小写/冲突、同目录/前缀选择、未知/自依赖、幂等、备份、开关、集成） | 旧 `projects.json` 里的重名工程会被唯一化并写回，依赖同步重映射；无重名时零写入，备份失败时不动原文件。<br>**口径**：运行历史里的旧工程名不迁移（历史是事实记录）。 |
+| F35 | 节点颜色改由类型元数据驱动 | `RepoForge/Models/Pipeline/PipelineNodeModel.cs`（`Color`，不落盘）<br>`RepoForge/ViewModels/Pipeline/PipelineCanvasViewModel.cs`（节点/工具箱取 `INodeType.Color`，工具箱背景自动向白混合）<br>`PipelineCanvasView.xaml` / `PipelineWindow.xaml`（删除 Kind 触发器，绑定 Color/Background）<br>回归：`PipelineCanvasViewModelTests.Toolbox_AndNodes_UseTypeColorMetadata` | 新增节点类型不再需要在 2 处 XAML 补配色；GitCommit/GitTag/GitPush/VersionRead/VersionBump 在画布与工具箱中不再错误显示为“构建绿”。 |
+| F36 | 插件卸载时同步注销配置判别符 | `RepoForge/Models/Pipeline/NodeConfigRegistry.cs`（`Unregister`）<br>`RepoForge/Plugins/PluginLoader.cs`（`UnregisterNodeType` 同时撤销 `$type` 注册）<br>回归：`NodeConfigRegistryTests.UnregisterNodeType_ReleasesConfigDiscriminator_ForHotReload` | 热重载同名判别符的新版插件不再因“判别符被占用”而静默失效；旧注册表也不再拖住可卸载 ALC。 |
+| F37 | 输出面板样式收敛到共享资源字典 | 新增 `RepoForge/Themes/OutputPanel.xaml`（`OutputItemStyle` + `OutputLineTemplate`）<br>`MainWindow.xaml`、`Views/ProjectDetailWindow.xaml` 改为引用；版本页输出补上错误/成功/警告染色<br>回归：`WindowRenderSmokeTests` 真实渲染全部窗口 | 三份重复样式变一份；版本页输出不再与主输出/详情窗口配色不一致。 |
 
 ---
 
@@ -114,7 +117,7 @@
 ## 验证状态
 
 - **基线**：`develop` 分支，提交 `5e99a91` + 本批**未提交**的工作区改动（2026-12-13）。本文档不把本批修复当作"已发布版本"。
-- **构建与测试**：本清单编写后由主代理运行确认：`dotnet build` 0 警告 0 错误，`dotnet test` **437 通过 / 0 失败**（2026-12-13）。静态统计与之吻合（42 个测试文件，404 个 `[TestMethod]` + 34 个 `[DataRow]`，其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`，故用例数 = (404 − 1) + 34 = 437）。
+- **构建与测试**：本清单编写后由主代理运行确认：`dotnet build` 0 警告 0 错误，`dotnet test` **439 通过 / 0 失败**（2026-12-13）。静态统计与之吻合（42 个测试文件，406 个 `[TestMethod]` + 34 个 `[DataRow]`，其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`，故用例数 = (406 − 1) + 34 = 439）。
 - **核实方式**：P0/P1/P2 与两节设计隐患的每一条都通过阅读上述 `文件:行号` 处的源码确认；没有一条来自运行期观察或日志。
 - **明确标注「待复核」的项**：
   1. 外部插件的自定义 `NodeConfig` 子类在反序列化时的具体异常类型与消息（D1）。
