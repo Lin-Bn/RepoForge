@@ -26,7 +26,6 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
 
     private readonly object _outputLock = new();
     private readonly object _summaryLock = new();
-    private readonly BuildService _buildService = new();
     private readonly GitService _gitService = new();
     private readonly PluginLoader _pluginLoader;
     private readonly PipelineExecutor _pipelineExecutor;
@@ -54,6 +53,9 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
     public ICommand LoadCommand { get; }
     public ICommand ClearOutputCommand { get; }
 
+    /// <summary>节点类型目录（测试/诊断用）。</summary>
+    internal NodeTypeCatalog NodeTypes => _nodeTypes;
+
     /// <summary>运行中取消用；每次运行新建，结束后释放。</summary>
     private CancellationTokenSource? _cts;
 
@@ -63,19 +65,12 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
         PluginLoader? pluginLoader = null, bool addDemoNodes = true)
     {
         _templateDirectory = string.IsNullOrWhiteSpace(templateDirectory) ? null : templateDirectory;
-        _pluginLoader = pluginLoader ?? new PluginLoader();
-        if (pluginLoader == null)
-        {
-            _pluginLoader.Register(new BuildPlugin(_buildService));
-            _pluginLoader.Register(new GitPlugin());
-            _pluginLoader.Register(new ScriptPlugin());
-            _pluginLoader.Register(new VersionPlugin());
-            // 与主窗口保持一致：编辑器也扫描 plugins\，否则含外部节点类型的模板在编辑器里会被当成"未知节点"
-            _pluginLoader.LoadFromDirectory(
-                System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "plugins"));
-        }
+        // 默认用应用级共享宿主（与主窗口同一份加载器/目录）；测试可注入独立加载器
+        _pluginLoader = pluginLoader ?? PluginHost.Shared.Loader;
         _pipelineExecutor = new PipelineExecutor(this);
-        _nodeTypes = new NodeTypeCatalog(_pluginLoader.NodeTypes);
+        _nodeTypes = pluginLoader == null
+            ? PluginHost.Shared.NodeTypes
+            : new NodeTypeCatalog(_pluginLoader.NodeTypes);
         Canvas.SetNodeTypes(_nodeTypes);
 
         // 始终可点击：空画布 / 无有效节点时给出明确提示，避免"按钮灰着像没反应"。

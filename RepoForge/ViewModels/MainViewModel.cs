@@ -23,7 +23,6 @@ namespace RepoForge.ViewModels;
 public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposable
 {
     private readonly WorkspaceService _workspaceService;
-    private readonly BuildService _buildService = new();
     private readonly GitService _gitService = new();
     private ProjectConfigService _configService = null!;
     private RunHistoryService _runHistory = null!;
@@ -132,6 +131,9 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
     }
 
     public bool IsOperationRunning => IsBuilding || IsGitRunning;
+
+    /// <summary>节点类型目录（测试/诊断用；UI 通过工具箱与节点类型间接消费）。</summary>
+    internal NodeTypeCatalog NodeTypes => _nodeTypes;
 
     // ── 工作区 ──────────────────────────────────────────────────────────────
 
@@ -242,19 +244,11 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         if (!Workspaces.Any(w => w.Equals(_currentWorkspace)))
             Workspaces.Add(_currentWorkspace);   // 工作区根不可写时的降级工作区不在列表里
 
-        // 初始化插件系统（内置插件 + 外部插件目录扫描）
-        _pluginLoader = new PluginLoader();
-        _pluginLoader.Register(new BuildPlugin(_buildService));
-        _pluginLoader.Register(new GitPlugin());
-        _pluginLoader.Register(new ScriptPlugin());
-        _pluginLoader.Register(new VersionPlugin());
-
-        // 扫描应用程序目录下的 plugins\ 子目录以加载外部插件 DLL
-        var pluginsDir = System.IO.Path.Combine(
-            AppDomain.CurrentDomain.BaseDirectory, "plugins");
-        _pluginLoader.LoadFromDirectory(pluginsDir);
+        // 插件系统由应用级宿主统一加载：主窗口与编辑器共用同一份加载器与类型目录，
+        // 外部 DLL 不会被加载两次，"加插件"也只需改 PluginHost 一处。
+        _pluginLoader = PluginHost.Shared.Loader;
+        _nodeTypes = PluginHost.Shared.NodeTypes;
         _pipelineExecutor = new PipelineExecutor(this);
-        _nodeTypes = new NodeTypeCatalog(_pluginLoader.NodeTypes);
 
         // 加载持久化设置（在属性和命令初始化之后、LoadProjects 之前）
         _suppressSettingsSave = true;
