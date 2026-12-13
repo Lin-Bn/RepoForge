@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows;
@@ -6,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using RepoForge.Models.Pipeline;
+using RepoForge.Plugins;
 using RepoForge.Services;
 using RepoForge.ViewModels;
 using RepoForge.ViewModels.Pipeline;
@@ -278,6 +280,54 @@ public class WindowUiTests
             // 保存后升级成字符串 Kind
             var saved = vm.Canvas.SerializeToJson();
             StringAssert.Matches(saved, new Regex("\"Kind\": \"(VersionSave|Version)\""));
+
+            window.Close();
+        });
+    }
+
+    [TestMethod]
+    public void PipelineEditor_LoadsExternalPluginConfigType()
+    {
+        RunOnSta(() =>
+        {
+            // 模拟外部插件：只注册它自己的节点类型（不注册内置类型）
+            var loader = new PluginLoader();
+            loader.Register(new TestExternalPlugin());
+
+            var window = new RepoForge.Views.Pipeline.PipelineWindow(pluginLoader: loader);
+            window.ShowActivated = false;
+            window.Show();
+            window.UpdateLayout();
+
+            var vm = (PipelineWindowViewModel)window.DataContext;
+            vm.Canvas.DeserializeFromJson("""
+                {
+                  "Nodes": [
+                    { "Id": "e1", "Kind": "Script", "DisplayName": "External", "X": 0, "Y": 0,
+                      "Config": { "$type": "Test.External", "NodeTypeId": "Test.External", "Payload": "hello" } }
+                  ],
+                  "Edges": []
+                }
+                """);
+            window.UpdateLayout();
+
+            Assert.AreEqual(1, vm.Canvas.Nodes.Count);
+            var config = vm.Canvas.Nodes[0].Config as TestExternalNodeConfig;
+            Assert.IsNotNull(config, "外部插件的配置类型应能被反序列化。");
+            Assert.AreEqual("hello", config.Payload);
+
+            vm.Canvas.SelectedNode = vm.Canvas.Nodes[0];
+            window.UpdateLayout();
+            Assert.IsTrue(vm.Canvas.HasDataDrivenParams, "外部插件的参数面板应可渲染。");
+
+            using var doc = JsonDocument.Parse(vm.Canvas.SerializeToJson());
+            var discriminator = doc.RootElement
+                .GetProperty("Nodes")[0]
+                .GetProperty("Config")
+                .GetProperty("$type")
+                .GetString();
+            Assert.AreEqual(TestExternalNodeConfig.Discriminator, discriminator,
+                "保存时应写出插件登记的判别符。");
 
             window.Close();
         });
