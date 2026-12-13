@@ -141,4 +141,56 @@ public class MainViewModelScriptRunTests
         Assert.AreEqual(BuildStatus.Failed, vm.Projects[0].BuildStatus,
             "脚本非零退出码应回写为 Failed。");
     }
+
+    [TestMethod]
+    public async Task BuildCommand_DuplicateProjectNames_RunsBothWithoutCrashing()
+    {
+        var root = NewTempDir();
+        var aDir = Path.Combine(root, "a");
+        var bDir = Path.Combine(root, "b");
+        Directory.CreateDirectory(aDir);
+        Directory.CreateDirectory(bDir);
+
+        var appA = Path.Combine(aDir, "App.csproj");
+        var appB = Path.Combine(bDir, "App.csproj");
+        File.WriteAllText(appA, "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+        File.WriteAllText(appB, "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+
+        var scriptA = Path.Combine(aDir, "a.cmd");
+        var scriptB = Path.Combine(bDir, "b.cmd");
+        File.WriteAllText(scriptA, "@echo off\r\necho a> marker-a.txt\r\nexit /b 0\r\n");
+        File.WriteAllText(scriptB, "@echo off\r\necho b> marker-b.txt\r\nexit /b 0\r\n");
+
+        var workspace = new WorkspaceService(root, Path.Combine(root, "legacy")).ResolveStartupWorkspace();
+        new ProjectConfigService(workspace.Directory).Save(new ProjectConfig
+        {
+            Projects =
+            [
+                new ProjectEntry
+                {
+                    Name = "Demo", FilePath = appA, IsSelected = true,
+                    DoBuild = false, DoRebuild = false,
+                    Scripts = [new ScriptEntry { Name = "a", ScriptPath = scriptA, RunAfterBuild = true }]
+                },
+                new ProjectEntry
+                {
+                    Name = "Demo", FilePath = appB, IsSelected = true,
+                    DoBuild = false, DoRebuild = false,
+                    Scripts = [new ScriptEntry { Name = "b", ScriptPath = scriptB, RunAfterBuild = true }]
+                }
+            ]
+        });
+
+        using var vm = new MainViewModel(new WorkspaceService(root, Path.Combine(root, "legacy")));
+        vm.ConfirmOperation = _ => true;
+
+        Assert.AreEqual(2, vm.Projects.Count);
+        vm.BuildCommand.Execute(null);
+        await WaitUntilAsync(() => !vm.IsBuilding, "同名工程场景下 BuildCommand 未在 15s 内结束。");
+
+        Assert.IsTrue(File.Exists(Path.Combine(aDir, "marker-a.txt")), "第一个同名工程的脚本应执行。");
+        Assert.IsTrue(File.Exists(Path.Combine(bDir, "marker-b.txt")), "第二个同名工程的脚本也应执行。");
+        Assert.IsTrue(vm.Projects.All(p => p.BuildStatus == BuildStatus.Success),
+            "两个同名工程都应回写 Success，而不是抛“已添加相同键”的异常。");
+    }
 }

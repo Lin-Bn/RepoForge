@@ -175,6 +175,8 @@ public sealed class WorkspaceService
 
         Directory.CreateDirectory(WorkspacesDirectory);
         var baseId = string.IsNullOrWhiteSpace(preferredId) ? Slug(name) : preferredId!;
+        // Windows 保留设备名（CON/AUX/NUL/COM1…）不能作为目录名
+        if (IsReservedName(baseId)) baseId = "workspace";
         var id = UniqueId(baseId);
         var dir = Path.Combine(WorkspacesDirectory, id);
 
@@ -200,8 +202,7 @@ public sealed class WorkspaceService
         if (workspace == null) return false;
 
         workspace.Name = name.Trim();
-        WriteWorkspaceFile(workspace);
-        return true;
+        return WriteWorkspaceFile(workspace);
     }
 
     /// <summary>删除工作区目录。**至少保留一个工作区**，否则返回 false。</summary>
@@ -354,18 +355,38 @@ public sealed class WorkspaceService
         return new WorkspaceInfo { Id = id, Name = name, Directory = directory, CreatedAt = createdAt };
     }
 
-    private static void WriteWorkspaceFile(WorkspaceInfo workspace)
+    private static bool WriteWorkspaceFile(WorkspaceInfo workspace)
     {
         try
         {
             var json = JsonSerializer.Serialize(
                 new WorkspaceFile { Name = workspace.Name, CreatedAt = workspace.CreatedAt }, JsonOpts);
             WriteAtomic(Path.Combine(workspace.Directory, WorkspaceFileName), json);
+            return true;
         }
         catch
         {
             // 描述文件写失败只影响显示名，下次启动回退到目录名
+            return false;
         }
+    }
+
+    /// <summary>Windows 保留设备名（不区分大小写，且带扩展名同样非法）。</summary>
+    private static bool IsReservedName(string id)
+    {
+        var stem = id.Split('.')[0];
+        if (stem.Equals("CON", StringComparison.OrdinalIgnoreCase) ||
+            stem.Equals("PRN", StringComparison.OrdinalIgnoreCase) ||
+            stem.Equals("AUX", StringComparison.OrdinalIgnoreCase) ||
+            stem.Equals("NUL", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        for (var i = 1; i <= 9; i++)
+            if (stem.Equals($"COM{i}", StringComparison.OrdinalIgnoreCase) ||
+                stem.Equals($"LPT{i}", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+        return false;
     }
 
     private static void WriteAtomic(string path, string json)

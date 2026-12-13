@@ -23,7 +23,6 @@ namespace RepoForge.ViewModels;
 public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposable
 {
     private readonly WorkspaceService _workspaceService;
-    private readonly GitService _gitService = new();
     private ProjectConfigService _configService = null!;
     private RunHistoryService _runHistory = null!;
     private WorkspaceInfo? _currentWorkspace;
@@ -32,10 +31,8 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
     private readonly NodeTypeCatalog _nodeTypes;
     private readonly object _outputLinesLock = new();
     private readonly object _summaryEntriesLock = new();
-    private RunSummary? _currentRun;
-    private PhaseSummary? _currentPhase;
+
     // 并行阶段下摘要在工作线程上回调，必须用线程安全容器（曾用普通 Dictionary，存在并发写损坏风险）
-    private readonly ConcurrentDictionary<string, TaskSummary> _activeTasks = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<(TaskSummary Task, string StepName), StepSummary> _activeSteps = [];
     private int _runCounter;
     private ProjectItem? _selectedProject;
@@ -52,9 +49,11 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
     private int _gitMaxParallelism = 4;
     private int _gitTimeoutSeconds;
     private bool _suppressSettingsSave;
+    private bool _suppressProjectSave;
     private bool _persistWarningShown;
-    private readonly Dictionary<string, ProjectDetailViewModel> _projectDetails = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, Window> _openDetailWindows = new(StringComparer.OrdinalIgnoreCase);
+    // 按**实例**索引：允许不同目录下存在同名工程，名字不再作为唯一键
+    private readonly Dictionary<ProjectItem, ProjectDetailViewModel> _projectDetails = [];
+    private readonly Dictionary<ProjectItem, Window> _openDetailWindows = [];
 
     public ObservableCollection<ProjectItem> Projects { get; } = [];
     public ObservableCollection<WorkspaceInfo> Workspaces { get; } = [];
@@ -146,6 +145,9 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
     }
 
     public bool IsOperationRunning => IsBuilding || IsGitRunning;
+
+    /// <summary>构建 / Git / 版本页批量操作任意一个在跑时，都不应再启动会互相干扰的命令。</summary>
+    private bool IsAnyOperationRunning => IsOperationRunning || VersionVM?.IsRunning == true;
 
     /// <summary>节点类型目录（测试/诊断用；UI 通过工具箱与节点类型间接消费）。</summary>
     internal NodeTypeCatalog NodeTypes => _nodeTypes;
@@ -270,21 +272,21 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         ApplySettingsFrom(_configService.LoadSettings(), notify: false);
         _suppressSettingsSave = false;
 
-        OpenProjectManagerCommand = new RelayCommand(OpenProjectManager, () => !IsBuilding && !IsGitRunning);
-        BuildCommand    = new AsyncRelayCommand(() => BuildAsync(), () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
+        OpenProjectManagerCommand = new RelayCommand(OpenProjectManager, () => !IsAnyOperationRunning);
+        BuildCommand    = new AsyncRelayCommand(() => BuildAsync(), () => !IsAnyOperationRunning && Projects.Count > 0);
         CancelBuildCommand = new RelayCommand(CancelBuild, () => IsBuilding || IsGitRunning);
-        SelectAllCommand       = new RelayCommand(() => { foreach (var p in Projects) p.IsSelected = true; });
-        DeselectAllCommand     = new RelayCommand(() => { foreach (var p in Projects) p.IsSelected = false; });
-        InvertSelectionCommand = new RelayCommand(() => { foreach (var p in Projects) p.IsSelected = !p.IsSelected; });
-        SetAllBuildCommand     = new RelayCommand(() => { foreach (var p in Projects.Where(p => !p.GitOnly)) p.DoBuild   = true; });
-        SetAllRebuildCommand   = new RelayCommand(() => { foreach (var p in Projects.Where(p => !p.GitOnly)) p.DoRebuild = true; });
+        SelectAllCommand       = new RelayCommand(() => SetSelectionForAll(_ => true));
+        DeselectAllCommand     = new RelayCommand(() => SetSelectionForAll(_ => false));
+        InvertSelectionCommand = new RelayCommand(() => SetSelectionForAll(p => !p.IsSelected));
+        SetAllBuildCommand     = new RelayCommand(() => SetBuildFlagForAll(p => p.DoBuild = true));
+        SetAllRebuildCommand   = new RelayCommand(() => SetBuildFlagForAll(p => p.DoRebuild = true));
         ClearOutputCommand = new RelayCommand(() => { lock (_outputLinesLock) OutputLines.Clear(); }, () => OutputLines.Count > 0);
         SaveOutputCommand = new RelayCommand(SaveOutputToFile, () => OutputLines.Count > 0);
         ClearSummaryCommand = new RelayCommand(ClearSummaries, () => SummaryEntries.Count > 0);
         OpenAboutCommand = new RelayCommand(OpenAbout);
         OpenRunHistoryCommand = new RelayCommand(OpenRunHistory);
         OpenPipelineEditorCommand = new RelayCommand(OpenPipelineEditor);
-        RunTemplateCommand = new AsyncRelayCommand(RunTemplateAsync, () => !IsOperationRunning);
+        RunTemplateCommand = new AsyncRelayCommand(RunTemplateAsync, () => !IsAnyOperationRunning);
         NewWorkspaceCommand = new RelayCommand(NewWorkspace, () => CanChangeWorkspace);
         RenameWorkspaceCommand = new RelayCommand(RenameWorkspace,
             () => CanChangeWorkspace && CurrentWorkspace != null);
@@ -294,9 +296,9 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
             () => CurrentWorkspace != null);
         RefreshWorkspacesCommand = new RelayCommand(RefreshWorkspaceList, () => CanChangeWorkspace);
         GitPullCommand         = new AsyncRelayCommand(GitPullAsync,
-                () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
+                () => !IsAnyOperationRunning && Projects.Count > 0);
         GitFetchCommand        = new AsyncRelayCommand(GitFetchAsync,
-                () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
+                () => !IsAnyOperationRunning && Projects.Count > 0);
         BindingOperations.EnableCollectionSynchronization(OutputLines, _outputLinesLock);
         BindingOperations.EnableCollectionSynchronization(SummaryEntries, _summaryEntriesLock);
         LoadProjects();
@@ -561,6 +563,7 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         Projects.Clear();
         SelectedProject = null;
         _lastLoadedProjectNames = null;
+        _versionLoadGeneration++;  // 在途的版本数据加载结果作废
 
         lock (_outputLinesLock) OutputLines.Clear();
         ClearSummaries();
@@ -606,7 +609,41 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
     }
 
     /// <summary>运行中（含版本页的操作）不允许切换 / 新建 / 删除工作区。</summary>
-    private bool CanChangeWorkspace => !IsOperationRunning && VersionVM?.IsRunning != true;
+    private bool CanChangeWorkspace => !IsAnyOperationRunning;
+
+    /// <summary>批量切换勾选：期间不逐项落盘，结束后只写一次 projects.json。</summary>
+    private void SetSelectionForAll(Func<ProjectItem, bool> selector)
+    {
+        _suppressProjectSave = true;
+        try
+        {
+            foreach (var project in Projects)
+                project.IsSelected = selector(project);
+        }
+        finally
+        {
+            _suppressProjectSave = false;
+        }
+
+        SaveProjects();
+    }
+
+    /// <summary>批量设置 Build/Rebuild：期间不逐项落盘，结束后只写一次。</summary>
+    private void SetBuildFlagForAll(Action<ProjectItem> apply)
+    {
+        _suppressProjectSave = true;
+        try
+        {
+            foreach (var project in Projects.Where(p => !p.GitOnly))
+                apply(project);
+        }
+        finally
+        {
+            _suppressProjectSave = false;
+        }
+
+        SaveProjects();
+    }
 
     /// <summary>
     /// 重新扫描工作区目录（例如用户手工拷贝了一个工作区进来）。
@@ -676,8 +713,16 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         };
         if (dlg.ShowDialog() != true || string.IsNullOrWhiteSpace(dlg.ResultName)) return;
 
-        var workspace = AddWorkspace(dlg.ResultName!);
-        AppendOutput($"已创建工作区「{workspace.Name}」：{workspace.Directory}");
+        try
+        {
+            var workspace = AddWorkspace(dlg.ResultName!);
+            AppendOutput($"已创建工作区「{workspace.Name}」：{workspace.Directory}");
+        }
+        catch (Exception ex)
+        {
+            // 目录不可写 / 名称非法等：给出可见错误，而不是冒到全局未处理异常框
+            AppendOutput($"[ERROR] 新建工作区失败：{ex.Message}");
+        }
     }
 
     private void RenameWorkspace()
@@ -760,13 +805,21 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
             WireScriptAutoSave(item);
             WireVersionLoad(item);
             var detailVM = new ProjectDetailViewModel(item);
-            _projectDetails[item.Name] = detailVM;
+            _projectDetails[item] = detailVM;
             Projects.Add(item);
         }
         SelectedProject = Projects.FirstOrDefault();
         RefreshGlobalConfigurations();
         SaveProjects();
+
+        // 工程集合变了：让版本页失效并按需重载，避免继续显示已删除的仓库
+        _lastLoadedProjectNames = null;
+        VersionVM = null;
+        if (IsVersionTabActive) _ = LoadVersionDataAsync();
     }
+
+    /// <summary>版本页加载的代际号：切换工作区/新请求会让旧结果失效。</summary>
+    private int _versionLoadGeneration;
 
     private async Task LoadVersionDataAsync()
     {
@@ -777,41 +830,59 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         if (VersionVM != null && selectedNames.SetEquals(_lastLoadedProjectNames ?? []))
             return;
 
-        _lastLoadedProjectNames = selectedNames;
+        var generation = ++_versionLoadGeneration;
+        var workspaceId = _currentWorkspace?.Id;
 
-        var repos = await Task.Run(() =>
+        List<RepoVersionInfo> repos;
+        try
         {
-            var result = new List<RepoVersionInfo>();
-            var resolved = selected
-                .Select(p => (Project: p, Root: GitService.FindGitRoot(p.FilePath)))
-                .ToList();
+            repos = await Task.Run(() =>
+            {
+                var result = new List<RepoVersionInfo>();
+                var resolved = selected
+                    .Select(p => (Project: p, Root: GitService.FindGitRoot(p.FilePath)))
+                    .ToList();
 
-            // Git projects — group by their shared repo root
-            result.AddRange(
-                resolved
-                    .Where(x => x.Root != null)
-                    .GroupBy(x => x.Root!, StringComparer.OrdinalIgnoreCase)
-                    .Select(g => VersionService.LoadRepoVersion(
-                        g.Key, g.Select(x => x.Project.Name), isGitRepo: true)));
+                // Git projects — group by their shared repo root
+                result.AddRange(
+                    resolved
+                        .Where(x => x.Root != null)
+                        .GroupBy(x => x.Root!, StringComparer.OrdinalIgnoreCase)
+                        .Select(g => VersionService.LoadRepoVersion(
+                            g.Key, g.Select(x => x.Project.Name), isGitRepo: true)));
 
-            // Non-git projects — group siblings that share the same directory
-            result.AddRange(
-                resolved
-                    .Where(x => x.Root == null)
-                    .Select(x =>
-                    {
-                        var dir = Directory.Exists(x.Project.FilePath)
-                            ? x.Project.FilePath
-                            : Path.GetDirectoryName(x.Project.FilePath) ?? x.Project.FilePath;
-                        return (Project: x.Project, Dir: dir);
-                    })
-                    .GroupBy(x => x.Dir, StringComparer.OrdinalIgnoreCase)
-                    .Select(g => VersionService.LoadRepoVersion(
-                        g.Key, g.Select(x => x.Project.Name), isGitRepo: false)));
+                // Non-git projects — group siblings that share the same directory
+                result.AddRange(
+                    resolved
+                        .Where(x => x.Root == null)
+                        .Select(x =>
+                        {
+                            var dir = Directory.Exists(x.Project.FilePath)
+                                ? x.Project.FilePath
+                                : Path.GetDirectoryName(x.Project.FilePath) ?? x.Project.FilePath;
+                            return (Project: x.Project, Dir: dir);
+                        })
+                        .GroupBy(x => x.Dir, StringComparer.OrdinalIgnoreCase)
+                        .Select(g => VersionService.LoadRepoVersion(
+                            g.Key, g.Select(x => x.Project.Name), isGitRepo: false)));
 
-            return result;
-        });
+                return result;
+            });
+        }
+        catch (Exception ex)
+        {
+            // 目录被删/无权限时不能让异常变成未观察异常：明确报错并允许下次重试
+            if (generation != _versionLoadGeneration) return;
+            AppendOutput($"[ERROR] 版本数据加载失败：{ex.Message}");
+            _lastLoadedProjectNames = null;
+            return;
+        }
 
+        // 加载期间可能已经切了工作区或发起了更新的请求：旧结果必须丢弃
+        if (generation != _versionLoadGeneration) return;
+        if (!string.Equals(workspaceId, _currentWorkspace?.Id, StringComparison.OrdinalIgnoreCase)) return;
+
+        _lastLoadedProjectNames = selectedNames;
         VersionVM = new VersionManagerViewModel(repos);
     }
 
@@ -836,7 +907,10 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         List<ProjectItem> ordered;
         try
         {
-            var projectMap = Projects.ToDictionary(p => p.Name, StringComparer.OrdinalIgnoreCase);
+            // 同名工程（不同目录）不应让构建直接崩溃：按名字分组取首个，依赖关系按名字匹配
+            var projectMap = Projects
+                .GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
             ordered = TopologicalSorter.Sort(toBuild, p =>
                 p.DependencyNames
                     .Where(d => projectMap.ContainsKey(d))
@@ -878,7 +952,6 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
                 return;
         }
 
-        IsBuilding = true;
         var startedAt = DateTime.Now;
         lock (_outputLinesLock) OutputLines.Clear();
         ClearSummaries();
@@ -888,10 +961,6 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         foreach (var p in Projects) p.BuildStatus = BuildStatus.Idle;
         foreach (var p in Projects.Where(p => p.IsSelected && p.GitOnly))
             p.BuildStatus = BuildStatus.Skipped;
-
-        _cts?.Dispose();
-        _cts = new CancellationTokenSource();
-        _ = RunElapsedTimerAsync(_cts.Token);
 
         // 构建阶段列表
         var buildNodeType = _nodeTypes.Get(MSBuildNodeType.TypeId)
@@ -912,7 +981,9 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
 
         if (ordered.Count > 0)
         {
-            var projectMap = ordered.ToDictionary(p => p.Name, StringComparer.OrdinalIgnoreCase);
+            var projectMap = ordered
+                .GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
             var waves = BuildWaves(ordered, projectMap);
 
             if (waves.Count == 1)
@@ -956,6 +1027,12 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
             AppendOutput($"Post-build scripts: {string.Join(", ", scriptProjects.Select(p => p.Name))}");
 
         var definition = new PipelineDefinition(ordered.Count > 0 ? "Run" : "Script Run", stages);
+
+        // 标志与 CTS 放在所有可能抛异常的建节点之后：缺插件时不至于让界面永久处于"运行中"
+        IsBuilding = true;
+        _cts?.Dispose();
+        _cts = new CancellationTokenSource();
+        _ = RunElapsedTimerAsync(_cts.Token);
 
         try
         {
@@ -1086,17 +1163,12 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
             return;
         }
 
-        IsGitRunning = true;
         var startedAt = DateTime.Now;
         lock (_outputLinesLock) OutputLines.Clear();
         ClearSummaries();
         AppendHeading($"Git Pull  ·  {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
         foreach (var p in selected) p.GitOutputLines.Clear();
         foreach (var p in Projects) p.GitStatus = GitStatus.Idle;
-
-        _cts?.Dispose();
-        _cts = new CancellationTokenSource();
-        _ = RunElapsedTimerAsync(_cts.Token);
 
         // 按 git 仓库根目录分组，每组一个节点
         var gitNodeType = _nodeTypes.Get(GitNodeType.TypeId)
@@ -1139,6 +1211,12 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
             }
         ]);
 
+        // 标志与 CTS 放在建节点之后：缺插件时不至于让界面永久处于"运行中"
+        IsGitRunning = true;
+        _cts?.Dispose();
+        _cts = new CancellationTokenSource();
+        _ = RunElapsedTimerAsync(_cts.Token);
+
         try
         {
             await _pipelineExecutor.RunAsync(definition, AppendOutput, _cts.Token);
@@ -1172,17 +1250,12 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
             return;
         }
 
-        IsGitRunning = true;
         var startedAt = DateTime.Now;
         lock (_outputLinesLock) OutputLines.Clear();
         ClearSummaries();
         AppendHeading($"Git Fetch  ·  {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
         foreach (var p in selected) p.GitOutputLines.Clear();
         foreach (var p in Projects) p.GitStatus = GitStatus.Idle;
-
-        _cts?.Dispose();
-        _cts = new CancellationTokenSource();
-        _ = RunElapsedTimerAsync(_cts.Token);
 
         var gitNodeType = _nodeTypes.Get(GitNodeType.TypeId)
             ?? throw new InvalidOperationException($"节点类型 '{GitNodeType.TypeId}' 未注册。");
@@ -1222,6 +1295,12 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
                 MaxParallelism = GitMaxParallelism
             }
         ]);
+
+        // 标志与 CTS 放在建节点之后：缺插件时不至于让界面永久处于"运行中"
+        IsGitRunning = true;
+        _cts?.Dispose();
+        _cts = new CancellationTokenSource();
+        _ = RunElapsedTimerAsync(_cts.Token);
 
         try
         {
@@ -1274,10 +1353,7 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
     {
         lock (_summaryEntriesLock)
             SummaryEntries.Clear();
-        _activeTasks.Clear();
         _activeSteps.Clear();
-        _currentRun = null;
-        _currentPhase = null;
     }
 
     private async Task RunElapsedTimerAsync(CancellationToken ct)
@@ -1332,7 +1408,7 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
             WireScriptAutoSave(item);
             WireVersionLoad(item);
             var detailVM = new ProjectDetailViewModel(item);
-            _projectDetails[item.Name] = detailVM;
+            _projectDetails[item] = detailVM;
             Projects.Add(item);
         }
         RefreshGlobalConfigurations();
@@ -1491,7 +1567,11 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
 
     private void OnProjectPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(ProjectItem.DoBuild) or nameof(ProjectItem.DoRebuild))
+        if (_suppressProjectSave) return;
+
+        // 勾选与单工程配置此前不落盘：只改 ☑ / Configuration 后重启会全部回退
+        if (e.PropertyName is nameof(ProjectItem.DoBuild) or nameof(ProjectItem.DoRebuild)
+            or nameof(ProjectItem.SelectedConfiguration) or nameof(ProjectItem.IsSelected))
             SaveProjects();
     }
 
@@ -1506,17 +1586,17 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         var project = SelectedProject;
         if (project == null) return;
 
-        if (_openDetailWindows.TryGetValue(project.Name, out var existing) && existing.IsLoaded)
+        if (_openDetailWindows.TryGetValue(project, out var existing) && existing.IsLoaded)
         {
             existing.Activate();
             return;
         }
 
-        if (!_projectDetails.TryGetValue(project.Name, out var detailVM)) return;
+        if (!_projectDetails.TryGetValue(project, out var detailVM)) return;
 
         var win = new ProjectDetailWindow { DataContext = detailVM };
-        win.Closed += (_, _) => _openDetailWindows.Remove(project.Name);
-        _openDetailWindows[project.Name] = win;
+        win.Closed += (_, _) => _openDetailWindows.Remove(project);
+        _openDetailWindows[project] = win;
         win.Show();
     }
 
@@ -1524,13 +1604,11 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
 
     RunSummary IPipelineSummaryCallback.OnRunBegin(string runLabel)
     {
-        _activeTasks.Clear();
         _activeSteps.Clear();
         var run = new RunSummary(++_runCounter, runLabel);
         BindingOperations.EnableCollectionSynchronization(run.Phases, _summaryEntriesLock);
         lock (_summaryEntriesLock)
             SummaryEntries.Add(run);
-        _currentRun = run;
         run.Start();
         return run;
     }
@@ -1541,7 +1619,6 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         BindingOperations.EnableCollectionSynchronization(phase.Tasks, _summaryEntriesLock);
         lock (_summaryEntriesLock)
             run.Phases.Add(phase);
-        _currentPhase = phase;
         return phase;
     }
 
@@ -1559,7 +1636,6 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         }
         lock (_summaryEntriesLock)
             phase.Tasks.Add(task);
-        _activeTasks[nodeName] = task;
         return task;
     }
 
@@ -1590,7 +1666,6 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
     {
         foreach (var s in task.Steps.Where(s => s.Status == OperationStatus.Pending).ToList())
         { _activeSteps.TryRemove((task, s.StepName), out _); s.Skip(); }
-        _activeTasks.TryRemove(task.TaskLabel, out _);
         task.Complete(success);
     }
 
@@ -1604,7 +1679,6 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
                 if (s.Status == OperationStatus.Pending) s.Skip(); else s.Cancel();
             }
         }
-        _activeTasks.TryRemove(task.TaskLabel, out _);
         task.Cancel();
     }
 
@@ -1612,7 +1686,6 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
     {
         foreach (var s in task.Steps.Where(s => s.Status == OperationStatus.Pending).ToList())
         { _activeSteps.TryRemove((task, s.StepName), out _); s.Skip(); }
-        _activeTasks.TryRemove(task.TaskLabel, out _);
         task.Skip(reason);
     }
 

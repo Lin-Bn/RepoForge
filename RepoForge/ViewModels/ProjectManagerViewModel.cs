@@ -22,6 +22,8 @@ public class ProjectManagerItemViewModel : ViewModelBase
     private string _templateFilePath = "";
     private string _templateOutputFile = "";
     private string _templateContent = "";
+    private string _initialTemplateFilePath = "";
+    private string _initialTemplateOutputFile = "";
     private bool _suppressTemplateDirty;
     private bool _templateContentDirty;
 
@@ -98,6 +100,14 @@ public class ProjectManagerItemViewModel : ViewModelBase
     /// <summary>最近一次保存模板失败的原因；成功或未改动时为 <c>null</c>。</summary>
     public string? LastError { get; private set; }
 
+    /// <summary>模板内容是否被用户改动过。</summary>
+    internal bool HasTemplateEdits => _templateContentDirty;
+
+    /// <summary>模板路径 / 输出路径是否被用户改动过。</summary>
+    internal bool HasProfileEdits =>
+        !string.Equals(_templateFilePath, _initialTemplateFilePath, StringComparison.Ordinal) ||
+        !string.Equals(_templateOutputFile, _initialTemplateOutputFile, StringComparison.Ordinal);
+
     public ICommand BrowseTemplateFileCommand { get; }
     public ICommand BrowseTemplateOutputCommand { get; }
 
@@ -131,6 +141,8 @@ public class ProjectManagerItemViewModel : ViewModelBase
         var profile = TemplateProfileService.Load(ProfileRoot);
         _templateFilePath = profile.FilePath;
         _templateOutputFile = profile.OutputFile;
+        _initialTemplateFilePath = _templateFilePath;
+        _initialTemplateOutputFile = _templateOutputFile;
         ReloadTemplateContent();
 
         BrowseTemplateFileCommand = new RelayCommand(BrowseTemplateFile);
@@ -139,7 +151,9 @@ public class ProjectManagerItemViewModel : ViewModelBase
 
     private void AddScript()
     {
-        var entry = new ScriptEntry { ScriptPath = _projectDirectory };
+        // 不要默认指向工程目录：目录会被当成可执行文件启动，必然失败。
+        // 留空让用户选择脚本文件；空的脚本路径不会进入 Scripts 阶段。
+        var entry = new ScriptEntry { ScriptPath = string.Empty };
         var vm = new ScriptEntryViewModel(entry, AvailableConfigurations, _projectDirectory);
         Scripts.Add(vm);
         SelectedScript = vm;
@@ -429,10 +443,10 @@ public class ProjectManagerViewModel : ViewModelBase
 
     private bool WouldCreateCycle(string from, string to)
     {
-        var depMap = Projects.ToDictionary(
-            p => p.Name,
-            p => p.Dependencies.ToList(),
-            StringComparer.OrdinalIgnoreCase);
+        // 允许同名工程（不同目录）：按名字分组，避免 ToDictionary 直接抛异常
+        var depMap = Projects
+            .GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().Dependencies.ToList(), StringComparer.OrdinalIgnoreCase);
 
         var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var stack = new Stack<string>();
@@ -490,22 +504,34 @@ public class ProjectManagerViewModel : ViewModelBase
     /// </summary>
     public void SaveProfiles()
     {
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var errors = new List<string>();
-        foreach (var p in Projects)
+
+        // 同一仓库可能承载多个工程：profile 与模板内容都按仓库分组处理，
+        // 不能因为"这个仓库已经处理过"就跳过其它工程里用户改过的内容。
+        foreach (var group in Projects.GroupBy(p => p.ProfileRoot, StringComparer.OrdinalIgnoreCase))
         {
-            if (!seen.Add(p.ProfileRoot)) continue;
-            try
+            var items = group.ToList();
+            // 以"真正改过"的工程为准（多个工程共享同一模板文件时，避免用未编辑的旧内容覆盖）
+            var owner = items.FirstOrDefault(p => p.HasProfileEdits || p.HasTemplateEdits) ?? items[0];
+
+            if (owner.HasProfileEdits)
             {
-                TemplateProfileService.Save(p.ProfileRoot, p.ToTemplateProfile());
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                errors.Add($"无法保存 {p.ProfileRoot} 的版本模板配置：{ex.Message}");
+                try
+                {
+                    TemplateProfileService.Save(group.Key, owner.ToTemplateProfile());
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    errors.Add($"无法保存 {group.Key} 的版本模板配置：{ex.Message}");
+                }
             }
 
-            p.SaveTemplateContent();
-            if (p.LastError != null) errors.Add(p.LastError);
+            // 每个工程都尝试保存；只有改过的才会真正写盘（SaveTemplateContent 内部判断 dirty）
+            foreach (var item in items)
+            {
+                item.SaveTemplateContent();
+                if (item.LastError != null) errors.Add(item.LastError);
+            }
         }
 
         LastError = errors.Count > 0 ? string.Join("；", errors) : null;
