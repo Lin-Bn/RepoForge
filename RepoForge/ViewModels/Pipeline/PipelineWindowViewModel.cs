@@ -60,6 +60,9 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
         _pluginLoader.Register(new GitPlugin());
         _pluginLoader.Register(new ScriptPlugin());
         _pluginLoader.Register(new VersionPlugin());
+        // 与主窗口保持一致：编辑器也扫描 plugins\，否则含外部节点类型的模板在编辑器里会被当成"未知节点"
+        _pluginLoader.LoadFromDirectory(
+            System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "plugins"));
         _pipelineExecutor = new PipelineExecutor(this);
         _nodeTypes = new NodeTypeCatalog(_pluginLoader.NodeTypes);
         Canvas.SetNodeTypes(_nodeTypes);
@@ -177,7 +180,12 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
                     if (node != null) nodes.Add(node);
                 }
                 if (nodes.Count > 0)
-                    pipelineStages.Add(new PipelineStage($"Stage {pipelineStages.Count + 1}", nodes));
+                    pipelineStages.Add(new PipelineStage($"Stage {pipelineStages.Count + 1}", nodes)
+                    {
+                        ExecutionMode = Canvas.ExecutionMode,
+                        MaxParallelism = Canvas.MaxParallelism,
+                        ContinueOnFailure = Canvas.ContinueOnFailure
+                    });
             }
 
             if (pipelineStages.Count == 0)
@@ -360,12 +368,16 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
     /// <summary>正在执行的节点对应的画布模型（按 TaskSummary 实例索引，重名不冲突）。</summary>
     private readonly System.Collections.Concurrent.ConcurrentDictionary<TaskSummary, PipelineNodeModel> _modelOfTask = new();
 
+    /// <summary>已建出的步骤（按任务 + 步骤名索引），供 OnStepStatus 精确更新。</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(TaskSummary Task, string StepName), StepSummary> _activeSteps = [];
+
     private int _runCounter;
 
     private void ClearSummaries()
     {
         lock (_summaryLock) SummaryEntries.Clear();
         _modelOfTask.Clear();
+        _activeSteps.Clear();
         _currentRun = null;
         _currentPhase = null;
     }
@@ -395,7 +407,12 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
     {
         var model = _modelOfNode.TryGetValue(node, out var m) ? m : FindCanvasNodeByName(node.Name);
         var task = new TaskSummary(model?.DisplayName ?? node.Name, operationType);
-        foreach (var sn in stepNames) task.Steps.Add(new StepSummary(sn));
+        foreach (var sn in stepNames)
+        {
+            var step = new StepSummary(sn);
+            task.Steps.Add(step);
+            _activeSteps[(task, sn)] = step;
+        }
         lock (_summaryLock) phase.Tasks.Add(task);
         if (model != null) _modelOfTask[task] = model;
 
@@ -404,10 +421,32 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
         return task;
     }
 
-    void IPipelineSummaryCallback.OnStepStatus(TaskSummary task, string stepName, OperationStatus status) { }
+    void IPipelineSummaryCallback.OnStepStatus(TaskSummary task, string stepName, OperationStatus status)
+    {
+        var key = (task, stepName);
+        switch (status)
+        {
+            case OperationStatus.Running:
+                if (_activeSteps.TryGetValue(key, out var running)) running.Start();
+                break;
+            case OperationStatus.Succeeded:
+                if (_activeSteps.TryRemove(key, out var ok)) ok.Complete(true);
+                break;
+            case OperationStatus.Failed:
+                if (_activeSteps.TryRemove(key, out var failed)) failed.Complete(false);
+                break;
+            case OperationStatus.Cancelled:
+                if (_activeSteps.TryRemove(key, out var cancelled)) cancelled.Cancel();
+                break;
+            case OperationStatus.Skipped:
+                if (_activeSteps.TryRemove(key, out var skipped)) skipped.Skip();
+                break;
+        }
+    }
 
     void IPipelineSummaryCallback.OnNodeComplete(TaskSummary task, bool success)
     {
+        SettleSteps(task, success);
         var model = TakeModel(task);
         task.Complete(success);
         SetCanvasRunState(model, isRunning: false, runSuccess: success);
@@ -415,6 +454,7 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
 
     void IPipelineSummaryCallback.OnNodeCancel(TaskSummary task)
     {
+        SettleSteps(task, success: null);
         var model = TakeModel(task);
         task.Cancel();
         // 取消不是失败：保持中性色，也不计入失败数
@@ -423,10 +463,32 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
 
     void IPipelineSummaryCallback.OnNodeSkip(TaskSummary task, string? reason)
     {
+        SettleSteps(task, success: false);
         var model = TakeModel(task);
         task.Skip(reason);
         // 跳过的节点根本没执行 → 不能画成失败（否则前序失败会把后续节点全部染红并虚增失败数）
         SetCanvasRunState(model, isRunning: false, runSuccess: null);
+    }
+
+    /// <summary>
+    /// 收尾：节点没上报状态的步骤不能永远停在 Pending/Running。
+    /// <paramref name="success"/> 为 null 表示取消（Running → Cancelled）。
+    /// </summary>
+    private void SettleSteps(TaskSummary task, bool? success)
+    {
+        foreach (var step in task.Steps.ToList())
+        {
+            if (step.Status == OperationStatus.Pending)
+            {
+                _activeSteps.TryRemove((task, step.StepName), out _);
+                step.Skip();
+            }
+            else if (step.Status == OperationStatus.Running)
+            {
+                _activeSteps.TryRemove((task, step.StepName), out _);
+                if (success is { } ok) step.Complete(ok); else step.Cancel();
+            }
+        }
     }
 
     /// <summary>取出该任务对应的画布模型并清掉记录；取不到时退回按名字匹配。</summary>

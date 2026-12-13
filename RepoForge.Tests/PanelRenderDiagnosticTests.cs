@@ -248,4 +248,19 @@ public class PanelRenderDiagnosticTests
             Assert.AreEqual("minor", bump.Strategy, "Strategy 被绑定写回破坏。");
         });
     }
+
+    [TestMethod]
+    public void PipelineEditorWindow_RendersWithRunSettingsAndSummaryTab()
+    {
+        // 编辑器窗口的 XAML 只在打开窗口时才会被解析 —— 这里真实加载一次，
+        // 防止工具栏新控件 / Summary 标签页里的绑定或资源键把窗口打不开。
+        RunOnSta(() =>
+        {
+            var window = new RepoForge.Views.Pipeline.PipelineWindow();
+            window.ShowActivated = false;
+            window.Show();
+            window.UpdateLayout();
+            window.Close();
+        });
+    }
 }

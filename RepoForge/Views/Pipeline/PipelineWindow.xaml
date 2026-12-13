@@ -4,12 +4,13 @@
         xmlns:local="clr-namespace:RepoForge.Views.Pipeline"
         xmlns:model="clr-namespace:RepoForge.Models"
         xmlns:pipeline="clr-namespace:RepoForge.Models.Pipeline"
+        xmlns:rootvm="clr-namespace:RepoForge.ViewModels"
         xmlns:vm="clr-namespace:RepoForge.ViewModels.Pipeline"
         Title="Pipeline Editor"
         Width="1100" Height="700"
         MinWidth="800" MinHeight="500"
         WindowStartupLocation="CenterOwner"
-        Icon="/Assets/AppIcon.ico">
+        Icon="pack://application:,,,/RepoForge;component/Assets/AppIcon.ico">
 
     <Window.Resources>
         <SolidColorBrush x:Key="ToolboxBuild" Color="#C8E6C9"/>
@@ -17,6 +18,8 @@
         <SolidColorBrush x:Key="ToolboxGitFetch" Color="#90CAF9"/>
         <SolidColorBrush x:Key="ToolboxScript" Color="#FFE0B2"/>
         <SolidColorBrush x:Key="ToolboxVersion" Color="#E1BEE7"/>
+        <rootvm:StageExecutionModeConverter x:Key="ExecModeConverter"/>
+        <rootvm:ParallelBoundedVisibilityConverter x:Key="ParallelBoundedVisibility"/>
     </Window.Resources>
 
     <DockPanel>
@@ -35,6 +38,30 @@
             <Button Command="{Binding LoadCommand}" Padding="8,3">
                 <TextBlock Text="📂 Load"/>
             </Button>
+            <Separator/>
+            <TextBlock Text="Mode:" VerticalAlignment="Center" Margin="4,0,4,0" Foreground="#555"/>
+            <ComboBox ItemsSource="{Binding Canvas.AvailableExecutionModes}"
+                      SelectedItem="{Binding Canvas.ExecutionMode}"
+                      Width="140" VerticalAlignment="Center"
+                      ToolTip="每个拓扑层的执行模式（随模板保存）">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding Converter={StaticResource ExecModeConverter}}"/>
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+            <StackPanel Orientation="Horizontal"
+                        Visibility="{Binding Canvas.ExecutionMode, Converter={StaticResource ParallelBoundedVisibility}}"
+                        VerticalAlignment="Center" Margin="4,0,0,0">
+                <TextBlock Text="×" VerticalAlignment="Center" Margin="0,0,3,0" Foreground="#555"/>
+                <TextBox Text="{Binding Canvas.MaxParallelism, UpdateSourceTrigger=PropertyChanged}"
+                         Width="36" VerticalAlignment="Center" TextAlignment="Center" Padding="3,2"
+                         ToolTip="Parallel (limited) 的最大并发数"/>
+            </StackPanel>
+            <CheckBox Content="Continue on failure"
+                      IsChecked="{Binding Canvas.ContinueOnFailure}"
+                      VerticalAlignment="Center" Margin="8,0,0,0"
+                      ToolTip="某节点失败后是否继续执行同层其余节点（无界 Parallel 下只能拦住尚未启动的节点）"/>
             <Separator/>
             <Button Command="{Binding ClearOutputCommand}" Padding="8,3">
                 <TextBlock Text="🗑 Clear Log"/>
@@ -125,20 +152,84 @@
                           Height="4" Background="#DDD" HorizontalAlignment="Stretch"
                           ResizeDirection="Rows"/>
 
-            <!-- Bottom: Output log -->
-            <Border Grid.Column="0" Grid.Row="2" Grid.ColumnSpan="3"
-                    BorderBrush="#DDD" BorderThickness="0,1,0,0" Background="#1E1E1E">
-                <ListView ItemsSource="{Binding OutputLines}"
-                          Background="#1E1E1E" BorderThickness="0"
-                          Foreground="#D4D4D4" FontFamily="Consolas" FontSize="12"
-                          VirtualizingPanel.ScrollUnit="Pixel">
-                    <ListView.ItemTemplate>
-                        <DataTemplate DataType="{x:Type model:OutputLine}">
-                            <TextBlock Text="{Binding Text}" Padding="2,0"/>
-                        </DataTemplate>
-                    </ListView.ItemTemplate>
-                </ListView>
-            </Border>
+            <!-- Bottom: Output log + Summary tree -->
+            <TabControl Grid.Column="0" Grid.Row="2" Grid.ColumnSpan="3"
+                        BorderBrush="#DDD" BorderThickness="0,1,0,0">
+                <TabItem Header="Output">
+                    <ListView ItemsSource="{Binding OutputLines}"
+                              Background="#1E1E1E" BorderThickness="0"
+                              Foreground="#D4D4D4" FontFamily="Consolas" FontSize="12"
+                              VirtualizingPanel.ScrollUnit="Pixel">
+                        <ListView.ItemTemplate>
+                            <DataTemplate DataType="{x:Type model:OutputLine}">
+                                <TextBlock Text="{Binding Text}" Padding="2,0"/>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                </TabItem>
+
+                <TabItem Header="Summary">
+                    <TreeView ItemsSource="{Binding SummaryEntries}"
+                              BorderThickness="0" Background="#FAFAFA" FontSize="12">
+                        <TreeView.Resources>
+                            <Style TargetType="TreeViewItem">
+                                <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay, FallbackValue=True}"/>
+                                <Setter Property="Padding" Value="2,1"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Status}" Value="Pending">
+                                        <Setter Property="Foreground" Value="#9E9E9E"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Status}" Value="Succeeded">
+                                        <Setter Property="Foreground" Value="#2E7D32"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Status}" Value="Failed">
+                                        <Setter Property="Foreground" Value="#C62828"/>
+                                        <Setter Property="FontWeight" Value="SemiBold"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Status}" Value="Cancelled">
+                                        <Setter Property="Foreground" Value="#E65100"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Status}" Value="Skipped">
+                                        <Setter Property="Foreground" Value="#6A1B9A"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+
+                            <HierarchicalDataTemplate DataType="{x:Type model:RunSummary}" ItemsSource="{Binding Phases}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding StatusIcon}" Width="18" TextAlignment="Center"/>
+                                    <TextBlock Text="{Binding RunLabel}" FontWeight="SemiBold" Margin="2,0,8,0"/>
+                                    <TextBlock Text="{Binding ElapsedText}" Foreground="#888888" FontSize="11" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </HierarchicalDataTemplate>
+
+                            <HierarchicalDataTemplate DataType="{x:Type model:PhaseSummary}" ItemsSource="{Binding Tasks}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding StatusIcon}" Width="18" TextAlignment="Center"/>
+                                    <TextBlock Text="{Binding PhaseName}" FontWeight="Medium" Margin="2,0,8,0"/>
+                                    <TextBlock Text="{Binding ElapsedText}" Foreground="#888888" FontSize="11" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </HierarchicalDataTemplate>
+
+                            <HierarchicalDataTemplate DataType="{x:Type model:TaskSummary}" ItemsSource="{Binding Steps}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding StatusIcon}" Width="18" TextAlignment="Center"/>
+                                    <TextBlock Text="{Binding TaskLabel}" Margin="2,0,8,0"/>
+                                    <TextBlock Text="{Binding ElapsedText}" Foreground="#888888" FontSize="11" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </HierarchicalDataTemplate>
+
+                            <DataTemplate DataType="{x:Type model:StepSummary}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding StatusIcon}" Width="18" TextAlignment="Center" FontSize="11"/>
+                                    <TextBlock Text="{Binding StepName}" FontSize="11" Margin="2,0,8,0"/>
+                                    <TextBlock Text="{Binding ElapsedText}" Foreground="#888888" FontSize="10" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </TreeView.Resources>
+                    </TreeView>
+                </TabItem>
+            </TabControl>
         </Grid>
     </DockPanel>
 </Window>

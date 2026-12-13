@@ -5,7 +5,7 @@
         Width="360" SizeToContent="Height"
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False"
-        Icon="/Assets/AppIcon.ico"
+        Icon="pack://application:,,,/RepoForge;component/Assets/AppIcon.ico"
         ResizeMode="NoResize">
     <StackPanel Margin="28,24,28,20">
 

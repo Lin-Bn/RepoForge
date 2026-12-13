@@ -9,7 +9,7 @@
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
         Title="{Binding WindowTitle}"
-        Icon="/Assets/AppIcon.ico"
+        Icon="pack://application:,,,/RepoForge;component/Assets/AppIcon.ico"
         Height="750" Width="1200" MinHeight="400" MinWidth="600">
 
     <Window.Resources>
@@ -136,6 +136,9 @@
             <Separator/>
             <Button Command="{Binding OpenPipelineEditorCommand}" Padding="6,2" ToolTip="Open pipeline editor (visual node graph)">
                 <TextBlock Text="🔧 Pipeline"/>
+            </Button>
+            <Button Command="{Binding RunTemplateCommand}" Padding="6,2" ToolTip="载入并运行一个 .pipeline.json 模板（用当前工程集合作为运行时上下文）">
+                <TextBlock Text="▶ 模板"/>
             </Button>
             <Button Command="{Binding OpenRunHistoryCommand}" Padding="6,2" ToolTip="View past run history">
                 <TextBlock Text="📋 History"/>

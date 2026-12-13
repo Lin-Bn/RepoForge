@@ -25,9 +25,38 @@ public class PipelineCanvasViewModel : ViewModelBase
     private double _viewportY;
     private double _zoom = 1.0;
     private string _templateName = string.Empty;
+    private StageExecutionMode _executionMode = StageExecutionMode.Sequential;
+    private int _maxParallelism = 4;
+    private bool _continueOnFailure;
 
     public ObservableCollection<PipelineNodeModel> Nodes { get; } = [];
     public ObservableCollection<PipelineEdgeModel> Edges { get; } = [];
+
+    // ── 模板级执行设置（随模板保存/载入） ──────────────────────────────────
+
+    /// <summary>每个拓扑层的执行模式。默认串行（与历史行为一致）。</summary>
+    public StageExecutionMode ExecutionMode
+    {
+        get => _executionMode;
+        set => SetField(ref _executionMode, value);
+    }
+
+    /// <summary>ParallelBounded 时的最大并发数。</summary>
+    public int MaxParallelism
+    {
+        get => _maxParallelism;
+        set => SetField(ref _maxParallelism, value > 0 ? value : 1);
+    }
+
+    /// <summary>某节点失败后是否继续执行同层其余节点。</summary>
+    public bool ContinueOnFailure
+    {
+        get => _continueOnFailure;
+        set => SetField(ref _continueOnFailure, value);
+    }
+
+    public IReadOnlyList<StageExecutionMode> AvailableExecutionModes { get; } =
+        [StageExecutionMode.Sequential, StageExecutionMode.Parallel, StageExecutionMode.ParallelBounded];
 
     public PipelineNodeModel? SelectedNode
     {
@@ -336,7 +365,10 @@ public class PipelineCanvasViewModel : ViewModelBase
             ViewportX = ViewportX,
             ViewportY = ViewportY,
             ViewportZoom = Zoom,
-            TemplateName = TemplateName
+            TemplateName = TemplateName,
+            ExecutionMode = ExecutionMode,
+            MaxParallelism = MaxParallelism,
+            ContinueOnFailure = ContinueOnFailure
         };
     }
 
@@ -349,6 +381,9 @@ public class PipelineCanvasViewModel : ViewModelBase
         ViewportY = model.ViewportY;
         Zoom = model.ViewportZoom;
         TemplateName = model.TemplateName;
+        ExecutionMode = model.ExecutionMode;
+        MaxParallelism = model.MaxParallelism;
+        ContinueOnFailure = model.ContinueOnFailure;
 
         // 旧模板（扁平字段、无 Config）自动升级为 Config 驱动；未迁移的 Kind 保持原样
         LegacyNodeUpgrader.UpgradeAll(Nodes, _nodeTypes);

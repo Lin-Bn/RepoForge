@@ -1,0 +1,167 @@
+using System.IO;
+using System.Text.Json;
+using RepoForge.Models.Pipeline;
+using RepoForge.Pipeline;
+using RepoForge.Plugins.Version;
+using RepoForge.Services;
+using RepoForge.ViewModels;
+using RepoForge.ViewModels.Pipeline;
+
+namespace RepoForge.Tests;
+
+/// <summary>
+/// 模板级能力：执行设置随模板保存/载入，以及主窗口「运行模板」的端到端执行。
+/// </summary>
+[TestClass]
+public class PipelineTemplateRunTests
+{
+    private readonly List<string> _tempDirs = [];
+
+    private string NewTempDir()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "repoforge-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        _tempDirs.Add(dir);
+        return dir;
+    }
+
+    [TestCleanup]
+    public void Cleanup()
+    {
+        foreach (var dir in _tempDirs)
+        {
+            try { Directory.Delete(dir, recursive: true); } catch { /* 清理失败不影响结论 */ }
+        }
+        _tempDirs.Clear();
+    }
+
+    private static NodeTypeCatalog Catalog() => new([new VersionSaveNodeType()]);
+
+    // ── 模板级执行设置 ──────────────────────────────────────────────────────
+
+    [TestMethod]
+    public void RunSettings_RoundTripThroughTemplateJson()
+    {
+        var canvas = new PipelineCanvasViewModel();
+        canvas.SetNodeTypes(Catalog());
+        canvas.ExecutionMode = StageExecutionMode.ParallelBounded;
+        canvas.MaxParallelism = 3;
+        canvas.ContinueOnFailure = true;
+
+        var json = canvas.SerializeToJson();
+
+        var reloaded = new PipelineCanvasViewModel();
+        reloaded.SetNodeTypes(Catalog());
+        reloaded.DeserializeFromJson(json);
+
+        Assert.AreEqual(StageExecutionMode.ParallelBounded, reloaded.ExecutionMode);
+        Assert.AreEqual(3, reloaded.MaxParallelism);
+        Assert.IsTrue(reloaded.ContinueOnFailure);
+    }
+
+    [TestMethod]
+    public void RunSettings_MissingInOldTemplate_FallBackToSequential()
+    {
+        var canvas = new PipelineCanvasViewModel();
+        canvas.SetNodeTypes(Catalog());
+
+        // 旧模板没有这三个字段
+        canvas.DeserializeFromJson("""{ "Nodes": [], "Edges": [] }""");
+
+        Assert.AreEqual(StageExecutionMode.Sequential, canvas.ExecutionMode, "旧模板应保持历史行为（串行）。");
+        Assert.AreEqual(4, canvas.MaxParallelism);
+        Assert.IsFalse(canvas.ContinueOnFailure);
+    }
+
+    // ── 主窗口「运行模板」 ──────────────────────────────────────────────────
+
+    private static string WriteVersionTemplate(string templatePath, string versionFile)
+    {
+        var canvas = new PipelineCanvasViewModel();
+        canvas.SetNodeTypes(Catalog());
+        var node = canvas.AddNode(PipelineNodeKind.VersionSave, 0, 0);
+        var config = (VersionSaveNodeConfig)node.Config!;
+        config.VersionFilePath = versionFile;
+        config.Major = 1;
+        config.Minor = 2;
+        config.Patch = 3;
+
+        File.WriteAllText(templatePath, canvas.SerializeToJson());
+        return templatePath;
+    }
+
+    [TestMethod]
+    public async Task RunTemplateFile_ExecutesVersionSaveNode()
+    {
+        var root = NewTempDir();
+        var versionFile = Path.Combine(root, "version.h");
+        File.WriteAllText(versionFile, "{{ '0.0.0' }}");
+        var template = WriteVersionTemplate(Path.Combine(root, "save.pipeline.json"), versionFile);
+
+        using var vm = new MainViewModel(new WorkspaceService(root, NewTempDir()));
+
+        var ok = await vm.RunTemplateFileAsync(template);
+
+        Assert.IsTrue(ok, string.Join(" | ", vm.OutputLines.Select(l => l.Text)));
+        Assert.AreEqual("1.2.3", File.ReadAllText(versionFile).Trim(),
+            "模板运行应把版本写入目标文件。");
+    }
+
+    [TestMethod]
+    public async Task RunTemplateFile_CyclicTemplate_IsRejectedWithoutExecuting()
+    {
+        var root = NewTempDir();
+        var versionFile = Path.Combine(root, "version.h");
+        File.WriteAllText(versionFile, "{{ '0.0.0' }}");
+
+        var canvas = new PipelineCanvasViewModel();
+        canvas.SetNodeTypes(Catalog());
+        var a = canvas.AddNode(PipelineNodeKind.VersionSave, 0, 0);
+        var b = canvas.AddNode(PipelineNodeKind.VersionSave, 200, 0);
+
+        // Connect 会拒绝成环，这里直接构造两条边的模型来模拟"损坏的模板"
+        var model = canvas.ToModel();
+        model.Edges.Add(new PipelineEdgeModel { SourceNodeId = a.Id, TargetNodeId = b.Id });
+        model.Edges.Add(new PipelineEdgeModel { SourceNodeId = b.Id, TargetNodeId = a.Id });
+        var template = Path.Combine(root, "cycle.pipeline.json");
+        File.WriteAllText(template, JsonSerializer.Serialize(model));
+
+        using var vm = new MainViewModel(new WorkspaceService(root, NewTempDir()));
+
+        var ok = await vm.RunTemplateFileAsync(template);
+
+        Assert.IsFalse(ok);
+        Assert.IsTrue(vm.OutputLines.Any(l => l.Text.Contains("循环依赖")),
+            "应明确拒绝成环模板，而不是按错误顺序执行。");
+    }
+
+    [TestMethod]
+    public async Task RunTemplateFile_NodeWithoutConfig_IsSkippedWithWarning()
+    {
+        var root = NewTempDir();
+        var template = Path.Combine(root, "empty.pipeline.json");
+        File.WriteAllText(template, """
+            {
+              "Nodes": [
+                {
+                  "Id": "aaaa", "Kind": 8, "DisplayName": "Save", "X": 0, "Y": 0,
+                  "Config": {
+                    "$type": "VersionSave",
+                    "NodeTypeId": "NotRegistered",
+                    "VersionFilePath": "C:\\repo\\version.h"
+                  }
+                }
+              ],
+              "Edges": []
+            }
+            """);
+
+        using var vm = new MainViewModel(new WorkspaceService(root, NewTempDir()));
+
+        var ok = await vm.RunTemplateFileAsync(template);
+
+        Assert.IsFalse(ok, "没有可执行节点时不应报成功。");
+        Assert.IsTrue(vm.OutputLines.Any(l => l.Text.Contains("类型未注册")),
+            "应明确提示节点类型未注册，而不是静默什么都不做。");
+    }
+}

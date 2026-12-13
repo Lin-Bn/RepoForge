@@ -16,6 +16,7 @@ using RepoForge.Plugins.Version;
 using RepoForge.Services;
 using RepoForge.Views;
 using RepoForge.Views.Pipeline;
+using RepoForge.ViewModels.Pipeline;
 
 namespace RepoForge.ViewModels;
 
@@ -203,6 +204,7 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
     public ICommand OpenAboutCommand { get; }
     public ICommand OpenRunHistoryCommand { get; }
     public ICommand OpenPipelineEditorCommand { get; }
+    public ICommand RunTemplateCommand { get; }
     public ICommand NewWorkspaceCommand { get; }
     public ICommand RenameWorkspaceCommand { get; }
     public ICommand DeleteWorkspaceCommand { get; }
@@ -266,6 +268,7 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         OpenAboutCommand = new RelayCommand(OpenAbout);
         OpenRunHistoryCommand = new RelayCommand(OpenRunHistory);
         OpenPipelineEditorCommand = new RelayCommand(OpenPipelineEditor);
+        RunTemplateCommand = new AsyncRelayCommand(RunTemplateAsync, () => !IsOperationRunning);
         NewWorkspaceCommand = new RelayCommand(NewWorkspace, () => !IsOperationRunning);
         RenameWorkspaceCommand = new RelayCommand(RenameWorkspace,
             () => !IsOperationRunning && CurrentWorkspace != null);
@@ -300,6 +303,146 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         };
         win.ShowDialog();
     }
+
+    // ── 运行模板（主窗口入口） ──────────────────────────────────────────────
+
+    private async Task RunTemplateAsync()
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Run Pipeline Template",
+            Filter = "Pipeline templates (*.pipeline.json)|*.pipeline.json|All files (*.*)|*.*",
+            DefaultExt = ".pipeline.json",
+            InitialDirectory = _currentWorkspace != null && System.IO.Directory.Exists(_currentWorkspace.TemplatesDirectory)
+                ? _currentWorkspace.TemplatesDirectory
+                : string.Empty
+        };
+        if (dlg.ShowDialog() != true) return;
+
+        await RunTemplateFileAsync(dlg.FileName);
+    }
+
+    /// <summary>
+    /// 载入一个 <c>*.pipeline.json</c> 并直接执行——与编辑器「Run Pipeline」等价，
+    /// 但运行时上下文用主窗口的活对象（工程集合 / 分项目输出 / 版本仓库）。
+    /// 返回整条流水线是否全部成功。
+    /// </summary>
+    internal async Task<bool> RunTemplateFileAsync(string filePath)
+    {
+        if (IsOperationRunning)
+        {
+            AppendOutput("[WARN] 有任务正在运行，无法再运行模板。");
+            return false;
+        }
+
+        PipelineCanvasViewModel canvas;
+        try
+        {
+            canvas = new PipelineCanvasViewModel();
+            canvas.SetNodeTypes(_nodeTypes);
+            canvas.DeserializeFromJson(System.IO.File.ReadAllText(filePath));
+        }
+        catch (Exception ex)
+        {
+            AppendOutput($"[ERROR] 模板载入失败：{ex.Message}");
+            return false;
+        }
+
+        var stages = canvas.TopologicalStages(out var unordered);
+        if (unordered.Count > 0)
+        {
+            AppendOutput($"[ERROR] 模板存在循环依赖，涉及 {unordered.Count} 个节点："
+                         + string.Join("、", unordered.Select(n => n.DisplayName)));
+            return false;
+        }
+        if (stages.Count == 0)
+        {
+            AppendOutput("[INFO] 模板没有任何节点。");
+            return false;
+        }
+
+        var context = TemplateContext();
+        var pipelineStages = new List<PipelineStage>();
+        foreach (var stageNodes in stages)
+        {
+            var nodes = new List<IPipelineNode>();
+            foreach (var model in stageNodes)
+            {
+                var error = model.Validate();
+                if (error != null)
+                {
+                    AppendOutput($"[SKIP] {model.DisplayName} — {error}");
+                    continue;
+                }
+
+                var config = model.Config;
+                var type = config == null ? null : _nodeTypes.Get(config.NodeTypeId);
+                if (config == null || type == null)
+                {
+                    AppendOutput($"[SKIP] {model.DisplayName} — 节点缺少配置或类型未注册（插件未加载？）");
+                    continue;
+                }
+
+                nodes.Add(type.CreateNode(config, context));
+            }
+
+            if (nodes.Count > 0)
+                pipelineStages.Add(new PipelineStage($"Stage {pipelineStages.Count + 1}", nodes)
+                {
+                    ExecutionMode = canvas.ExecutionMode,
+                    MaxParallelism = canvas.MaxParallelism,
+                    ContinueOnFailure = canvas.ContinueOnFailure
+                });
+        }
+
+        if (pipelineStages.Count == 0)
+        {
+            AppendOutput("[WARN] 模板里没有可执行节点（检查必填参数）。");
+            return false;
+        }
+
+        var name = System.IO.Path.GetFileNameWithoutExtension(filePath);
+        var startedAt = DateTime.Now;
+        IsBuilding = true;
+        _cts?.Dispose();
+        _cts = new CancellationTokenSource();
+        lock (_outputLinesLock) OutputLines.Clear();
+        ClearSummaries();
+        AppendHeading($"Template · {System.IO.Path.GetFileName(filePath)}  ·  {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+
+        try
+        {
+            var definition = new PipelineDefinition($"Template: {name}", pipelineStages);
+            bool ok = await _pipelineExecutor.RunAsync(definition, AppendOutput, _cts.Token);
+
+            AppendOutput(new string('─', 60));
+            AppendOutput(ok ? "✔  Template complete." : "✘  Template finished with failures.");
+            AppendRunHistory($"Template: {name}", startedAt, [],
+                _cts.IsCancellationRequested ? "Cancelled" : ok ? "Success" : "Failed");
+            return ok;
+        }
+        finally
+        {
+            _cts?.Cancel();
+            _cts?.Dispose();
+            _cts = null;
+            IsBuilding = false;
+        }
+    }
+
+    /// <summary>
+    /// 模板运行时的建节点上下文：注入活工程对象与分项目输出，
+    /// 但**不**设置 OnProjectStatus —— 同一个回调无法同时正确映射 Build 与 Git 状态。
+    /// </summary>
+    private NodeCreationContext TemplateContext() => new()
+    {
+        OnOutput = AppendOutput,
+        OnProjectBuildOutput = AppendProjectBuildOutput,
+        OnProjectScriptOutput = AppendProjectScriptOutput,
+        OnProjectGitOutput = AppendProjectGitOutput,
+        Projects = [.. Projects],
+        Repos = VersionVM?.Repos.Select(r => r.Info).ToList() ?? []
+    };
 
     // ── 工作区管理 ──────────────────────────────────────────────────────────
 
@@ -1395,12 +1538,19 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
     private void RecordRunHistory(string operation, DateTime startedAt,
         IReadOnlyList<string> projectNames, int succeeded, int failed, bool cancelled = false)
     {
-        var elapsed = DateTime.Now - startedAt;
         // 取消的运行里 0 succeeded / 0 failed 是常态（节点被标为 Skipped/Cancelled），
         // 不能因为计数为 0 就当成成功。
         var status = cancelled ? "Cancelled"
             : failed > 0 ? (succeeded > 0 ? "Partial" : "Failed")
             : "Success";
+
+        AppendRunHistory(operation, startedAt, projectNames, status);
+    }
+
+    private void AppendRunHistory(string operation, DateTime startedAt,
+        IReadOnlyList<string> projectNames, string status)
+    {
+        var elapsed = DateTime.Now - startedAt;
         _runHistory.Append(new RunHistoryEntry
         {
             Operation    = operation,
