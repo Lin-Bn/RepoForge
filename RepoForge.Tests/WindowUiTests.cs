@@ -332,4 +332,33 @@ public class WindowUiTests
             window.Close();
         });
     }
+
+    [TestMethod]
+    public void MainWindowAndEditor_ShareThePluginHost()
+    {
+        WithTempDataRoot((_, _) => RunOnSta(() =>
+        {
+            var vm = new MainViewModel(new WorkspaceService());
+            var main = new MainWindow(vm);
+            main.ShowActivated = false;
+            main.Show();
+            main.UpdateLayout();
+
+            var editor = new RepoForge.Views.Pipeline.PipelineWindow();
+            editor.ShowActivated = false;
+            editor.Show();
+            editor.UpdateLayout();
+
+            var editorVm = (PipelineWindowViewModel)editor.DataContext;
+
+            Assert.AreSame(PluginHost.Shared.NodeTypes, vm.NodeTypes,
+                "主窗口应使用共享插件宿主。");
+            Assert.AreSame(PluginHost.Shared.NodeTypes, editorVm.NodeTypes,
+                "编辑器应使用共享插件宿主，而不是再建一套。");
+
+            editor.Close();
+            main.Close();
+            vm.Dispose();
+        }));
+    }
 }
