@@ -59,9 +59,7 @@
 
 ## P1
 
-| # | 现象 | 证据（文件:行号） | 影响 | 建议修法 |
-| --- | --- | --- | --- | --- |
-| P1-2 | 关闭主窗口时若有构建/脚本/git 在跑，会留下孤儿进程 | `MainWindow.xaml.cs:166-170`（Closing 只调 `Dispose`）、`MainViewModel.Dispose`（只 `Cancel` 不等待）、`BuildService.cs`/`ScriptService.cs`（Kill 依赖取消后的续体） | `msbuild.exe` / `git.exe` / 脚本在程序退出后继续运行，可能仍在写文件或推远端 | 运行中关闭时 `e.Cancel = true` 并提示确认，或同步等待流水线结束（带超时）再关 |
+当前没有已知 P1。关闭窗口的运行中确认已补齐（见 P2-8）。
 
 ---
 
@@ -71,6 +69,7 @@
 | --- | --- | --- | --- | --- |
 | P2-6 | 同名工程的依赖关系仍按名字匹配 | `MainViewModel.BuildAsync`（依赖名 → 工程映射）、`ProjectManagerViewModel.WouldCreateCycle` | 两个同名工程时依赖可能串到另一个工程；现在不会崩溃，但语义有歧义 | 依赖改为按路径/实例引用，或在新增工程时强制显示名唯一 |
 | P2-7 | 无改动的 Git 提交仍打印 “✔ Committed.” | `GitService.CommitAsync`（无 diff 时返回 true 并输出 skipping）、`VersionManagerViewModel`（true 一律打印 Committed） | 日志同时出现 “No staged changes” 与 “✔ Committed.”，用户误以为产生了提交 | `CommitAsync` 返回三态（Committed / NothingToCommit / Failed），调用方分别展示 |
+| P2-8 | 运行中确认退出后，外部进程仍可能来不及结束 | `MainWindow.xaml.cs`（Closing 已加确认；确认后 `Dispose` 只 `Cancel` 不等待）、`BuildService.cs`/`ScriptService.cs`（Kill 依赖取消后的续体） | 用户确认退出后 `msbuild.exe` / `git.exe` / 脚本仍可能是孤儿进程 | 在 Closing 中同步等待流水线结束（带超时）或显式终止子进程，再允许关闭 |
 
 ---
 
