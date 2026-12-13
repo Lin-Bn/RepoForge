@@ -45,20 +45,6 @@ public class BuildService
         Action<string> onOutput, CancellationToken cancellationToken = default)
         => RunMsBuildAsync(request.ToArguments(), onOutput, cancellationToken, request.TimeoutSeconds);
 
-    /// <summary>[兼容] 以 "配置|平台" 形式执行一次 MSBuild（旧调用点使用）。</summary>
-    public static Task<bool> BuildProjectAsync(string filePath, string configuration,
-        Action<string> onOutput, CancellationToken cancellationToken, bool rebuild = false)
-    {
-        var parts = configuration.Split('|');
-        return BuildProjectAsync(new MSBuildRequest
-        {
-            FilePath = filePath,
-            Configuration = parts[0].Trim(),
-            Platform = parts.Length > 1 ? parts[1].Trim() : "Any CPU",
-            Target = rebuild ? "Rebuild" : "Build"
-        }, onOutput, cancellationToken);
-    }
-
     private static async Task<bool> RunMsBuildAsync(string arguments, Action<string> onOutput,
         CancellationToken cancellationToken, int timeoutSeconds)
     {

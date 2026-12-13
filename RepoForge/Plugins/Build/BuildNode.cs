@@ -14,7 +14,6 @@ internal sealed class SingleProjectBuildNodeParams
     public required MSBuildRequest Request { get; init; }
 
     public Action<string, ProjectItem>? OnBuildOutput { get; init; }
-    public Action<string, ProjectItem>? OnScriptOutput { get; init; }
 }
 
 /// <summary>MSBuild 编译节点。仅编译单个项目，脚本通过 ScriptNode 连线执行。</summary>

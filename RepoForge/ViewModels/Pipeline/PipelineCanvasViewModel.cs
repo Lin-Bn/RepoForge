@@ -216,9 +216,6 @@ public class PipelineCanvasViewModel : ViewModelBase
 
     // ── Commands ──────────────────────────────────────────────────────────
 
-    public ICommand? DeleteSelectedNodeCommand { get; set; }
-    public ICommand? ClearCanvasCommand { get; set; }
-
     // ── Node operations ─────────────────────────────────────────────────────
 
     public PipelineNodeModel AddNode(PipelineNodeKind kind, double x, double y)

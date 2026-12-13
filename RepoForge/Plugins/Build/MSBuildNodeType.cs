@@ -301,7 +301,7 @@ public sealed class MSBuildNodeType : INodeType
                 TimeoutSeconds = cfg.TimeoutSeconds
             },
             OnBuildOutput = context.OnProjectBuildOutput,
-            OnScriptOutput = context.OnProjectScriptOutput
+            // 脚本输出由独立的 Script 节点负责；构建节点只转发构建输出
         });
     }
 

@@ -197,7 +197,6 @@ public static class VersionService
     /// <summary>
     /// Render the template with the current version numbers and write the result to the output file.
     /// Creates the output file (and any missing directories) if it does not exist.
-    /// Also applies version to all configured <see cref="TemplateProfile.Targets"/>.
     /// </summary>
     public static void SaveVersion(RepoVersionInfo info)
     {
