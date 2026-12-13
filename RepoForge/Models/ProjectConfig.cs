@@ -36,6 +36,9 @@ public class AppSettings
 
     /// <summary>运行前是否弹出确认表格；默认关闭（高频操作不应被确认打断）。</summary>
     public bool ConfirmBeforeRun { get; set; }
+
+    /// <summary>左侧工程列表是否展开每行的明细（构建方式 / 脚本勾选）；默认紧凑。</summary>
+    public bool ExpandProjectDetails { get; set; }
 }
 
 public class ProjectEntry

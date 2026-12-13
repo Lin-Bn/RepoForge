@@ -185,7 +185,7 @@
         <!-- Main content -->
         <Grid>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="270" MinWidth="160"/>
+                <ColumnDefinition Width="320" MinWidth="240"/>
                 <ColumnDefinition Width="5"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
@@ -220,6 +220,9 @@
                                         <MenuItem Header="全部重新构建" Command="{Binding SetAllRebuildCommand}"/>
                                     </MenuItem>
                                 </Menu>
+                                <ToggleButton Content="明细" IsChecked="{Binding ExpandProjectDetails}"
+                                              Padding="5,1" FontSize="10" Margin="4,0,0,0"
+                                              ToolTip="展开每一行的构建方式与脚本勾选；关闭则只看摘要"/>
                             </StackPanel>
                         </DockPanel>
 
@@ -275,6 +278,7 @@
                           SelectionMode="Single"
                           BorderThickness="0,0,1,0"
                           BorderBrush="#CCCCCC"
+                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                           MouseDoubleClick="OnProjectDoubleClick">
                     <ListView.ItemContainerStyle>
                         <Style TargetType="ListViewItem">
@@ -289,6 +293,7 @@
                                     <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <Grid.RowDefinitions>
@@ -340,7 +345,26 @@
                                         </Style>
                                     </TextBlock.Style>
                                 </TextBlock>
-                                <TextBlock Grid.Row="0" Grid.Column="3"
+                                <StackPanel Grid.Row="0" Grid.Column="3" Orientation="Horizontal"
+                                            VerticalAlignment="Center" Margin="4,0,0,0">
+                                    <TextBlock Text="{Binding BuildPlanSummary}" FontSize="9"
+                                               Foreground="#777777" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding ScriptSummary}" FontSize="9"
+                                               Foreground="#1565C0" Margin="5,0,0,0"
+                                               VerticalAlignment="Center">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Scripts.Count}" Value="0">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </StackPanel>
+                                <TextBlock Grid.Row="0" Grid.Column="4"
                                            VerticalAlignment="Center"
                                            FontSize="11"
                                            Margin="3,0,0,0"
@@ -377,8 +401,10 @@
                                         <Style TargetType="DockPanel">
                                             <Setter Property="Visibility" Value="Collapsed"/>
                                             <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsSelected}" Value="False">
-                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                <DataTrigger Binding="{Binding DataContext.ExpandProjectDetails,
+                                                                      RelativeSource={RelativeSource AncestorType=ListView}}"
+                                                             Value="True">
+                                                    <Setter Property="Visibility" Value="Visible"/>
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
@@ -456,10 +482,12 @@
                                         <Style TargetType="StackPanel">
                                             <Setter Property="Visibility" Value="Collapsed"/>
                                             <Style.Triggers>
-                                                <DataTrigger Binding="{Binding Scripts.Count}" Value="0">
-                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                <DataTrigger Binding="{Binding DataContext.ExpandProjectDetails,
+                                                                      RelativeSource={RelativeSource AncestorType=ListView}}"
+                                                             Value="True">
+                                                    <Setter Property="Visibility" Value="Visible"/>
                                                 </DataTrigger>
-                                                <DataTrigger Binding="{Binding IsSelected}" Value="False">
+                                                <DataTrigger Binding="{Binding Scripts.Count}" Value="0">
                                                     <Setter Property="Visibility" Value="Collapsed"/>
                                                 </DataTrigger>
                                             </Style.Triggers>

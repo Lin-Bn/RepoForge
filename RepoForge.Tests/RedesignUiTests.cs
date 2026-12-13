@@ -245,4 +245,71 @@ public class RedesignUiTests
         });
     }
 
+    [TestMethod]
+    public void ProjectList_CompactShowsPlanSummary_DetailToggleExpandsAllRows()
+    {
+        RunOnSta(() =>
+        {
+            var root = NewTempDir();
+            var legacy = Path.Combine(root, "legacy");
+            Directory.CreateDirectory(legacy);
+            var workspace = new WorkspaceService(root, legacy).ResolveStartupWorkspace();
+            new ProjectConfigService(workspace.Directory).Save(new ProjectConfig
+            {
+                Projects =
+                [
+                    new ProjectEntry
+                    {
+                        Name = "Alpha",
+                        FilePath = Path.Combine(root, "Alpha.csproj"),
+                        Scripts = [new ScriptEntry { Name = "after", ScriptPath = "after.cmd" }]
+                    },
+                    new ProjectEntry { Name = "Beta", FilePath = Path.Combine(root, "Beta.csproj") }
+                ]
+            });
+            File.WriteAllText(Path.Combine(root, "Alpha.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+            File.WriteAllText(Path.Combine(root, "Beta.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+
+            var vm = new MainViewModel(new WorkspaceService(root, legacy));
+            var window = new MainWindow(vm) { ShowActivated = false };
+            try
+            {
+                window.Show();
+                window.UpdateLayout();
+
+                var list = Descendants(window).OfType<ListView>()
+                    .First(lv => ReferenceEquals(lv.ItemsSource, vm.ProjectsView));
+                list.UpdateLayout();
+
+                Assert.IsFalse(vm.ExpandProjectDetails, "默认紧凑模式。");
+                Assert.IsTrue(Descendants(list).OfType<TextBlock>().Any(t => t.Text == "增量"),
+                    "紧凑行应直接显示构建方式摘要，不用点开详情。");
+                Assert.IsTrue(Descendants(list).OfType<TextBlock>().Any(t => t.Text == "脚本 1"),
+                    "紧凑行应显示脚本数量摘要。");
+
+                static int VisibleBuildToggles(DependencyObject root) =>
+                    Descendants(root).OfType<CheckBox>().Count(cb =>
+                        cb.IsVisible &&
+                        System.Windows.Data.BindingOperations.GetBinding(cb, ToggleButton.IsCheckedProperty)
+                            ?.Path?.Path == nameof(ProjectItem.DoBuild));
+
+                var compactCount = VisibleBuildToggles(window);
+                Assert.AreEqual(1, compactCount,
+                    "紧凑模式下只有右侧详情卡显示构建勾选，左侧行不重复。");
+
+                vm.ExpandProjectDetails = true;
+                window.UpdateLayout();
+                list.UpdateLayout();
+
+                Assert.AreEqual(3, VisibleBuildToggles(window),
+                    "打开「明细」后所有工程行都展开构建勾选（1 个详情 + 2 行），一眼看全。");
+            }
+            finally
+            {
+                if (window.IsLoaded) window.Close();
+                Cleanup(root);
+            }
+        });
+    }
+
 }

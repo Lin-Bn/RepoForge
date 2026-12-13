@@ -45,6 +45,7 @@ public class MainViewModel : ViewModelBase, IDisposable
     private int _gitTimeoutSeconds;
     private bool _autoMigrateDuplicateNames = true;
     private bool _confirmBeforeRun;
+    private bool _expandProjectDetails;
     private bool _suppressSettingsSave;
     private bool _suppressProjectSave;
     private bool _persistWarningShown;
@@ -108,6 +109,13 @@ public class MainViewModel : ViewModelBase, IDisposable
     {
         get => _confirmBeforeRun;
         set { if (SetField(ref _confirmBeforeRun, value)) SaveSettings(); }
+    }
+
+    /// <summary>左侧工程列表的“明细”模式：展开每行的构建方式与脚本勾选。</summary>
+    public bool ExpandProjectDetails
+    {
+        get => _expandProjectDetails;
+        set { if (SetField(ref _expandProjectDetails, value)) SaveSettings(); }
     }
 
     public string GlobalConfiguration
@@ -578,6 +586,7 @@ public class MainViewModel : ViewModelBase, IDisposable
         _gitTimeoutSeconds   = Math.Clamp(settings.GitTimeoutSeconds, 0, 3600);
         _autoMigrateDuplicateNames = settings.AutoMigrateDuplicateProjectNames;
         _confirmBeforeRun = settings.ConfirmBeforeRun;
+        _expandProjectDetails = settings.ExpandProjectDetails;
         // 历史设置里可能存了 null（旧版本的 Clear() 回写缺陷造成）—— 必须兜底，否则整个下拉会失去选中项
         _globalConfiguration = string.IsNullOrWhiteSpace(settings.GlobalConfiguration)
             ? "Debug"
@@ -590,6 +599,7 @@ public class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(GitMaxParallelism));
         OnPropertyChanged(nameof(GitTimeoutSeconds));
         OnPropertyChanged(nameof(ConfirmBeforeRun));
+        OnPropertyChanged(nameof(ExpandProjectDetails));
         OnPropertyChanged(nameof(GlobalConfiguration));
     }
 
@@ -1663,7 +1673,8 @@ public class MainViewModel : ViewModelBase, IDisposable
             GitMaxParallelism    = _gitMaxParallelism,
             GitTimeoutSeconds    = _gitTimeoutSeconds,
             AutoMigrateDuplicateProjectNames = _autoMigrateDuplicateNames,
-            ConfirmBeforeRun      = _confirmBeforeRun
+            ConfirmBeforeRun      = _confirmBeforeRun,
+            ExpandProjectDetails  = _expandProjectDetails
         });
         if (!saved) WarnPersistFailure();
     }

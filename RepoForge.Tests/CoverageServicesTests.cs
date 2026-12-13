@@ -803,7 +803,11 @@ public class CoverageServicesTests
         project.FilePath = projectFile;
 
         CollectionAssert.AreEqual(
-            new[] { nameof(ProjectItem.FilePath), nameof(ProjectItem.GitOnly), nameof(ProjectItem.DoBuild) },
+            new[]
+            {
+                nameof(ProjectItem.FilePath), nameof(ProjectItem.GitOnly),
+                nameof(ProjectItem.DoBuild), nameof(ProjectItem.BuildPlanSummary)
+            },
             changed.ToArray(),
             "改 FilePath 必须连带通知 GitOnly / DoBuild，否则界面上的构建复选框不会跟着变。");
         Assert.IsFalse(project.GitOnly, "文件真的存在时才不是 Git-only。");

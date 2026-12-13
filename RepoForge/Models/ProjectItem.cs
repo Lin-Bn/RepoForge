@@ -17,6 +17,11 @@ public class ProjectItem : INotifyPropertyChanged
     private bool _doBuild = true;
     private bool _doRebuild = false;
 
+    public ProjectItem()
+    {
+        Scripts.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ScriptSummary));
+    }
+
     public string Name
     {
         get => _name;
@@ -26,7 +31,14 @@ public class ProjectItem : INotifyPropertyChanged
     public string FilePath
     {
         get => _filePath;
-        set { _filePath = value; OnPropertyChanged(); OnPropertyChanged(nameof(GitOnly)); OnPropertyChanged(nameof(DoBuild)); }
+        set
+        {
+            _filePath = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(GitOnly));
+            OnPropertyChanged(nameof(DoBuild));
+            OnPropertyChanged(nameof(BuildPlanSummary));
+        }
     }
 
     public bool IsSelected
@@ -65,6 +77,7 @@ public class ProjectItem : INotifyPropertyChanged
             _doBuild = value;
             OnPropertyChanged();
             if (value) { _doRebuild = false; OnPropertyChanged(nameof(DoRebuild)); }
+            OnPropertyChanged(nameof(BuildPlanSummary));
         }
     }
 
@@ -77,8 +90,14 @@ public class ProjectItem : INotifyPropertyChanged
             _doRebuild = value;
             OnPropertyChanged();
             if (value) { _doBuild = false; OnPropertyChanged(nameof(DoBuild)); }
+            OnPropertyChanged(nameof(BuildPlanSummary));
         }
     }
+
+    /// <summary>紧凑行里显示的一句话构建计划（扫描用，不替代明细勾选）。</summary>
+    public string BuildPlanSummary => GitOnly ? "仅 Git" : DoRebuild ? "重建" : DoBuild ? "增量" : "跳过";
+
+    public string ScriptSummary => Scripts.Count == 0 ? string.Empty : $"脚本 {Scripts.Count}";
 
     public ObservableCollection<string> AvailableConfigurations { get; } = ["Debug|Any CPU", "Release|Any CPU"];
     public ObservableCollection<string> DependencyNames { get; } = [];
