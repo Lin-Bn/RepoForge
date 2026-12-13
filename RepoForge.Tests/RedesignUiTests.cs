@@ -102,6 +102,20 @@ public class RedesignUiTests
             Assert.IsTrue(
                 Descendants(window).OfType<TextBlock>().Any(t => t.Text.Contains("已选")),
                 "命令栏应显示「已选/总数」的范围摘要。");
+
+            Assert.IsNotNull(window.FindName("ProjectSearchBox") as TextBox,
+                "工程筛选框应放在它作用的左侧列表里，而不是顶部工具栏。");
+            Assert.IsTrue(
+                Descendants(window).OfType<TextBlock>().Any(t => t.Text == "搜索工程（名称/路径）"),
+                "筛选框应有明确的占位提示，避免用户不知道这个输入框干什么。");
+
+            var statusBar = window.FindName("RunStatusBar") as FrameworkElement;
+            Assert.IsNotNull(statusBar, "应有固定高度的底部状态栏。");
+            Assert.AreEqual(26d, statusBar!.Height, "状态栏高度固定，运行/提示出现时不会挤压主内容。");
+            Assert.AreEqual(Visibility.Visible, statusBar.Visibility, "空闲时状态栏也必须占位。");
+
+            Assert.IsTrue(window.OutputListBox.ActualWidth > 700,
+                "输出区应铺满右侧内容宽度，不能被空状态提示挤成窄条。");
         }
         finally
         {
@@ -161,4 +175,74 @@ public class RedesignUiTests
         }
         });
     }
+
+    [TestMethod]
+    public void DetailCard_ExposesBuildAndScriptToggles_WhileListRowsStayCompact()
+    {
+        RunOnSta(() =>
+        {
+        var root = NewTempDir();
+        var legacy = Path.Combine(root, "legacy");
+        Directory.CreateDirectory(legacy);
+        MainWindow? window = null;
+        try
+        {
+            var projectFile = Path.Combine(root, "App.csproj");
+            File.WriteAllText(projectFile, "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+            var workspace = new WorkspaceService(root, legacy).ResolveStartupWorkspace();
+            new ProjectConfigService(workspace.Directory).Save(new ProjectConfig
+            {
+                Projects =
+                [
+                    new ProjectEntry
+                    {
+                        Name = "App",
+                        FilePath = projectFile,
+                        DoBuild = true,
+                        Scripts =
+                        [
+                            new ScriptEntry { Name = "after", ScriptPath = Path.Combine(root, "after.cmd") }
+                        ]
+                    }
+                ]
+            });
+
+            var vm = new MainViewModel(new WorkspaceService(root, legacy));
+            window = new MainWindow(vm) { ShowActivated = false };
+            window.Show();
+            window.UpdateLayout();
+
+            static string? PathOf(CheckBox box, DependencyProperty property)
+                => System.Windows.Data.BindingOperations.GetBinding(box, property)?.Path?.Path;
+
+            var buildToggles = Descendants(window).OfType<CheckBox>()
+                .Where(cb => cb.IsVisible && PathOf(cb, ToggleButton.IsCheckedProperty)
+                    is nameof(ProjectItem.DoBuild) or nameof(ProjectItem.DoRebuild))
+                .ToList();
+            Assert.AreEqual(2, buildToggles.Count,
+                "构建/重新构建勾选应出现在右侧详情卡（选中工程），而不是塞进左侧行。");
+
+            var scriptToggle = Descendants(window).OfType<CheckBox>()
+                .FirstOrDefault(cb => cb.IsVisible && PathOf(cb, ToggleButton.IsCheckedProperty)
+                    == nameof(ScriptEntry.RunAfterBuild));
+            Assert.IsNotNull(scriptToggle, "脚本勾选应出现在详情卡里，便于逐项确认。");
+
+            var list = Descendants(window).OfType<ListView>()
+                .First(lv => ReferenceEquals(lv.ItemsSource, vm.ProjectsView));
+            list.UpdateLayout();
+            var container = list.ItemContainerGenerator.ContainerFromItem(vm.Projects[0]) as ListViewItem;
+            Assert.IsNotNull(container, "工程行应生成容器。");
+            Assert.IsFalse(Descendants(container!).OfType<CheckBox>()
+                    .Any(cb => cb.IsVisible &&
+                               PathOf(cb, ToggleButton.IsCheckedProperty) is nameof(ProjectItem.DoBuild) or nameof(ProjectItem.DoRebuild)),
+                "左侧行应保持紧凑，不再重复显示构建方式勾选。");
+        }
+        finally
+        {
+            if (window?.IsLoaded == true) window.Close();
+            Cleanup(root);
+        }
+        });
+    }
+
 }

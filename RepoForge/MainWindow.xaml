@@ -59,17 +59,7 @@
                             <MenuItem Header="删除当前工作区…" Command="{Binding DeleteWorkspaceCommand}"/>
                         </MenuItem>
                     </Menu>
-                    <Border Background="#E8F1FB" CornerRadius="9" Padding="8,2" Margin="10,0,0,0"
-                            VerticalAlignment="Center" ToolTip="批量操作（构建/同步/发布）的作用范围">
-                        <TextBlock Text="{Binding FilteredProjectsSummary}" FontSize="11"
-                                   Foreground="#1565C0"/>
-                    </Border>
                 </StackPanel>
-
-                <TextBox Grid.Column="1" Margin="10,0" MinWidth="120" VerticalAlignment="Center"
-                         Text="{Binding ProjectFilter, UpdateSourceTrigger=PropertyChanged}"
-                         ToolTip="按名称或路径筛选左侧工程；筛选不会改变批量操作的范围"
-                         Padding="6,4"/>
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0">
                     <Button Command="{Binding BuildCommand}" Padding="12,5" Margin="0,0,2,0"
@@ -95,6 +85,12 @@
                             <TextBlock Text="停止"/>
                         </StackPanel>
                     </Button>
+                    <Menu Background="Transparent" Padding="0" VerticalAlignment="Center">
+                        <MenuItem Header="同步 ▾" Padding="7,4" ToolTip="Git Pull / Fetch">
+                            <MenuItem Header="Git Pull（更新工作区）" Command="{Binding GitPullCommand}"/>
+                            <MenuItem Header="Git Fetch（只取远端）" Command="{Binding GitFetchCommand}"/>
+                        </MenuItem>
+                    </Menu>
                     <ToggleButton x:Name="SettingsToggle" Content="⚙ 设置" Padding="8,4" Margin="4,0"
                                   ToolTip="构建/Git 执行模式、并发、超时与全局配置"/>
                     <Menu Background="Transparent" Padding="0" VerticalAlignment="Center">
@@ -151,25 +147,39 @@
             </WrapPanel>
         </Border>
 
-        <!-- 运行状态条 -->
-        <Border DockPanel.Dock="Top" Background="#E8F1FB" BorderBrush="#BBDEFB"
-                BorderThickness="0,0,0,1" Padding="10,5"
-                Visibility="{Binding IsRunStatusVisible, Converter={StaticResource BoolToVisibility}}">
-            <DockPanel>
-                <Button DockPanel.Dock="Right" Command="{Binding CancelBuildCommand}"
-                        Content="取消" Padding="8,1" Margin="8,0,0,0"/>
-                <TextBlock Text="{Binding RunStatusText}" FontWeight="SemiBold"
-                           Foreground="#0D47A1" VerticalAlignment="Center"/>
-            </DockPanel>
-        </Border>
-
-        <!-- 短暂提示 -->
-        <Border DockPanel.Dock="Top" Background="#323233" Padding="10,6"
-                Visibility="{Binding IsToastVisible, Converter={StaticResource BoolToVisibility}}">
+        <!-- 底部状态栏：固定高度，运行/提示不再挤压主内容 -->
+        <Border x:Name="RunStatusBar" DockPanel.Dock="Bottom" Height="26" Background="#EEF2F7"
+                BorderBrush="#D5DCE5" BorderThickness="0,1,0,0" Padding="10,1">
             <DockPanel>
                 <Button DockPanel.Dock="Right" Command="{Binding DismissToastCommand}" Content="✕"
-                        Foreground="White" Background="Transparent" BorderThickness="0" Padding="4,0"/>
-                <TextBlock Text="{Binding ToastMessage}" Foreground="White" VerticalAlignment="Center"/>
+                        Padding="4,0" Margin="6,0,0,0" ToolTip="关闭提示"
+                        Visibility="{Binding IsToastVisible, Converter={StaticResource BoolToVisibility}}"/>
+                <Button DockPanel.Dock="Right" Command="{Binding CancelBuildCommand}" Content="取消运行"
+                        Padding="8,0" Margin="6,0,0,0"
+                        Visibility="{Binding IsRunStatusVisible, Converter={StaticResource BoolToVisibility}}"/>
+                <Grid>
+                    <TextBlock Text="{Binding FilteredProjectsSummary, StringFormat=就绪 · {0}}"
+                               Foreground="#666666" FontSize="11" VerticalAlignment="Center">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsRunStatusVisible}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsToastVisible}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <TextBlock Text="{Binding RunStatusText}" FontWeight="SemiBold" FontSize="11"
+                               Foreground="#0D47A1" VerticalAlignment="Center"
+                               Visibility="{Binding IsRunStatusVisible, Converter={StaticResource BoolToVisibility}}"/>
+                    <TextBlock Text="{Binding ToastMessage}" FontSize="11"
+                               Foreground="#1565C0" VerticalAlignment="Center"
+                               Visibility="{Binding IsToastVisible, Converter={StaticResource BoolToVisibility}}"/>
+                </Grid>
             </DockPanel>
         </Border>
         <!-- Main content -->
@@ -188,21 +198,76 @@
                         BorderThickness="0,0,0,1"
                         Padding="6,5">
                     <StackPanel>
-                        <!-- Title + selection shortcuts -->
+                        <!-- 标题 + 范围摘要 + 批量菜单 -->
                         <DockPanel>
                             <TextBlock DockPanel.Dock="Left" Text="工程" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <Border Background="#E8F1FB" CornerRadius="8" Padding="6,1" Margin="8,0"
+                                    VerticalAlignment="Center" ToolTip="批量操作作用于全部勾选的工程；筛选不会改变范围">
+                                <TextBlock Text="{Binding FilteredProjectsSummary}" FontSize="10"
+                                           Foreground="#1565C0"/>
+                            </Border>
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                <Button Command="{Binding SelectAllCommand}" Content="☑" Padding="4,1" Margin="1,0" FontSize="12" ToolTip="Select all"/>
-                                <Button Command="{Binding DeselectAllCommand}" Content="☐" Padding="4,1" Margin="1,0" FontSize="12" ToolTip="Deselect all"/>
-                                <Button Command="{Binding InvertSelectionCommand}" Content="⇅" Padding="4,1" Margin="1,0" FontSize="12" ToolTip="Invert selection"/>
+                                <Menu Background="Transparent" Padding="0">
+                                    <MenuItem Header="选择" Padding="5,1" ToolTip="全选 / 全不选 / 反选">
+                                        <MenuItem Header="全选" Command="{Binding SelectAllCommand}"/>
+                                        <MenuItem Header="全不选" Command="{Binding DeselectAllCommand}"/>
+                                        <MenuItem Header="反选" Command="{Binding InvertSelectionCommand}"/>
+                                    </MenuItem>
+                                </Menu>
+                                <Menu Background="Transparent" Padding="0">
+                                    <MenuItem Header="批量" Padding="5,1" ToolTip="批量设置构建方式">
+                                        <MenuItem Header="全部增量构建" Command="{Binding SetAllBuildCommand}"/>
+                                        <MenuItem Header="全部重新构建" Command="{Binding SetAllRebuildCommand}"/>
+                                    </MenuItem>
+                                </Menu>
                             </StackPanel>
                         </DockPanel>
-                        <!-- Batch build-mode row -->
-                        <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
-                            <TextBlock Text="批量:" FontSize="10" Foreground="#777777" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            <Button Command="{Binding SetAllBuildCommand}" Padding="7,2" Margin="0,0,3,0" FontSize="10" ToolTip="Set all projects to incremental build">▶ Build</Button>
-                            <Button Command="{Binding SetAllRebuildCommand}" Padding="7,2" FontSize="10" ToolTip="Set all projects to clean rebuild">🔄 Rebuild</Button>
-                        </StackPanel>
+
+                        <!-- 工程搜索：放在它作用的列表旁边 -->
+                        <Grid Margin="0,6,0,0">
+                            <TextBox x:Name="ProjectSearchBox"
+                                     Text="{Binding ProjectFilter, UpdateSourceTrigger=PropertyChanged}"
+                                     Padding="22,3,22,3" FontSize="11"
+                                     ToolTip="按名称或路径筛选左侧工程；不改变批量操作范围"/>
+                            <TextBlock Text="🔍" Margin="5,0,0,0" VerticalAlignment="Center"
+                                       Foreground="#888888" IsHitTestVisible="False"/>
+                            <TextBlock Text="搜索工程（名称/路径）" Margin="24,0,24,0"
+                                       VerticalAlignment="Center" Foreground="#9E9E9E"
+                                       FontSize="11" IsHitTestVisible="False">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding ProjectFilter}" Value=""/>
+                                                    <Condition Binding="{Binding IsKeyboardFocusWithin, ElementName=ProjectSearchBox}" Value="False"/>
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </MultiDataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <Button Content="✕" Command="{Binding ClearProjectFilterCommand}"
+                                    HorizontalAlignment="Right" VerticalAlignment="Center"
+                                    Margin="0,0,2,0" Padding="4,0" FontSize="10"
+                                    Background="Transparent" BorderThickness="0" ToolTip="清除筛选">
+                                <Button.Style>
+                                    <Style TargetType="Button">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ProjectFilter}" Value="">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding ProjectFilter}" Value="{x:Null}">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                        </Grid>
                     </StackPanel>
                 </Border>
                 <ListView ItemsSource="{Binding ProjectsView}"
@@ -310,6 +375,7 @@
                                 <DockPanel Grid.Row="1" Grid.Column="2" Margin="0,3,0,0">
                                     <DockPanel.Style>
                                         <Style TargetType="DockPanel">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding IsSelected}" Value="False">
                                                     <Setter Property="Visibility" Value="Collapsed"/>
@@ -388,6 +454,7 @@
                                             Margin="0,4,0,0">
                                     <StackPanel.Style>
                                         <Style TargetType="StackPanel">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding Scripts.Count}" Value="0">
                                                     <Setter Property="Visibility" Value="Collapsed"/>
@@ -466,6 +533,50 @@
                             <TextBlock Text="{Binding DependencyNames.Count, StringFormat=依赖 {0} 个}"
                                        VerticalAlignment="Center" Foreground="#555555" Margin="12,0,0,0"/>
                         </StackPanel>
+
+                        <!-- 构建方式与脚本勾选：从拥挤的左侧行移到详情区 -->
+                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                            <StackPanel Orientation="Horizontal">
+                                <StackPanel.Style>
+                                    <Style TargetType="StackPanel">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding GitOnly}" Value="True">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </StackPanel.Style>
+                                <TextBlock Text="构建" VerticalAlignment="Center" Foreground="#555555" Margin="0,0,4,0"/>
+                                <CheckBox Content="增量" IsChecked="{Binding DoBuild}" VerticalAlignment="Center" Margin="0,0,10,0"
+                                          ToolTip="参与构建（增量）"/>
+                                <CheckBox Content="重新构建" IsChecked="{Binding DoRebuild}" VerticalAlignment="Center" Margin="0,0,16,0"
+                                          ToolTip="参与构建并先执行 Rebuild"/>
+                            </StackPanel>
+                            <TextBlock Text="脚本" VerticalAlignment="Center" Foreground="#555555" Margin="0,0,4,0">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Scripts.Count}" Value="0">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <ItemsControl ItemsSource="{Binding Scripts}" VerticalAlignment="Center">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <CheckBox IsChecked="{Binding RunAfterBuild}" Margin="0,0,10,0"
+                                                  ToolTip="{Binding ScriptPath}">
+                                            <TextBlock Text="{Binding Name}" FontSize="11"/>
+                                        </CheckBox>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button Command="{Binding DataContext.OpenProjectDetailCommand,
@@ -482,7 +593,14 @@
                           Background="#CCCCCC"/>
 
             <!-- Output Tabs -->
-            <TabControl x:Name="MainTabControl" Grid.Row="2" SelectedIndex="2">
+            <TabControl x:Name="MainTabControl" Grid.Row="2" SelectedIndex="2"
+                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                <TabControl.Resources>
+                    <Style TargetType="TabItem">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+                    </Style>
+                </TabControl.Resources>
 <TabItem>
                     <TabItem.Header><TextBlock Text="⚠  问题"/></TabItem.Header>
                     <DockPanel>
@@ -495,29 +613,31 @@
                                            FontWeight="SemiBold" VerticalAlignment="Center"/>
                             </DockPanel>
                         </Border>
-                        <ListBox ItemsSource="{Binding Problems}" BorderThickness="0"
-                                 FontFamily="Consolas" FontSize="11" Background="#FAFAFA"
-                                 ScrollViewer.HorizontalScrollBarVisibility="Auto">
-                            <ListBox.ItemTemplate>
-                                <DataTemplate>
-                                    <TextBlock Text="{Binding Text}" TextWrapping="NoWrap" Padding="2,1"/>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
-                        <TextBlock Text="暂无问题 — 错误/警告会汇总到这里"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center"
-                                   Foreground="#999999" FontSize="12" IsHitTestVisible="False">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding Problems.Count}" Value="0">
-                                            <Setter Property="Visibility" Value="Visible"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
+                        <Grid>
+                            <ListBox ItemsSource="{Binding Problems}" BorderThickness="0"
+                                     FontFamily="Consolas" FontSize="11" Background="#FAFAFA"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Text}" TextWrapping="NoWrap" Padding="2,1"/>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock Text="暂无问题 — 错误/警告会汇总到这里"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Foreground="#999999" FontSize="12" IsHitTestVisible="False">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Problems.Count}" Value="0">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
                     </DockPanel>
                 </TabItem>
 
@@ -643,31 +763,33 @@
                                         ToolTip="Close (Esc)"/>
                             </StackPanel>
                         </Border>
-                        <ListBox x:Name="OutputListBox"
-                                 ItemsSource="{Binding OutputLines}"
-                                 Background="#1E1E1E"
-                                 FontFamily="Consolas"
-                                 FontSize="12"
-                                 BorderThickness="0"
-                                 VirtualizingPanel.IsVirtualizing="True"
-                                 VirtualizingPanel.VirtualizationMode="Recycling"
-                                 ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                                 ItemTemplate="{StaticResource OutputLineTemplate}"
-                                 ItemContainerStyle="{StaticResource OutputItemStyle}"/>
-                        <TextBlock Text="尚无输出 — 点击右上角的「运行」开始"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center"
-                                   Foreground="#777777" FontSize="12" IsHitTestVisible="False">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding OutputLines.Count}" Value="0">
-                                            <Setter Property="Visibility" Value="Visible"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
+                        <Grid>
+                            <ListBox x:Name="OutputListBox"
+                                     ItemsSource="{Binding OutputLines}"
+                                     Background="#1E1E1E"
+                                     FontFamily="Consolas"
+                                     FontSize="12"
+                                     BorderThickness="0"
+                                     VirtualizingPanel.IsVirtualizing="True"
+                                     VirtualizingPanel.VirtualizationMode="Recycling"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                                     ItemTemplate="{StaticResource OutputLineTemplate}"
+                                     ItemContainerStyle="{StaticResource OutputItemStyle}"/>
+                            <TextBlock Text="尚无输出 — 点击右上角的「运行」开始"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Foreground="#777777" FontSize="12" IsHitTestVisible="False">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding OutputLines.Count}" Value="0">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
                     </DockPanel>
                 </TabItem>
 

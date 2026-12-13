@@ -307,6 +307,7 @@ public class MainViewModel : ViewModelBase, IDisposable
     public ICommand DismissToastCommand { get; }
     public ICommand ClearProblemsCommand { get; }
     public ICommand OpenProjectDetailCommand { get; }
+    public ICommand ClearProjectFilterCommand { get; }
     public ICommand NewWorkspaceCommand { get; }
     public ICommand RenameWorkspaceCommand { get; }
     public ICommand DeleteWorkspaceCommand { get; }
@@ -368,6 +369,11 @@ public class MainViewModel : ViewModelBase, IDisposable
         DismissToastCommand = new RelayCommand(DismissToast);
         ClearProblemsCommand = new RelayCommand(ClearProblems);
         OpenProjectDetailCommand = new RelayCommand(OpenProjectDetail, () => SelectedProject != null);
+        ClearProjectFilterCommand = new RelayCommand(() =>
+        {
+            ProjectFilter = string.Empty;
+            OnPropertyChanged(nameof(FilteredProjectsSummary));
+        });
         Projects.CollectionChanged += (_, _) =>
         {
             OnPropertyChanged(nameof(SelectionSummary));
