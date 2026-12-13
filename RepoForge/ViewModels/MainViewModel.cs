@@ -155,6 +155,11 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         ? "RepoForge — Multi-Project Build Manager"
         : $"RepoForge — {_currentWorkspace.Name}";
 
+    /// <summary>「打开工作区目录」按钮的提示（直接显示真实路径，省得用户去翻 LocalAppData）。</summary>
+    public string WorkspaceFolderToolTip => _currentWorkspace == null
+        ? "在资源管理器中打开工作区目录"
+        : $"在资源管理器中打开：{_currentWorkspace.Directory}";
+
     public VersionManagerViewModel? VersionVM
     {
         get => _versionVM;
@@ -208,6 +213,7 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
     public ICommand NewWorkspaceCommand { get; }
     public ICommand RenameWorkspaceCommand { get; }
     public ICommand DeleteWorkspaceCommand { get; }
+    public ICommand OpenWorkspaceFolderCommand { get; }
 
     /// <summary>
     /// Optional callback invoked before Build, Rebuild, or Run Scripts executes.
@@ -269,11 +275,13 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         OpenRunHistoryCommand = new RelayCommand(OpenRunHistory);
         OpenPipelineEditorCommand = new RelayCommand(OpenPipelineEditor);
         RunTemplateCommand = new AsyncRelayCommand(RunTemplateAsync, () => !IsOperationRunning);
-        NewWorkspaceCommand = new RelayCommand(NewWorkspace, () => !IsOperationRunning);
+        NewWorkspaceCommand = new RelayCommand(NewWorkspace, () => CanChangeWorkspace);
         RenameWorkspaceCommand = new RelayCommand(RenameWorkspace,
-            () => !IsOperationRunning && CurrentWorkspace != null);
+            () => CanChangeWorkspace && CurrentWorkspace != null);
         DeleteWorkspaceCommand = new RelayCommand(DeleteCurrentWorkspace,
-            () => !IsOperationRunning && Workspaces.Count > 1);
+            () => CanChangeWorkspace && Workspaces.Count > 1);
+        OpenWorkspaceFolderCommand = new RelayCommand(OpenWorkspaceFolder,
+            () => CurrentWorkspace != null);
         GitPullCommand         = new AsyncRelayCommand(GitPullAsync,
                 () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
         GitFetchCommand        = new AsyncRelayCommand(GitFetchAsync,
@@ -291,7 +299,13 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
 
     private void OpenRunHistory()
     {
-        var win = new RunHistoryWindow(_runHistory) { Owner = Application.Current.MainWindow };
+        var win = new RunHistoryWindow(_runHistory)
+        {
+            Owner = Application.Current.MainWindow,
+            Title = _currentWorkspace == null
+                ? "Run History"
+                : $"Run History — {_currentWorkspace.Name}"
+        };
         win.ShowDialog();
     }
 
@@ -468,7 +482,7 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
     /// <summary>切换工作区；运行中被拒绝并返回 <c>false</c>（调用方据此回退 UI 选中项）。</summary>
     internal bool TrySwitchWorkspace(WorkspaceInfo target)
     {
-        if (IsOperationRunning)
+        if (!CanChangeWorkspace)
         {
             AppendOutput("[WARN] 有任务正在运行，已取消切换工作区；请先取消或等待完成。");
             return false;
@@ -504,6 +518,7 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
 
         OnPropertyChanged(nameof(CurrentWorkspace));
         OnPropertyChanged(nameof(WindowTitle));
+        OnPropertyChanged(nameof(WorkspaceFolderToolTip));
 
         LoadProjects();
         AppendOutput($"工作区：{target.Name}  ·  {target.Directory}");
@@ -572,6 +587,29 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
 
         Workspaces.Remove(target);
         return true;
+    }
+
+    /// <summary>运行中（含版本页的操作）不允许切换 / 新建 / 删除工作区。</summary>
+    private bool CanChangeWorkspace => !IsOperationRunning && VersionVM?.IsRunning != true;
+
+    private void OpenWorkspaceFolder()
+    {
+        var dir = _currentWorkspace?.Directory;
+        if (string.IsNullOrWhiteSpace(dir)) return;
+
+        try
+        {
+            System.IO.Directory.CreateDirectory(dir);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = dir,
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            AppendOutput($"[WARN] 无法打开工作区目录：{ex.Message}");
+        }
     }
 
     private void NewWorkspace()

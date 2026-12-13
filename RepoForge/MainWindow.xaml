@@ -44,6 +44,10 @@
             <Button Command="{Binding DeleteWorkspaceCommand}" Padding="6,2" ToolTip="删除当前工作区（数据不可恢复）">
                 <TextBlock Text="🗑"/>
             </Button>
+            <Button Command="{Binding OpenWorkspaceFolderCommand}" Padding="6,2"
+                    ToolTip="{Binding WorkspaceFolderToolTip}">
+                <TextBlock Text="📁"/>
+            </Button>
             <Separator/>
             <Button Command="{Binding OpenProjectManagerCommand}" Padding="6,2" ToolTip="Add/remove projects, configure dependencies and scripts">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">

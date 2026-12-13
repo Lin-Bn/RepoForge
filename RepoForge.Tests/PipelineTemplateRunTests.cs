@@ -2,6 +2,7 @@ using System.IO;
 using System.Text.Json;
 using RepoForge.Models.Pipeline;
 using RepoForge.Pipeline;
+using RepoForge.Plugins;
 using RepoForge.Plugins.Version;
 using RepoForge.Services;
 using RepoForge.ViewModels;
@@ -163,5 +164,74 @@ public class PipelineTemplateRunTests
         Assert.IsFalse(ok, "没有可执行节点时不应报成功。");
         Assert.IsTrue(vm.OutputLines.Any(l => l.Text.Contains("类型未注册")),
             "应明确提示节点类型未注册，而不是静默什么都不做。");
+    }
+
+    // ── 编辑器取消 ──────────────────────────────────────────────────────────
+
+    private sealed class SlowNodeConfig : NodeConfig
+    {
+        public override ValidationResult Validate() => ValidationResult.Ok();
+        public override NodeConfig Clone() => new SlowNodeConfig { NodeTypeId = NodeTypeId };
+    }
+
+    private sealed class SlowNodeType : INodeType
+    {
+        public const string Id = "Slow";
+        public string NodeTypeId => Id;
+        public string DisplayName => "Slow";
+        public string Category => "Test";
+        public string Color => "#888888";
+        public PipelineNodeKind Kind => PipelineNodeKind.Script;
+        public NodeConfig CreateDefaultConfig() => new SlowNodeConfig { NodeTypeId = Id };
+        public IReadOnlyList<ParameterGroup> ParameterGroups => [];
+        public ValidationResult Validate(NodeConfig config) => ValidationResult.Ok();
+        public IPipelineNode CreateNode(NodeConfig config, NodeCreationContext context) => new SlowNode();
+    }
+
+    /// <summary>一直等待直到取消，用来验证「Stop 真的能打断运行」。</summary>
+    private sealed class SlowNode : IPipelineNode
+    {
+        public string Name => "Slow";
+
+        public async Task<NodeResult> ExecuteAsync(PipelineContext context, NodeExecutionEvents? events)
+        {
+            try
+            {
+                await Task.Delay(Timeout.Infinite, context.CancellationToken);
+                return NodeResult.Ok();
+            }
+            catch (OperationCanceledException)
+            {
+                return NodeResult.Cancelled();
+            }
+        }
+    }
+
+    private sealed class SlowPlugin : IPlugin
+    {
+        public string Id => "RepoForge.Tests.Slow";
+        public string DisplayName => "Slow";
+        public void Activate(IPluginRegistry registry) => registry.RegisterNodeType(new SlowNodeType());
+    }
+
+    [TestMethod]
+    public async Task EditorStop_CancelsRunningPipelineAndReportsCancelled()
+    {
+        var loader = new PluginLoader();
+        loader.Register(new SlowPlugin());
+        var vm = new PipelineWindowViewModel(null, loader, addDemoNodes: false);
+        vm.Canvas.AddNode(PipelineNodeKind.Script, 0, 0);
+
+        var run = vm.ExecuteAsync();
+        Assert.IsTrue(vm.IsExecuting, "运行应已开始。");
+
+        vm.StopCommand.Execute(null);
+
+        var finished = await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(10)));
+        Assert.AreSame(run, finished, "取消后运行应在 10 秒内结束。");
+        await run;
+
+        Assert.IsFalse(vm.IsExecuting);
+        StringAssert.Contains(vm.StatusText, "Cancelled", $"状态应显示已取消，实际：{vm.StatusText}");
     }
 }

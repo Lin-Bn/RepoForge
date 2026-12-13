@@ -31,6 +31,13 @@
                     <TextBlock Text="Run Pipeline"/>
                 </StackPanel>
             </Button>
+            <Button Command="{Binding StopCommand}" IsEnabled="{Binding IsExecuting}" Padding="8,3"
+                    ToolTip="取消当前运行（取消不算成功）">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="⏹" Margin="0,0,4,0" Foreground="#C62828"/>
+                    <TextBlock Text="Stop"/>
+                </StackPanel>
+            </Button>
             <Separator/>
             <Button Command="{Binding SaveCommand}" Padding="8,3">
                 <TextBlock Text="💾 Save"/>

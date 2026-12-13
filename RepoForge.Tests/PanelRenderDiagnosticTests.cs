@@ -263,4 +263,17 @@ public class PanelRenderDiagnosticTests
             window.Close();
         });
     }
+
+    [TestMethod]
+    public void WorkspaceNameWindow_RendersWithoutXamlErrors()
+    {
+        RunOnSta(() =>
+        {
+            var window = new RepoForge.Views.WorkspaceNameWindow("新建工作区", "默认工作区");
+            window.ShowActivated = false;
+            window.Show();
+            window.UpdateLayout();
+            window.Close();
+        });
+    }
 }

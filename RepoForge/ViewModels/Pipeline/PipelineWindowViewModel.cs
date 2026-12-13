@@ -48,21 +48,31 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
     }
 
     public ICommand ExecuteCommand { get; }
+    public ICommand StopCommand { get; }
     public ICommand SaveCommand { get; }
     public ICommand LoadCommand { get; }
     public ICommand ClearOutputCommand { get; }
 
-    public PipelineWindowViewModel(string? templateDirectory = null)
+    /// <summary>运行中取消用；每次运行新建，结束后释放。</summary>
+    private CancellationTokenSource? _cts;
+
+    /// <param name="pluginLoader">测试用：注入插件加载器（此时不注册内置插件、不扫描 plugins 目录）。</param>
+    /// <param name="addDemoNodes">测试用：是否注入三个示例节点。</param>
+    public PipelineWindowViewModel(string? templateDirectory = null,
+        PluginLoader? pluginLoader = null, bool addDemoNodes = true)
     {
         _templateDirectory = string.IsNullOrWhiteSpace(templateDirectory) ? null : templateDirectory;
-        _pluginLoader = new PluginLoader();
-        _pluginLoader.Register(new BuildPlugin(_buildService));
-        _pluginLoader.Register(new GitPlugin());
-        _pluginLoader.Register(new ScriptPlugin());
-        _pluginLoader.Register(new VersionPlugin());
-        // 与主窗口保持一致：编辑器也扫描 plugins\，否则含外部节点类型的模板在编辑器里会被当成"未知节点"
-        _pluginLoader.LoadFromDirectory(
-            System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "plugins"));
+        _pluginLoader = pluginLoader ?? new PluginLoader();
+        if (pluginLoader == null)
+        {
+            _pluginLoader.Register(new BuildPlugin(_buildService));
+            _pluginLoader.Register(new GitPlugin());
+            _pluginLoader.Register(new ScriptPlugin());
+            _pluginLoader.Register(new VersionPlugin());
+            // 与主窗口保持一致：编辑器也扫描 plugins\，否则含外部节点类型的模板在编辑器里会被当成"未知节点"
+            _pluginLoader.LoadFromDirectory(
+                System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "plugins"));
+        }
         _pipelineExecutor = new PipelineExecutor(this);
         _nodeTypes = new NodeTypeCatalog(_pluginLoader.NodeTypes);
         Canvas.SetNodeTypes(_nodeTypes);
@@ -72,12 +82,13 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
         //   1) 执行期间自带重入保护，避免连点并发跑同一条流水线；
         //   2) await 语义正确，配合 ExecuteAsync 内部的 try/catch 兜底，异常不会逃逸成 async void 未观察异常。
         ExecuteCommand = new AsyncRelayCommand(ExecuteAsync, () => !IsExecuting);
+        StopCommand = new RelayCommand(StopExecution, () => IsExecuting);
         SaveCommand = new RelayCommand(SaveTemplate);
         LoadCommand = new RelayCommand(LoadTemplate);
         ClearOutputCommand = new RelayCommand(() => { lock (_outputLock) OutputLines.Clear(); });
 
         // Demo nodes as visual examples — NOT executable until user configures them
-        AddDemoNodes();
+        if (addDemoNodes) AddDemoNodes();
     }
 
     private void AddDemoNodes()
@@ -99,7 +110,7 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
         Canvas.SelectedNode = null;
     }
 
-    private async Task ExecuteAsync()
+    internal async Task ExecuteAsync()
     {
         // 约定：**每条提前返回的分支都必须留下可见输出**，否则用户会看到"点了没反应"。
         // IsExecuting 由 finally 兜底复位，避免异常后按钮永久禁用。
@@ -200,15 +211,18 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
                          $"in {pipelineStages.Count} stage(s).");
 
             var definition = new PipelineDefinition("Pipeline", pipelineStages);
-            using var cts = new CancellationTokenSource();
+            _cts?.Dispose();
+            _cts = new CancellationTokenSource();
+            var token = _cts.Token;
             // 必须用 RunAsync 的返回值下结论：RunSuccess 为 null 的节点（校验不过被跳过、
             // 或取消）在计数里既不是成功也不是失败，会把「什么都没跑成」显示成 “Done — 0 succeeded, 0 failed.”
-            bool succeeded = await _pipelineExecutor.RunAsync(definition, AppendOutput, cts.Token);
+            bool succeeded = await _pipelineExecutor.RunAsync(definition, AppendOutput, token);
 
             int ok = Canvas.Nodes.Count(n => n.RunSuccess == true);
             int fail = Canvas.Nodes.Count(n => n.RunSuccess == false);
             int skipped = Canvas.Nodes.Count - ok - fail;
-            var verdict = succeeded ? "Done" : "Finished with failures";
+            var cancelled = token.IsCancellationRequested;
+            var verdict = cancelled ? "Cancelled" : succeeded ? "Done" : "Finished with failures";
             var detail = $"{ok} succeeded, {fail} failed" + (skipped > 0 ? $", {skipped} skipped" : string.Empty);
             AppendOutput($"[INFO] {verdict} — {detail}.");
             StatusText = $"{verdict} — {detail}.";
@@ -220,8 +234,19 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
         }
         finally
         {
+            _cts?.Dispose();
+            _cts = null;
             IsExecuting = false;
         }
+    }
+
+    /// <summary>取消当前运行（与主窗口的 Cancel 同语义：取消不算成功）。</summary>
+    private void StopExecution()
+    {
+        if (!IsExecuting) return;
+        StatusText = "Cancelling...";
+        AppendOutput("[INFO] Cancelling — waiting for running nodes to stop...");
+        _cts?.Cancel();
     }
 
     private void SaveTemplate()

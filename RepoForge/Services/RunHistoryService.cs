@@ -37,6 +37,7 @@ public sealed class RunHistoryService
     };
 
     private readonly string _filePath;
+    private readonly object _gate = new();
 
     /// <summary>使用旧版全局路径（无工作区时）。</summary>
     public RunHistoryService() : this(DefaultFilePath) { }
@@ -53,11 +54,15 @@ public sealed class RunHistoryService
     /// <summary>追加一条运行记录并保存。线程安全（同步写文件）。</summary>
     public void Append(RunHistoryEntry entry)
     {
-        var list = Load();
-        list.Insert(0, entry);
-        if (list.Count > MaxEntries)
-            list.RemoveRange(MaxEntries, list.Count - MaxEntries);
-        Save(list);
+        // 先读后写必须整体串行，否则并行阶段的两次完成回调可能互相覆盖
+        lock (_gate)
+        {
+            var list = Load();
+            list.Insert(0, entry);
+            if (list.Count > MaxEntries)
+                list.RemoveRange(MaxEntries, list.Count - MaxEntries);
+            Save(list);
+        }
     }
 
     /// <summary>加载历史记录列表（文件不存在时返回空列表）。</summary>
@@ -81,7 +86,10 @@ public sealed class RunHistoryService
         {
             var dir = Path.GetDirectoryName(_filePath);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-            File.WriteAllText(_filePath, JsonSerializer.Serialize(list, JsonOpts));
+            // 临时文件 + 改名：写到一半崩溃不会留下半个 JSON
+            var temp = _filePath + ".tmp";
+            File.WriteAllText(temp, JsonSerializer.Serialize(list, JsonOpts));
+            File.Move(temp, _filePath, overwrite: true);
         }
         catch
         {
