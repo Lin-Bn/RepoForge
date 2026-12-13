@@ -22,6 +22,8 @@ public class ProjectManagerItemViewModel : ViewModelBase
     private string _templateFilePath = "";
     private string _templateOutputFile = "";
     private string _templateContent = "";
+    private bool _suppressTemplateDirty;
+    private bool _templateContentDirty;
 
     public string Name { get; }
     public string FilePath { get; }
@@ -85,8 +87,16 @@ public class ProjectManagerItemViewModel : ViewModelBase
     public string TemplateContent
     {
         get => _templateContent;
-        set => SetField(ref _templateContent, value);
+        set
+        {
+            // 由 ReloadTemplateContent 回填时不算用户改动
+            if (SetField(ref _templateContent, value) && !_suppressTemplateDirty)
+                _templateContentDirty = true;
+        }
     }
+
+    /// <summary>最近一次保存模板失败的原因；成功或未改动时为 <c>null</c>。</summary>
+    public string? LastError { get; private set; }
 
     public ICommand BrowseTemplateFileCommand { get; }
     public ICommand BrowseTemplateOutputCommand { get; }
@@ -163,30 +173,73 @@ public class ProjectManagerItemViewModel : ViewModelBase
 
     private void ReloadTemplateContent()
     {
-        if (string.IsNullOrWhiteSpace(_templateFilePath))
+        _templateContentDirty = false;
+        LastError = null;
+        _suppressTemplateDirty = true;
+        try
         {
-            TemplateContent = "";
-            return;
+            TemplateContent = ReadTemplateContent();
         }
-        var fullPath = Path.IsPathRooted(_templateFilePath)
-            ? _templateFilePath
-            : Path.Combine(ProfileRoot, _templateFilePath.Replace('/', Path.DirectorySeparatorChar));
-        TemplateContent = File.Exists(fullPath) ? File.ReadAllText(fullPath) : "";
+        finally
+        {
+            _suppressTemplateDirty = false;
+        }
     }
 
-    public void SaveTemplateContent()
+    private string ReadTemplateContent()
     {
-        if (string.IsNullOrWhiteSpace(_templateFilePath)) return;
+        if (string.IsNullOrWhiteSpace(_templateFilePath))
+            return "";
+
         var fullPath = Path.IsPathRooted(_templateFilePath)
             ? _templateFilePath
             : Path.Combine(ProfileRoot, _templateFilePath.Replace('/', Path.DirectorySeparatorChar));
+
+        try
+        {
+            return File.Exists(fullPath) ? File.ReadAllText(fullPath) : "";
+        }
+        catch
+        {
+            // 读不到就当作空内容，但下面 SaveTemplateContent 不会因为「没读到」而写盘
+            return "";
+        }
+    }
+
+    /// <summary>
+    /// 保存模板内容。返回是否真的写盘。
+    /// <para>
+    /// 只在用户**实际改过内容**时才写：此前每次点「确定」都会写一遍，
+    /// 而模板文件不存在时 <see cref="TemplateContent"/> 是空串 —— 于是凭空创建一个空模板
+    /// （随后版本节点再把它原地渲染，仓库里的 .j2 就彻底废了）。
+    /// </para>
+    /// </summary>
+    public bool SaveTemplateContent()
+    {
+        LastError = null;
+        if (string.IsNullOrWhiteSpace(_templateFilePath)) return false;
+        if (!_templateContentDirty) return false;
+
+        var fullPath = Path.IsPathRooted(_templateFilePath)
+            ? _templateFilePath
+            : Path.Combine(ProfileRoot, _templateFilePath.Replace('/', Path.DirectorySeparatorChar));
+
+        // 不凭空创建空模板：文件不存在且用户没输入内容时保持不存在
+        if (!File.Exists(fullPath) && string.IsNullOrWhiteSpace(_templateContent)) return false;
+
         try
         {
             var dir = Path.GetDirectoryName(fullPath);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             File.WriteAllText(fullPath, _templateContent, new System.Text.UTF8Encoding(false));
+            _templateContentDirty = false;
+            return true;
         }
-        catch { /* ignore write errors */ }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            LastError = $"无法写入版本模板 {fullPath}：{ex.Message}";
+            return false;
+        }
     }
 
     private void BrowseTemplateOutput()
@@ -260,6 +313,9 @@ public class ProjectManagerViewModel : ViewModelBase
     public ICommand RemoveProjectCommand { get; }
     public ICommand AddDependencyCommand { get; }
     public ICommand RemoveDependencyCommand { get; }
+
+    /// <summary>保存模板配置时出现的错误（多个仓库时以「；」连接）；全部成功时为 <c>null</c>。</summary>
+    public string? LastError { get; private set; }
 
     public ProjectManagerViewModel(IEnumerable<ProjectItem> projects)
     {
@@ -435,11 +491,23 @@ public class ProjectManagerViewModel : ViewModelBase
     public void SaveProfiles()
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var errors = new List<string>();
         foreach (var p in Projects)
         {
             if (!seen.Add(p.ProfileRoot)) continue;
-            TemplateProfileService.Save(p.ProfileRoot, p.ToTemplateProfile());
+            try
+            {
+                TemplateProfileService.Save(p.ProfileRoot, p.ToTemplateProfile());
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                errors.Add($"无法保存 {p.ProfileRoot} 的版本模板配置：{ex.Message}");
+            }
+
             p.SaveTemplateContent();
+            if (p.LastError != null) errors.Add(p.LastError);
         }
+
+        LastError = errors.Count > 0 ? string.Join("；", errors) : null;
     }
 }

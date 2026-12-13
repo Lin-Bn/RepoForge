@@ -276,9 +276,9 @@ public sealed class ParameterItemViewModel : ViewModelBase
 
             object? converted;
             if (target == typeof(int))
-                converted = int.TryParse(value, out var i) ? i : (Def.DefaultValue is int d ? d : 0);
+                converted = ClampInt(int.TryParse(value, out var i) ? i : (Def.DefaultValue is int d ? d : 0));
             else if (target == typeof(double))
-                converted = double.TryParse(value, out var dbl) ? dbl : 0d;
+                converted = ClampDouble(double.TryParse(value, out var dbl) ? dbl : 0d);
             else
                 converted = value;
 
@@ -288,6 +288,25 @@ public sealed class ParameterItemViewModel : ViewModelBase
 
             if (!_refreshingOptions) ValueCommitted?.Invoke(this);
         }
+    }
+
+    // ── 数值范围（ParameterDef.MinValue / MaxValue） ────────────────────────
+    // 这两个字段此前是「有写者无读者」：节点类型认真标了范围，面板却从不检查，
+    // 于是一个 Timeout=5（下限 10）或 -5 的值可以原样写进配置，直到执行期才发现。
+    // 这里选择「夹紧」而非「拒绝」：Number 走文本框编辑，逐字符输入时拒绝会让合法值也输不进去。
+
+    private int ClampInt(int value)
+    {
+        if (Def.MinValue is double min && value < min) value = (int)Math.Ceiling(min);
+        if (Def.MaxValue is double max && value > max) value = (int)Math.Floor(max);
+        return value;
+    }
+
+    private double ClampDouble(double value)
+    {
+        if (Def.MinValue is double min && value < min) value = min;
+        if (Def.MaxValue is double max && value > max) value = max;
+        return value;
     }
 
     /// <summary>布尔值（CheckBox 用）。</summary>

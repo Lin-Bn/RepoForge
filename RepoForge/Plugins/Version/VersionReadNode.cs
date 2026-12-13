@@ -32,9 +32,17 @@ internal sealed class VersionReadNode : IPipelineNode, IOperationTypeProvider, I
             var content = await Task.Run(
                 () => System.IO.File.ReadAllText(_p.FilePath),
                 context.CancellationToken).ConfigureAwait(false);
-            var (major, minor, patch) = VersionService.ParseVersion(content);
-            context.Set(_p.OutputKey, (major, minor, patch));
-            context.OnOutput($"✔  Version: {major}.{minor}.{patch}");
+            if (!VersionService.TryParseVersion(content, out var version))
+            {
+                // 以前这里会把「解析不到」当成 0.0.0 继续往下走，后续 Bump 再把 0.0.0 当成「没有版本」
+                var msg = $"✘  No version number found in {_p.FilePath}.";
+                context.OnOutput(msg);
+                events?.StepFailed("read");
+                return NodeResult.Fail(msg);
+            }
+
+            context.Set(_p.OutputKey, version);
+            context.OnOutput($"✔  Version: {version.Major}.{version.Minor}.{version.Patch}");
             events?.StepSucceeded("read");
             return NodeResult.Ok();
         }

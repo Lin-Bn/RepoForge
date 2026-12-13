@@ -205,6 +205,13 @@ public sealed class VersionSaveNodeConfig : NodeConfig
     public int? Minor { get; set; }
     public int? Patch { get; set; }
 
+    /// <summary>
+    /// 可选的流水线上下文 key：非空时从 <see cref="RepoForge.Pipeline.PipelineContext"/> 取
+    /// <c>(Major, Minor, Patch)</c>，优先于 <see cref="Major"/>/<see cref="Minor"/>/<see cref="Patch"/>。
+    /// 用于把 <c>VersionRead → VersionBump</c> 的结果直接写盘（此前 BumpedVersion 无人消费）。
+    /// </summary>
+    public string? VersionInputKey { get; set; }
+
     public override ValidationResult Validate()
     {
         if (string.IsNullOrWhiteSpace(VersionFilePath))
@@ -219,7 +226,8 @@ public sealed class VersionSaveNodeConfig : NodeConfig
         VersionFilePath = VersionFilePath,
         Major = Major,
         Minor = Minor,
-        Patch = Patch
+        Patch = Patch,
+        VersionInputKey = VersionInputKey
     };
 }
 

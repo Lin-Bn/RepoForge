@@ -8,6 +8,12 @@ namespace RepoForge.Services;
 public class GitService
 {
     /// <summary>
+    /// commit / tag / push 这类写操作的默认超时。
+    /// 它们此前完全没有超时：一次凭据弹窗或网络卡住就能让整条流水线永久挂起。
+    /// </summary>
+    internal const int DefaultWriteTimeoutSeconds = 300;
+
+    /// <summary>
     /// Walk up the directory tree from the project file to find the nearest .git root.
     /// Returns null if no git repository is found.
     /// </summary>
@@ -67,29 +73,32 @@ public class GitService
     /// Create an annotated or lightweight tag in the given repository.
     /// </summary>
     public async Task<bool> CreateTagAsync(string repoRoot, string tagName,
-        string? message, Action<string> onOutput, CancellationToken cancellationToken = default)
+        string? message, Action<string> onOutput, CancellationToken cancellationToken = default,
+        int timeoutSeconds = DefaultWriteTimeoutSeconds)
     {
         string args = string.IsNullOrWhiteSpace(message)
             ? $"tag \"{EscapeArg(tagName)}\""
             : $"tag -a \"{EscapeArg(tagName)}\" -m \"{EscapeArg(message)}\"";
-        return await RunGitAsync(repoRoot, args, onOutput, cancellationToken).ConfigureAwait(false);
+        return await RunGitAsync(repoRoot, args, onOutput, cancellationToken, timeoutSeconds).ConfigureAwait(false);
     }
 
     /// <summary>
     /// Push commits on the current branch to the remote.
     /// </summary>
     public async Task<bool> PushCommitsAsync(string repoRoot,
-        Action<string> onOutput, CancellationToken cancellationToken = default)
-        => await RunGitAsync(repoRoot, "push", onOutput, cancellationToken).ConfigureAwait(false);
+        Action<string> onOutput, CancellationToken cancellationToken = default,
+        int timeoutSeconds = DefaultWriteTimeoutSeconds)
+        => await RunGitAsync(repoRoot, "push", onOutput, cancellationToken, timeoutSeconds).ConfigureAwait(false);
 
     /// <summary>
     /// Push a specific tag (or all tags) to the remote.
     /// </summary>
     public async Task<bool> PushTagAsync(string repoRoot, string? tagName,
-        Action<string> onOutput, CancellationToken cancellationToken = default)
+        Action<string> onOutput, CancellationToken cancellationToken = default,
+        int timeoutSeconds = DefaultWriteTimeoutSeconds)
     {
         string args = tagName is null ? "push --tags" : $"push origin \"{EscapeArg(tagName)}\"";
-        return await RunGitAsync(repoRoot, args, onOutput, cancellationToken).ConfigureAwait(false);
+        return await RunGitAsync(repoRoot, args, onOutput, cancellationToken, timeoutSeconds).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -98,24 +107,36 @@ public class GitService
     /// 否则 pipeline 会在这里中断，后面的 Tag / Push 都不会执行。
     /// </summary>
     public async Task<bool> CommitAsync(string repoRoot, string filePath, string message,
-        Action<string> onOutput, CancellationToken cancellationToken = default)
+        Action<string> onOutput, CancellationToken cancellationToken = default,
+        int timeoutSeconds = DefaultWriteTimeoutSeconds)
     {
         var relative = Path.GetRelativePath(repoRoot, filePath);
-        if (!await RunGitAsync(repoRoot, $"add \"{EscapeArg(relative)}\"", onOutput, cancellationToken).ConfigureAwait(false))
+        if (!await RunGitAsync(repoRoot, $"add \"{EscapeArg(relative)}\"", onOutput, cancellationToken, timeoutSeconds).ConfigureAwait(false))
             return false;
 
         // git diff --cached --quiet：退出码 0 = 暂存区相对 HEAD 无变化（没什么可提交），1 = 有变化。
-        if (await RunGitAsync(repoRoot, "diff --cached --quiet", onOutput, cancellationToken).ConfigureAwait(false))
+        if (await RunGitAsync(repoRoot, "diff --cached --quiet", onOutput, cancellationToken, timeoutSeconds).ConfigureAwait(false))
         {
             onOutput($"No staged changes in '{relative}', skipping commit.");
             return true;
         }
 
-        return await RunGitAsync(repoRoot, $"commit -m \"{EscapeArg(message)}\"", onOutput, cancellationToken).ConfigureAwait(false);
+        return await RunGitAsync(repoRoot, $"commit -m \"{EscapeArg(message)}\"", onOutput, cancellationToken, timeoutSeconds).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 关闭一切交互式提示：无人值守的流水线里，等用户输入等于永久挂起。
+    /// </summary>
+    internal static void ApplyNonInteractiveEnvironment(ProcessStartInfo psi)
+    {
+        psi.Environment["GIT_TERMINAL_PROMPT"] = "0";   // 不向终端要凭据，直接失败
+        psi.Environment["GCM_INTERACTIVE"] = "never";   // Git Credential Manager 不弹窗
+        psi.Environment["GIT_PAGER"] = "cat";           // 不启动分页器
+        psi.Environment["GIT_OPTIONAL_LOCKS"] = "0";    // 并行阶段下避免可选索引锁竞争
     }
 
     internal static async Task<bool> RunGitAsync(string repoRoot, string arguments,
-        Action<string> onOutput, CancellationToken cancellationToken)
+        Action<string> onOutput, CancellationToken cancellationToken, int timeoutSeconds = 0)
     {
         var psi = new ProcessStartInfo("git", arguments)
         {
@@ -127,6 +148,16 @@ public class GitService
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8
         };
+        ApplyNonInteractiveEnvironment(psi);
+
+        CancellationTokenSource? timeoutCts = null;
+        var token = cancellationToken;
+        if (timeoutSeconds > 0)
+        {
+            timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
+            token = timeoutCts.Token;
+        }
 
         Process? process = null;
         try
@@ -141,13 +172,20 @@ public class GitService
             // ConfigureAwait(false) 是**必需的**：ListBranches 会在 UI 线程上同步等待这个方法
             //（属性面板的选项是同步 API）。若这里捕获了 SynchronizationContext，
             // 被阻塞的 UI 线程永远无法执行续体 → 整个界面死锁。
-            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+            await process.WaitForExitAsync(token).ConfigureAwait(false);
+            // WaitForExitAsync 不保证异步输出事件已排空；无参 WaitForExit 会等待重定向流结束，
+            // 否则最后几行（往往正是失败原因）可能落到下一次运行的输出里
+            process.WaitForExit();
             return process.ExitCode == 0;
         }
         catch (OperationCanceledException)
         {
             // 取消 / 超时：必须显式结束子进程，否则 git 会在后台继续跑
             try { process?.Kill(entireProcessTree: true); } catch { }
+            var command = arguments.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "git";
+            onOutput(cancellationToken.IsCancellationRequested
+                ? $"⏹  git {command} — cancelled."
+                : $"✘  git {command} — timed out after {timeoutSeconds}s.");
             return false;
         }
         catch (Exception ex)
@@ -157,6 +195,7 @@ public class GitService
         }
         finally
         {
+            timeoutCts?.Dispose();
             process?.Dispose();
         }
     }

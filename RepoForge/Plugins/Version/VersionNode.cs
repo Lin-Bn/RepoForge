@@ -12,8 +12,11 @@ internal sealed class VersionNodeParams
     /// <summary>要写入版本的仓库版本信息列表。</summary>
     public required IReadOnlyList<RepoVersionInfo> Repos { get; init; }
 
-    /// <summary>目标版本号（major.minor.patch）。若为 null 则使用各 RepoVersionInfo 中的当前值。</summary>
-    public (int Major, int Minor, int Patch)? TargetVersion { get; init; }
+    /// <summary>
+    /// 可选的上下文 key：非空时从流水线上下文取版本号。
+    /// 没指定时沿用各 <see cref="RepoVersionInfo"/> 上已由节点类型写入的版本号。
+    /// </summary>
+    public string? InputKey { get; init; }
 }
 
 /// <summary>
@@ -41,6 +44,20 @@ internal sealed class VersionNode : IPipelineNode, IOperationTypeProvider, IStep
     {
         bool allOk = true;
 
+        // 打通 Read → Bump → Save：从上下文取运行时版本号（静态三件套做不到这一点）
+        (int Major, int Minor, int Patch)? fromContext = null;
+        if (!string.IsNullOrWhiteSpace(_params.InputKey))
+        {
+            fromContext = context.Get<(int Major, int Minor, int Patch)?>(_params.InputKey);
+            if (fromContext is null)
+            {
+                var msg = $"✘  No version found in context key '{_params.InputKey}'. " +
+                          "Run VersionRead / VersionBump before this node.";
+                context.OnOutput(msg);
+                return NodeResult.Fail(msg);
+            }
+        }
+
         foreach (var repo in _params.Repos)
         {
             var stepName = $"Save {repo.RepoName}";
@@ -62,13 +79,12 @@ internal sealed class VersionNode : IPipelineNode, IOperationTypeProvider, IStep
                 continue;
             }
 
-            // 如果指定了统一目标版本则覆写
-            if (_params.TargetVersion.HasValue)
+            // 上下文值优先；没有则沿用节点创建时写入 repo 的三件套
+            if (fromContext is { } contextVersion)
             {
-                var (maj, min, pat) = _params.TargetVersion.Value;
-                repo.Major = maj;
-                repo.Minor = min;
-                repo.Patch = pat;
+                repo.Major = contextVersion.Major;
+                repo.Minor = contextVersion.Minor;
+                repo.Patch = contextVersion.Patch;
             }
 
             try

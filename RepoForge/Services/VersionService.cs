@@ -81,6 +81,13 @@ public static class VersionService
     /// Returns (0, 0, 0) when the version cannot be determined.
     /// </summary>
     public static (int Major, int Minor, int Patch) ParseVersion(string content)
+        => TryParseVersion(content, out var version) ? version : (0, 0, 0);
+
+    /// <summary>
+    /// 与 <see cref="ParseVersion"/> 相同，但能区分「解析失败」与「真的是 0.0.0」——
+    /// 后者是合法版本号，不能再用 (0,0,0) 当哨兵。
+    /// </summary>
+    public static bool TryParseVersion(string content, out (int Major, int Minor, int Patch) version)
     {
         var m = _cppReturnVersionRegex.Match(content);
         if (!m.Success)
@@ -90,9 +97,13 @@ public static class VersionService
             && int.TryParse(m.Groups["major"].Value, out var major)
             && int.TryParse(m.Groups["minor"].Value, out var minor)
             && int.TryParse(m.Groups["patch"].Value, out var patch))
-            return (major, minor, patch);
+        {
+            version = (major, minor, patch);
+            return true;
+        }
 
-        return (0, 0, 0);
+        version = default;
+        return false;
     }
 
     /// <summary>
@@ -104,19 +115,43 @@ public static class VersionService
     /// </list>
     /// </summary>
     public static string ApplyVersion(string content, int major, int minor, int patch)
+        => TryApplyVersion(content, major, minor, patch, out var rendered)
+            ? rendered
+            : throw new InvalidOperationException(
+                "No version marker found in the template. Expected `return \"x.y.z\"`, " +
+                "`{{ 'x.y.z' }}` or `{{ version }}`.");
+
+    /// <summary>
+    /// <see cref="ApplyVersion"/> 的可失败版本：模板里三种标记都不存在时返回 <c>false</c>，
+    /// 调用方据此报错而不是「原样写回 + 报成功」。
+    /// </summary>
+    public static bool TryApplyVersion(string content, int major, int minor, int patch, out string rendered)
     {
         var plain = $"{major}.{minor}.{patch}";
 
         // Plain C++ return "1.2.3" — replace only the digits, keep surrounding syntax
         if (_cppReturnVersionRegex.IsMatch(content))
-            return _cppReturnVersionRegex.Replace(content, _ => plain);
+        {
+            rendered = _cppReturnVersionRegex.Replace(content, _ => plain);
+            return true;
+        }
 
         // Jinja2 literal {{ '1.2.3' }} or {{ "1.2.3" }} — render to plain value
         if (_versionLiteralRegex.IsMatch(content))
-            return _versionLiteralRegex.Replace(content, _ => plain);
+        {
+            rendered = _versionLiteralRegex.Replace(content, _ => plain);
+            return true;
+        }
 
         // Jinja2 placeholder {{ version }} — render to plain value
-        return _versionPlaceholderRegex.Replace(content, _ => plain);
+        if (_versionPlaceholderRegex.IsMatch(content))
+        {
+            rendered = _versionPlaceholderRegex.Replace(content, _ => plain);
+            return true;
+        }
+
+        rendered = content;
+        return false;
     }
 
     /// <summary>
@@ -178,6 +213,12 @@ public static class VersionService
         var outputPath = info.VersionFilePath ?? info.TemplatePath;
         EnsureDirectory(outputPath);
         File.WriteAllText(outputPath, rendered, new UTF8Encoding(false));
+
+        // 写后校验：模板里没有版本标记时 ApplyVersion 会抛异常，这里再挡住「写成功但内容不符」
+        var written = File.ReadAllText(outputPath, Encoding.UTF8);
+        if (!string.Equals(written, rendered, StringComparison.Ordinal))
+            throw new InvalidOperationException(
+                $"Version file was written but its content does not match the rendered template: {outputPath}");
     }
 
     private static void EnsureDirectory(string filePath)

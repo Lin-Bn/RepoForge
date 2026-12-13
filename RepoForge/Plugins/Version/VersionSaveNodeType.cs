@@ -2,6 +2,7 @@ using System.IO;
 using RepoForge.Models;
 using RepoForge.Models.Pipeline;
 using RepoForge.Pipeline;
+using RepoForge.Services;
 
 namespace RepoForge.Plugins.Version;
 
@@ -61,7 +62,15 @@ public sealed class VersionSaveNodeType : INodeType
             [
                 Number(nameof(VersionSaveNodeConfig.Major), "Major", 0),
                 Number(nameof(VersionSaveNodeConfig.Minor), "Minor", 1),
-                Number(nameof(VersionSaveNodeConfig.Patch), "Patch", 2)
+                Number(nameof(VersionSaveNodeConfig.Patch), "Patch", 2),
+                new ParameterDef
+                {
+                    Key = nameof(VersionSaveNodeConfig.VersionInputKey),
+                    DisplayName = "Version Key",
+                    Description = "可选：从流水线上下文取版本号（如 BumpedVersion）；留空则用上面的 Major/Minor/Patch",
+                    ValueType = PropertyValueType.TextBox,
+                    Order = 3
+                }
             ]
         }
     ];
@@ -117,19 +126,68 @@ public sealed class VersionSaveNodeType : INodeType
                 $"需要 {nameof(VersionSaveNodeConfig)}，实际为 {config.GetType().Name}。", nameof(config));
 
         // 程序化路径优先复用运行时的仓库版本信息；编辑器路径则由配置合成一个
-        var repo = context.ResolveRepo(cfg.RepoRoot) ?? new RepoVersionInfo
-        {
-            RepoRoot = cfg.RepoRoot ?? string.Empty,
-            VersionFilePath = cfg.VersionFilePath,
-            TemplatePath = cfg.VersionFilePath,
-            IsGitRepo = !string.IsNullOrWhiteSpace(cfg.RepoRoot)
-        };
+        var repo = context.ResolveRepo(cfg.RepoRoot) ?? BuildRepoFromConfig(cfg);
 
         // 三项各自独立：null = 沿用仓库/模板中的当前值，避免「设了不生效」或误清零
         if (cfg.Major.HasValue) repo.Major = cfg.Major.Value;
         if (cfg.Minor.HasValue) repo.Minor = cfg.Minor.Value;
         if (cfg.Patch.HasValue) repo.Patch = cfg.Patch.Value;
 
-        return new VersionNode(new VersionNodeParams { Repos = [repo] });
+        return new VersionNode(new VersionNodeParams
+        {
+            Repos = [repo],
+            InputKey = string.IsNullOrWhiteSpace(cfg.VersionInputKey) ? null : cfg.VersionInputKey.Trim()
+        });
+    }
+
+    /// <summary>
+    /// 编辑器路径：由配置合成仓库版本信息。
+    /// 若仓库根下存在 <c>.repoforge-template.json</c>，沿用「模板只读 + 写入输出文件」的约定，
+    /// 避免把用户选中的 .j2 模板原地渲染成死文件；没有该配置时退回单文件原地写。
+    /// </summary>
+    private static RepoVersionInfo BuildRepoFromConfig(VersionSaveNodeConfig cfg)
+    {
+        var repoRoot = cfg.RepoRoot?.Trim() ?? string.Empty;
+        var outputPath = cfg.VersionFilePath;
+        string? templatePath = null;
+
+        if (repoRoot.Length > 0 && File.Exists(Path.Combine(repoRoot, ".repoforge-template.json")))
+        {
+            try
+            {
+                var profile = TemplateProfileService.Load(repoRoot);
+                templatePath = VersionService.FindVersionFile(repoRoot, profile);
+            }
+            catch
+            {
+                // 仓库不可读 / 目录枚举失败 → 退回单文件模式，由执行期报错
+                templatePath = null;
+            }
+        }
+
+        templatePath ??= outputPath;   // 没有模板配置：选中文件既是模板也是输出（原地写）
+
+        int major = 0, minor = 0, patch = 0;
+        try
+        {
+            if (File.Exists(outputPath) &&
+                VersionService.TryParseVersion(File.ReadAllText(outputPath), out var current))
+                (major, minor, patch) = current;
+        }
+        catch
+        {
+            // 读不到当前版本 → 0.0.0（与 LoadRepoVersion 的既有行为一致）
+        }
+
+        return new RepoVersionInfo
+        {
+            RepoRoot = repoRoot,
+            TemplatePath = templatePath,
+            VersionFilePath = outputPath,
+            Major = major,
+            Minor = minor,
+            Patch = patch,
+            IsGitRepo = repoRoot.Length > 0 && Directory.Exists(Path.Combine(repoRoot, ".git"))
+        };
     }
 }

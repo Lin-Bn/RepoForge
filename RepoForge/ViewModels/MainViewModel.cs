@@ -49,6 +49,7 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
     private StageExecutionMode _gitExecutionMode = StageExecutionMode.Parallel;
     private int _gitMaxParallelism = 4;
     private bool _suppressSettingsSave;
+    private bool _persistWarningShown;
     private readonly Dictionary<string, ProjectDetailViewModel> _projectDetails = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Window> _openDetailWindows = new(StringComparer.OrdinalIgnoreCase);
 
@@ -280,6 +281,7 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         if (win.ShowDialog() != true) return;
 
         vm.SaveProfiles();
+        if (vm.LastError != null) AppendOutput($"[WARN] {vm.LastError}");
         var items = vm.ToProjectItems();
         foreach (var dw in _openDetailWindows.Values.ToList()) dw.Close();
         _openDetailWindows.Clear();
@@ -354,8 +356,11 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
             .Where(p => !p.GitOnly && !p.DoBuild && !p.DoRebuild &&
                         p.Scripts.Any(s => s.RunAfterBuild && !string.IsNullOrWhiteSpace(s.ScriptPath)))
             .ToList();
+        // 所有需要跑「构建后脚本」的项目：既包含只跑脚本的项目，也包含**既构建又配了脚本**的项目。
+        // 后者此前只出现在确认框的 "Post-build Scripts" 列里，从未真正执行过。
+        var scriptProjects = ScriptProjectsFor(allSelected);
 
-        if (toBuild.Count == 0 && scriptsOnly.Count == 0)
+        if (toBuild.Count == 0 && scriptProjects.Count == 0)
         {
             AppendOutput("No projects selected for build or scripts.");
             return;
@@ -411,7 +416,8 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         lock (_outputLinesLock) OutputLines.Clear();
         ClearSummaries();
         AppendHeading($"Build  ·  {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
-        foreach (var p in ordered) { p.BuildOutputLines.Clear(); p.ScriptOutputLines.Clear(); }
+        foreach (var p in ordered) p.BuildOutputLines.Clear();
+        foreach (var p in scriptProjects) p.ScriptOutputLines.Clear();
         foreach (var p in Projects) p.BuildStatus = BuildStatus.Idle;
         foreach (var p in Projects.Where(p => p.IsSelected && p.GitOnly))
             p.BuildStatus = BuildStatus.Skipped;
@@ -430,6 +436,8 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
             OnOutput = AppendOutput,
             OnProjectBuildOutput = AppendProjectBuildOutput,
             OnProjectScriptOutput = AppendProjectScriptOutput,
+            // 脚本节点用这个回调上报项目级状态；缺了它，"只跑脚本"的项目在收尾统计里永远是 0
+            OnProjectStatus = ApplyBuildStatus,
             Projects = [.. Projects]
         };
 
@@ -467,15 +475,18 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
             }
         }
 
-        if (scriptsOnly.Count > 0)
+        if (scriptProjects.Count > 0)
         {
             var scriptNode = scriptNodeType.CreateNode(new ScriptNodeConfig
             {
                 NodeTypeId = ScriptNodeType.TypeId,
-                ProjectPaths = [.. scriptsOnly.Select(p => p.FilePath)]
+                ProjectPaths = [.. scriptProjects.Select(p => p.FilePath)]
             }, buildContext);
             stages.Add(new PipelineStage("Scripts", [scriptNode]));
         }
+
+        if (scriptProjects.Count > 0)
+            AppendOutput($"Post-build scripts: {string.Join(", ", scriptProjects.Select(p => p.Name))}");
 
         var definition = new PipelineDefinition(ordered.Count > 0 ? "Run" : "Script Run", stages);
 
@@ -552,6 +563,26 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         }
         return waves;
     }
+
+    /// <summary>
+    /// 需要在本次运行中执行 <c>RunAfterBuild</c> 脚本的项目（与是否参与构建无关）。
+    /// 单独抽成纯函数以便锁住「既构建又配脚本的项目必须执行脚本」这一行为。
+    /// </summary>
+    internal static List<ProjectItem> ScriptProjectsFor(IEnumerable<ProjectItem> selected)
+        => [.. selected.Where(p => !p.GitOnly &&
+                                   p.Scripts.Any(s => s.RunAfterBuild && !string.IsNullOrWhiteSpace(s.ScriptPath)))];
+
+    /// <summary>脚本节点的项目级状态 → 左列表使用的 <see cref="BuildStatus"/>。</summary>
+    internal static void ApplyBuildStatus(ProjectItem project, OperationStatus status)
+        => project.BuildStatus = status switch
+        {
+            OperationStatus.Pending => BuildStatus.Pending,
+            OperationStatus.Running => BuildStatus.Building,
+            OperationStatus.Succeeded => BuildStatus.Success,
+            OperationStatus.Failed => BuildStatus.Failed,
+            OperationStatus.Cancelled => BuildStatus.Skipped,
+            _ => project.BuildStatus
+        };
 
     /// <summary>
     /// Git 操作的运行时上下文：注入项目集合（供 <c>ProjectsInRepo</c> 按仓库分组）
@@ -812,6 +843,8 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
     private void LoadProjects()
     {
         var config = _configService.Load();
+        if (_configService.LastError != null)
+            AppendOutput($"[WARN] {_configService.LastError}；已按空项目列表启动。");
         foreach (var entry in config.Projects)
         {
             var item = new ProjectItem
@@ -914,13 +947,13 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
                 Scripts = [.. p.Scripts]
             })]
         };
-        _configService.Save(config);
+        if (!_configService.Save(config)) WarnPersistFailure();
     }
 
     private void SaveSettings()
     {
         if (_suppressSettingsSave) return;
-        _configService.SaveSettings(new AppSettings
+        var saved = _configService.SaveSettings(new AppSettings
         {
             GlobalConfiguration  = _globalConfiguration,
             BuildExecutionMode   = _buildExecutionMode,
@@ -928,6 +961,15 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
             GitExecutionMode     = _gitExecutionMode,
             GitMaxParallelism    = _gitMaxParallelism
         });
+        if (!saved) WarnPersistFailure();
+    }
+
+    /// <summary>持久化失败只提示一次，避免每次属性变更都往输出面板刷同一行。</summary>
+    private void WarnPersistFailure()
+    {
+        if (_persistWarningShown) return;
+        _persistWarningShown = true;
+        AppendOutput($"[WARN] {_configService.LastError}（本次会话不再重复提示）");
     }
 
     private void WireScriptAutoSave(ProjectItem project)

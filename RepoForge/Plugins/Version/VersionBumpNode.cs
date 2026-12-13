@@ -25,8 +25,9 @@ internal sealed class VersionBumpNode : IPipelineNode, IOperationTypeProvider, I
     {
         events?.StepRunning("bump");
 
-        var input = context.Get<(int Major, int Minor, int Patch)>(_p.InputKey);
-        if (Equals(input, default((int, int, int))))
+        // 用可空元组区分「没有这个 key」与「真的是 0.0.0」—— 后者是合法版本号
+        var input = context.Get<(int Major, int Minor, int Patch)?>(_p.InputKey);
+        if (input is not { } version)
         {
             context.OnOutput($"✘  No version found in context key '{_p.InputKey}'. Run VersionRead first.");
             events?.StepFailed("bump");
@@ -35,13 +36,13 @@ internal sealed class VersionBumpNode : IPipelineNode, IOperationTypeProvider, I
 
         (int Major, int Minor, int Patch) bumped = _p.Strategy switch
         {
-            "major" => (input.Major + 1, 0, 0),
-            "minor" => (input.Major, input.Minor + 1, 0),
-            _ => (input.Major, input.Minor, input.Patch + 1)
+            "major" => (version.Major + 1, 0, 0),
+            "minor" => (version.Major, version.Minor + 1, 0),
+            _ => (version.Major, version.Minor, version.Patch + 1)
         };
 
         context.Set(_p.OutputKey, bumped);
-        context.OnOutput($"🔢  {input.Major}.{input.Minor}.{input.Patch} → {bumped.Major}.{bumped.Minor}.{bumped.Patch} ({_p.Strategy})");
+        context.OnOutput($"🔢  {version.Major}.{version.Minor}.{version.Patch} → {bumped.Major}.{bumped.Minor}.{bumped.Patch} ({_p.Strategy})");
         events?.StepSucceeded("bump");
         return Task.FromResult(NodeResult.Ok());
     }
