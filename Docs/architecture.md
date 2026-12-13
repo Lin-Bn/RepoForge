@@ -333,9 +333,9 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 
 ## 9. 测试策略
 
-现状：40 个测试文件、**420 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
+现状：40 个测试文件、**422 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
 
-用例数怎么来的：387 个 `[TestMethod]` 方法 + 34 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 4 个 `[DataTestMethod]`。因此 `(387 − 1) + 34 = 420`。
+用例数怎么来的：389 个 `[TestMethod]` 方法 + 34 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 4 个 `[DataTestMethod]`。因此 `(389 − 1) + 34 = 422`。
 
 分类概览：
 
@@ -356,8 +356,8 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 | 窗口渲染冒烟 | `WindowRenderSmokeTests`(6)：About / RunHistory / ProjectManager / ProjectDetail / OperationConfirm / ApplyConfirm 真实 Show + UpdateLayout，含图标资源与关键绑定断言 |
 | 全链路集成 | `PipelineIntegrationTests`(5)：真实 `cmd` 脚本执行与失败跳过、Version Read→Bump→Save + 真实 git commit/tag、未知 `$type` 报错、启动前取消语义 |
 | 主界面编排 | `MainViewModelScriptRunTests`(3)：临时工作区 + 只跑脚本的项目，验证确认框脚本列、脚本真实执行/失败回写、运行历史按工作区落盘、同名工程不崩溃 |
-| 持久化回归 | `PersistenceRegressionTests`(5)：同仓库多工程模板编辑不被跳过、无改动不写 profile、新增脚本默认空路径、勾选/单工程配置跨重启保留、空闲退出等待 |
-| 版本页批量 | `VersionManagerViewModelTests`(6)：Save→Commit→Tag→Push 顺序、DoSave=false、非 git 仓库、提交中取消不再打 tag、异常不逃出 async void、确认取消不执行 |
+| 持久化回归 | `PersistenceRegressionTests`(6)：同仓库多工程模板编辑不被跳过、无改动不写 profile、新增脚本默认空路径、勾选/单工程配置跨重启保留、空闲退出等待、新增工程/仓库唯一命名 |
+| 版本页批量 | `VersionManagerViewModelTests`(7)：Save→Commit→Tag→Push 顺序、DoSave=false、非 git 仓库、提交中取消不再打 tag、异常不逃出 async void、确认取消不执行、无改动提交不谎报 |
 | 插件扩展 | `NodeConfigRegistryTests`(15)：内置判别符解析、幂等/冲突注册、插件自动登记配置类型、外部配置往返、未知/缺失 `$type` 报错 |
 | 组合根 | `PluginHostTests`(2)：共享宿主单例与内置类型齐全、主窗口与编辑器引用同一份类型目录 |
 | 插件宿主 | `PluginHostingTests`(6) |
