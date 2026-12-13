@@ -27,7 +27,7 @@ public class RepoRowViewModel : ViewModelBase
 
 public class VersionManagerViewModel : ViewModelBase
 {
-    private readonly GitService _gitService = new();
+    private readonly IGitService _gitService;
     private readonly object _outputLock = new();
     private RepoRowViewModel? _selectedRepo;
     private bool _isRunning;
@@ -97,8 +97,9 @@ public class VersionManagerViewModel : ViewModelBase
     /// </summary>
     public Func<IReadOnlyList<RepoApplyRow>, IReadOnlyList<string>, bool>? ConfirmApply { get; set; }
 
-    public VersionManagerViewModel(IEnumerable<RepoVersionInfo> repos)
+    public VersionManagerViewModel(IEnumerable<RepoVersionInfo> repos, IGitService? gitService = null)
     {
+        _gitService = gitService ?? new GitService();
         foreach (var r in repos) Repos.Add(new RepoRowViewModel(r));
         SelectedRepo = Repos.FirstOrDefault();
 
@@ -249,6 +250,8 @@ public class VersionManagerViewModel : ViewModelBase
                     continue;
                 }
 
+                if (ct.IsCancellationRequested) break;
+
                 // 2. Commit version file
                 if (DoCommit)
                 {
@@ -269,6 +272,7 @@ public class VersionManagerViewModel : ViewModelBase
 
                 // 3. Create tag
                 bool tagCreated = false;
+                if (ct.IsCancellationRequested) break;
                 if (DoTag)
                 {
                     tagCreated = await _gitService.CreateTagAsync(
@@ -279,6 +283,7 @@ public class VersionManagerViewModel : ViewModelBase
                 }
 
                 // 4. Push
+                if (ct.IsCancellationRequested) break;
                 if (DoPush)
                 {
                     if (DoCommit)
@@ -311,9 +316,20 @@ public class VersionManagerViewModel : ViewModelBase
         {
             await action(_cts.Token);
         }
+        catch (OperationCanceledException)
+        {
+            AppendOutput("Cancelled.");
+        }
+        catch (Exception ex)
+        {
+            // 批量操作的异常不能从 async void 命令里逃出去（会变成未观察异常/闪退）
+            AppendOutput($"✘ Operation failed: {ex.Message}");
+        }
         finally
         {
             IsRunning = false;
+            _cts?.Dispose();
+            _cts = null;
         }
     }
 
@@ -322,4 +338,3 @@ public class VersionManagerViewModel : ViewModelBase
         lock (_outputLock) OutputLines.Add(line);
     }
 }
-

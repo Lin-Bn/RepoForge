@@ -5,13 +5,13 @@ using RepoForge.Models;
 
 namespace RepoForge.Services;
 
-public class GitService
+public class GitService : IGitService
 {
     /// <summary>
     /// commit / tag / push 这类写操作的默认超时。
     /// 它们此前完全没有超时：一次凭据弹窗或网络卡住就能让整条流水线永久挂起。
     /// </summary>
-    internal const int DefaultWriteTimeoutSeconds = 300;
+    public const int DefaultWriteTimeoutSeconds = 300;
 
     /// <summary>
     /// 分支 / 远端枚举的超时。属性面板会在 UI 线程上同步等待它（见 ListBranches），
