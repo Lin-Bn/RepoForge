@@ -184,14 +184,14 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 | 输出路由 | 全局 + 分项目四路回调（`MainViewModel.cs:433-441`、`:590-600`） | 只有 `OnOutput`，全部进同一个日志 |
 | 构建后脚本 | 所有构建波次结束后，追加一个统一的 `Scripts` 阶段（`:477-488`），脚本结果经 `OnProjectStatus → ApplyBuildStatus` 回写 `ProjectItem.BuildStatus` | 由 `Script` 节点自己连线决定顺序 |
 | 配置来源 | 当前工作区的 `projects.json` + 界面勾选 | `*.pipeline.json`（默认存到工作区 `templates\`） |
-| 取消 | 有取消按钮，`_cts.Cancel()`（`:520`） | **没有取消入口**：局部 `using var cts` 创建后永不 `Cancel`（`PipelineWindowViewModel.cs:191-194`） |
+| 取消 | 有取消按钮，`_cts.Cancel()`（`:520`） | 有 Stop 按钮 → `StopCommand` → `_cts.Cancel()`；取消后状态显示 `Cancelled`（取消不算成功） |
 | 校验失败处理 | 依赖 `config.Validate()`，不通过由节点自己报错 | 先弹窗汇总未配置节点，用户可选择"只跑有效节点"（`:133-177`） |
 | 结果回写 | `ProjectItem.BuildStatus` / `GitStatus` + 运行历史 JSON | 画布节点 `IsRunning` / `RunSuccess` |
 | Summary | 绑定到 `MainWindow.xaml:418` 的 TreeView | 绑定到底部「Summary」标签页的 TreeView；`OnStepStatus` 已实现，步骤状态会实时更新 |
 | 插件 | 内置 4 个 + 扫描 `plugins\` 目录 | 同样扫描 `plugins\` 目录（与主窗口一致） |
 | 环检测 | 拓扑排序抛 `InvalidOperationException`，输出错误后中止（`MainViewModel.cs:378-382`、`Services/TopologicalSorter.cs:21-22`） | 画布分层返回 `unordered`，明确拒绝运行（`PipelineWindowViewModel.cs:111-118`） |
 
-结论：编辑器现在具备并行执行设置、外部插件可见性与 Summary 面板，主窗口也能直接运行编辑器保存的模板；主要差距只剩**运行中不能取消**（P2-1），以及主窗口的按项目状态回调更完整。反过来编辑器能编排主窗口按钮里没有的操作（Commit / Tag / Push / Version 系列）。
+结论：编辑器现在具备并行执行设置、外部插件可见性、Summary 面板与运行中取消，主窗口也能直接运行编辑器保存的模板；剩余差距主要是主窗口的按项目状态回调更完整。反过来编辑器能编排主窗口按钮里没有的操作（Commit / Tag / Push / Version 系列）。
 
 关于"构建后脚本"的时序：`Scripts` 阶段固定排在所有构建阶段之后（`MainViewModel.cs:477-485`），因此是"全部编译完再跑脚本"；任一构建阶段失败时后续阶段都会被跳过（`PipelineExecutor.cs:65-76`），脚本也就不会执行。需要"每个工程编译完立刻跑自己的脚本"时，目前只能到画布编辑器里自己连线。
 
@@ -288,8 +288,9 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 - **身份**：目录名即 `Id`，显示名可改而目录不动；`WorkspaceInfo.Equals` 按 `Id` 比较，UI 下拉按它匹配选中项。
 - **识别**：目录里只要有 `workspace.json` 或 `projects.json` 就算工作区，所以手工复制一个目录即可导入。
 - **首次运行迁移**：没有任何工作区时创建 `Default`，并把旧版（程序目录）的 `projects.json` / `settings.json` 与 `%LocalAppData%\RepoForge\run-history.json` **复制**进去；旧文件保留不动，之后程序只读写工作区目录。
-- **切换（W2）**：`MainViewModel.CurrentWorkspace` 的 setter 触发 `ApplyWorkspace`：先 `TearDownWorkspace`（取消并释放 CTS、关闭明细窗口、清空项目/版本 VM/输出/Summary），再重建 `ProjectConfigService` 与 `RunHistoryService`、重载设置与工程列表、写入 `LastWorkspaceId`。**运行中（`IsOperationRunning`）直接拒绝**并把下拉框恢复成实际值。
+- **切换（W2）**：`MainViewModel.CurrentWorkspace` 的 setter 触发 `ApplyWorkspace`：先 `TearDownWorkspace`（取消并释放 CTS、关闭明细窗口、清空项目/版本 VM/输出/Summary），再重建 `ProjectConfigService` 与 `RunHistoryService`、重载设置与工程列表、写入 `LastWorkspaceId`。**运行中直接拒绝**并把下拉框恢复成实际值——"运行中"既包括 `IsOperationRunning`（构建 / Git），也包括版本页自己的 `VersionVM.IsRunning`（批量 Apply 期间切换会清掉正在用的 VM）。
 - **增删改**：新建会创建目录与 `templates\`，同名时追加 `-2` 后缀；删除先切到别的工作区再删目录，**始终保留至少一个**；重命名只改 `workspace.json`。
+- **可发现性**：工具栏 📁 用资源管理器打开当前工作区目录；运行历史窗口标题带上工作区名，避免误以为是全局历史。
 - **降级**：`%LocalAppData%` 不可写时以程序目录为工作区只读可用，而不是启动崩溃。
 
 > 已知边界：不校验"另一个进程正在使用同一工作区"；两个 RepoForge 实例同时打开同一工作区时，后保存的一方覆盖前者（与旧版单文件行为一致）。
@@ -329,9 +330,9 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 
 ## 9. 测试策略
 
-现状：26 个测试文件、**336 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
+现状：26 个测试文件、**338 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
 
-用例数怎么来的：312 个 `[TestMethod]` 方法 + 25 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 3 个 `[DataTestMethod]`。因此 `(312 − 1) + 25 = 336`。
+用例数怎么来的：314 个 `[TestMethod]` 方法 + 25 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 3 个 `[DataTestMethod]`。因此 `(314 − 1) + 25 = 338`。
 
 分类概览：
 

@@ -3,7 +3,7 @@
 RepoForge 是一个 Windows 桌面工具（.NET 10 / WPF），把「多个工程批量编译 + Git 同步 + 版本号写入 + 构建后脚本」编排成一条可重复执行的流水线。
 
 `net10.0-windows` · WPF · MSTest ｜ 版本 0.2.1（RepoForge/RepoForge.csproj:5、:10）
-现状：构建 0 警告、336 个测试通过（2026-12-13，develop 分支，提交 2228dfe + 未提交的编辑器与模板运行能力）
+现状：构建 0 警告、338 个测试通过（2026-12-13，develop 分支，提交 8c4ebfa + 未提交的工作区收尾与编辑器取消）
 
 > 定位：个人 / 小团队自用工具，**不是生产级产品**。设计取舍与已知缺陷见 `Docs/known-issues.md`。
 
@@ -37,7 +37,7 @@ dotnet test  RepoForge.slnx
 - **画布编辑器**：工具箱拖拽建节点、连线成阶段、按拓扑分层执行；检测到环时拒绝运行，而不是静默乱序（RepoForge\ViewModels\Pipeline\PipelineCanvasViewModel.cs:271）。
 - **模板可执行**：模板里的执行设置（Sequential / Parallel / ParallelBounded、并发数、失败是否继续）随模板保存；主窗口工具栏「▶ 模板」可直接载入 `.pipeline.json` 运行，不必先开编辑器（RepoForge\ViewModels\MainViewModel.cs:RunTemplateFileAsync）。
 - **程序化编排**：主界面的 Build / Git Pull / Git Fetch 把勾选的工程按依赖排序、再分波执行；波次之间串行，波内可选 Sequential / Parallel / ParallelBounded，并可在主界面配置（RepoForge\ViewModels\MainViewModel.cs:443-485、:543）。
-- **工作区**：每个工作区有独立的工程列表、应用设置、模板目录与运行历史，工具栏下拉即可切换（运行中禁止切换）；首次启动会把旧版程序目录下的配置自动迁移到默认工作区（RepoForge\Services\WorkspaceService.cs）。
+- **工作区**：每个工作区有独立的工程列表、应用设置、模板目录与运行历史，工具栏下拉即可切换（运行中禁止切换，含版本页操作）；首次启动会把旧版程序目录下的配置自动迁移到默认工作区，📁 可直接打开工作区目录（RepoForge\Services\WorkspaceService.cs）。
 - **运行历史**：每次运行记录操作类型、开始时间、耗时、状态与涉及工程，最多保留 200 条；按工作区隔离（RepoForge\Services\RunHistoryService.cs:26）。
 - **版本管理**：批量读取 / 设置版本号，渲染版本模板文件，然后提交、打 tag、push（RepoForge\ViewModels\VersionManagerViewModel.cs:190）。画布上的 `Version Read → Version Bump → Version Save` 通过 `PipelineContext` 串成一条链，Save 节点填 `VersionInputKey` 即可消费上游结果（RepoForge\Models\Pipeline\NodeConfigs.cs:207-213）。
 - **插件**：4 个内置插件；`plugins\` 目录下的外部 DLL 会被扫描加载（仅主窗口路径会扫描，见 known-issues）。
@@ -70,7 +70,7 @@ RepoForge/                 主程序（WPF，net10.0-windows）
   Services/                无 UI 依赖的服务：MSBuild、Git、脚本、版本、配置与历史读写
   ViewModels/              MVVM 视图模型（主窗口、项目管理、版本管理、画布、属性面板）
   Views/                   XAML 窗口与控件
-RepoForge.Tests/           MSTest 测试（26 个文件，336 个用例）
+RepoForge.Tests/           MSTest 测试（26 个文件，338 个用例）
 CI/                        目标仓库的 CI 目录样例（projects.json / version.h.j2），不是本程序的配置
 Docs/                      架构与缺陷文档
 plan/                      历史设计笔记（背景资料，不代表当前实现）
@@ -86,7 +86,7 @@ plan/                      历史设计笔记（背景资料，不代表当前�
 完整清单见 `Docs/known-issues.md`。最容易踩到的几点：
 
 1. 主界面的「构建后脚本」统一在**全部**构建波次之后执行（"编译完再跑脚本"），且任一构建阶段失败时脚本阶段会被跳过；它不是"每个工程编译完立刻跑"。
-2. 画布编辑器已支持并行执行设置、外部插件与 Summary 面板，但**运行中仍无法取消**（只能等或强杀进程）。
+2. 画布编辑器已支持并行执行设置、外部插件、Summary 面板与运行中取消（Stop），与主窗口能力基本对齐。
 3. 版本文件必须包含三种可识别标记之一（`return "x.y.z"`、`{{ 'x.y.z' }}`、`{{ version }}`），否则写盘会明确失败而不是静默成功。
 4. 项目管理对话框里的模板编辑只在内容**确有改动**时写盘，也不会凭空创建空模板；但它以「打开对话框时读到的内容」为基准，编辑期间被外部工具改动同一文件时不会合并。
 5. 不校验「同一工作区被另一个 RepoForge 实例同时使用」：两个实例同时打开同一工作区时，后保存的一方会覆盖先保存的一方（与旧版单文件行为一致）。
