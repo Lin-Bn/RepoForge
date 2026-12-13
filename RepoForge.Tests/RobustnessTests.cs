@@ -270,10 +270,10 @@ public class RobustnessTests
         File.WriteAllText(target, "1.0.1");
 
         var output = new List<string>();
-        var ok = new GitService().CommitAsync(dir, target, "bump version", output.Add)
+        var result = new GitService().CommitAsync(dir, target, "bump version", output.Add)
             .GetAwaiter().GetResult();
 
-        Assert.IsTrue(ok, string.Join(" | ", output));
+        Assert.AreEqual(GitCommitResult.Committed, result, string.Join(" | ", output));
         var committed = GitLines(dir, "show --name-only --format= HEAD");
         CollectionAssert.Contains(committed, "version.h");
         CollectionAssert.DoesNotContain(committed, "unrelated.txt",

@@ -157,9 +157,14 @@ public class VersionManagerViewModel : ViewModelBase
         {
             var msg = $"Bump version to {SelectedRepo.Info.TagName}";
             AppendOutput($"📝  {msg}");
-            bool ok = await _gitService.CommitAsync(
+            var result = await _gitService.CommitAsync(
                 SelectedRepo.Info.RepoRoot, SelectedRepo.Info.VersionFilePath, msg, AppendOutput, ct);
-            AppendOutput(ok ? "✔  Committed." : "⚠  Commit returned non-zero (nothing to commit?).");
+            AppendOutput(result switch
+            {
+                GitCommitResult.Committed => "✔  Committed.",
+                GitCommitResult.NothingToCommit => "ℹ  Nothing to commit (version unchanged).",
+                _ => "✘  Commit failed."
+            });
         });
     }
 
@@ -258,11 +263,14 @@ public class VersionManagerViewModel : ViewModelBase
                     if (repo.VersionFilePath != null)
                     {
                         var msg = $"Bump version to {repo.TagName}";
-                        bool committed = await _gitService.CommitAsync(
+                        var committed = await _gitService.CommitAsync(
                             repo.RepoRoot, repo.VersionFilePath, msg, AppendOutput, ct);
-                        AppendOutput(committed
-                            ? "   ✔ Committed."
-                            : "   ⚠ Commit returned non-zero (nothing to commit? continuing...)");
+                        AppendOutput(committed switch
+                        {
+                            GitCommitResult.Committed => "   ✔ Committed.",
+                            GitCommitResult.NothingToCommit => "   ℹ Nothing to commit — tag will point at the existing commit.",
+                            _ => "   ✘ Commit failed — continuing."
+                        });
                     }
                     else
                     {

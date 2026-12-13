@@ -57,14 +57,14 @@ public class VersionManagerViewModelTests
     private sealed class FakeGitService : IGitService
     {
         public List<string> Calls { get; } = [];
-        public bool CommitResult = true;
+        public GitCommitResult CommitResult = GitCommitResult.Committed;
         public bool TagResult = true;
         public bool PushCommitsResult = true;
         public bool PushTagResult = true;
         public Action? DuringCommit;
         public Exception? CommitException;
 
-        public Task<bool> CommitAsync(string repoRoot, string filePath, string message,
+        public Task<GitCommitResult> CommitAsync(string repoRoot, string filePath, string message,
             Action<string> onOutput, CancellationToken cancellationToken = default,
             int timeoutSeconds = GitService.DefaultWriteTimeoutSeconds)
         {
@@ -183,6 +183,22 @@ public class VersionManagerViewModelTests
         Assert.IsFalse(vm.IsRunning, "异常后必须复位 IsRunning（否则所有按钮永久禁用）。");
         Assert.IsTrue(vm.OutputLines.Any(l => l.Contains("Operation failed: boom")),
             "异常应写入输出面板，而不是从 async void 命令里逃出去。");
+    }
+
+    [TestMethod]
+    public async Task Apply_NothingToCommit_DoesNotClaimCommitted()
+    {
+        var (info, _) = NewRepo();
+        var git = new FakeGitService { CommitResult = GitCommitResult.NothingToCommit };
+        var vm = new VersionManagerViewModel([info], git) { ConfirmApply = (_, _) => true };
+
+        vm.ApplySelectedCommand.Execute(null);
+        await WaitUntilAsync(() => !vm.IsRunning, "Apply 未在 5s 内结束。");
+
+        Assert.IsTrue(vm.OutputLines.Any(l => l.Contains("Nothing to commit")),
+            "没有可提交内容时应明确说 Nothing to commit。");
+        Assert.IsFalse(vm.OutputLines.Any(l => l.Contains("✔ Committed")),
+            "没有产生提交时不能再显示 “✔ Committed.”（P2-7）。");
     }
 
     [TestMethod]

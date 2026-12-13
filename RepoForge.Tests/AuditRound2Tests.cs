@@ -352,8 +352,8 @@ public class AuditRound2Tests
             File.WriteAllText(file, string.Empty);
             Assert.IsTrue(Git(dir, "add version.h"));
 
-            Assert.IsTrue(new GitService().CommitAsync(dir, file, message, _ => { })
-                .GetAwaiter().GetResult());
+            Assert.AreEqual(GitCommitResult.Committed,
+                new GitService().CommitAsync(dir, file, message, _ => { }).GetAwaiter().GetResult());
 
             var log = new List<string>();
             Assert.IsTrue(GitService.RunGitAsync(dir, "log -1 --format=%s", log.Add, CancellationToken.None)
@@ -385,11 +385,12 @@ public class AuditRound2Tests
 
             // 内容没变 → add 之后暂存区与 HEAD 没有差异 → 过去这里返回 false，导致 Tag/Push 全都不执行
             var output = new List<string>();
-            var ok = new GitService()
+            var result = new GitService()
                 .CommitAsync(dir, file, "no-op", output.Add)
                 .GetAwaiter().GetResult();
 
-            Assert.IsTrue(ok, "“没有可提交内容”是正常情况，不应判定为失败。");
+            Assert.AreEqual(GitCommitResult.NothingToCommit, result,
+                "“没有可提交内容”应明确返回 NothingToCommit（既不失败，也不谎报 Committed）。");
             StringAssert.Contains(string.Join('\n', output), "No staged changes");
         }
         finally { Cleanup(dir); }
@@ -410,9 +411,8 @@ public class AuditRound2Tests
 
             File.WriteAllText(file, "#define VERSION \"1.0.1\"");
 
-            Assert.IsTrue(new GitService()
-                .CommitAsync(dir, file, "bump to 1.0.1", _ => { })
-                .GetAwaiter().GetResult());
+            Assert.AreEqual(GitCommitResult.Committed,
+                new GitService().CommitAsync(dir, file, "bump to 1.0.1", _ => { }).GetAwaiter().GetResult());
 
             var log = new List<string>();
             Assert.IsTrue(GitService.RunGitAsync(dir, "log -1 --format=%s", log.Add, CancellationToken.None)

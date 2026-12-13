@@ -31,10 +31,16 @@ internal sealed class GitCommitNode : IPipelineNode, IOperationTypeProvider, ISt
 
         var msg = string.IsNullOrWhiteSpace(_p.Message) ? "Bump version" : _p.Message;
         output($"📝  Commit: {_p.FilePath} — {msg}");
-        bool ok = await _git.CommitAsync(_p.RepoRoot, _p.FilePath, msg, output, context.CancellationToken);
+        var result = await _git.CommitAsync(_p.RepoRoot, _p.FilePath, msg, output, context.CancellationToken);
 
         if (context.IsCancelled) return NodeResult.Cancelled();
-        output(ok ? $"✔  Committed." : $"⚠  Commit returned non-zero.");
+        output(result switch
+        {
+            GitCommitResult.Committed => "✔  Committed.",
+            GitCommitResult.NothingToCommit => "ℹ  Nothing to commit (already up to date).",
+            _ => "✘  Commit failed."
+        });
+        var ok = result != GitCommitResult.Failed;
         if (ok) events?.StepSucceeded("commit"); else events?.StepFailed("commit");
         return ok ? NodeResult.Ok() : NodeResult.Fail();
     }

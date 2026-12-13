@@ -116,13 +116,13 @@ public class GitService : IGitService
     /// 早先的 `git commit -m` 没有 pathspec，会把用户先前 `git add` 过的无关文件一起提交。
     /// </para>
     /// </summary>
-    public async Task<bool> CommitAsync(string repoRoot, string filePath, string message,
+    public async Task<GitCommitResult> CommitAsync(string repoRoot, string filePath, string message,
         Action<string> onOutput, CancellationToken cancellationToken = default,
         int timeoutSeconds = DefaultWriteTimeoutSeconds)
     {
         var relative = Path.GetRelativePath(repoRoot, filePath);
         if (!await RunGitAsync(repoRoot, $"add \"{EscapeArg(relative)}\"", onOutput, cancellationToken, timeoutSeconds).ConfigureAwait(false))
-            return false;
+            return GitCommitResult.Failed;
 
         // git diff --cached --quiet -- <path>：退出码 0 = 该文件相对 HEAD 无变化（没什么可提交），1 = 有变化。
         // 限定到本文件：否则暂存区里**别的**文件有变化时会被误判成"本文件有变化"。
@@ -130,11 +130,12 @@ public class GitService : IGitService
                 onOutput, cancellationToken, timeoutSeconds).ConfigureAwait(false))
         {
             onOutput($"No staged changes in '{relative}', skipping commit.");
-            return true;
+            return GitCommitResult.NothingToCommit;
         }
 
-        return await RunGitAsync(repoRoot, $"commit -m \"{EscapeArg(message)}\" -- \"{EscapeArg(relative)}\"",
+        var committed = await RunGitAsync(repoRoot, $"commit -m \"{EscapeArg(message)}\" -- \"{EscapeArg(relative)}\"",
             onOutput, cancellationToken, timeoutSeconds).ConfigureAwait(false);
+        return committed ? GitCommitResult.Committed : GitCommitResult.Failed;
     }
 
     /// <summary>
