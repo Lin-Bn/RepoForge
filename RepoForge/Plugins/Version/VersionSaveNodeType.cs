@@ -125,8 +125,9 @@ public sealed class VersionSaveNodeType : INodeType
             throw new ArgumentException(
                 $"需要 {nameof(VersionSaveNodeConfig)}，实际为 {config.GetType().Name}。", nameof(config));
 
-        // 程序化路径优先复用运行时的仓库版本信息；编辑器路径则由配置合成一个
-        var repo = context.ResolveRepo(cfg.RepoRoot) ?? BuildRepoFromConfig(cfg);
+        // 程序化路径优先复用运行时的仓库版本信息；编辑器路径则由配置合成一个。
+        // 复制一份：下面会按配置覆盖版本号，绝不能改到版本页正在用的共享实例。
+        var repo = (context.ResolveRepo(cfg.RepoRoot) ?? BuildRepoFromConfig(cfg)).Clone();
 
         // 三项各自独立：null = 沿用仓库/模板中的当前值，避免「设了不生效」或误清零
         if (cfg.Major.HasValue) repo.Major = cfg.Major.Value;

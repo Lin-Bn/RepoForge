@@ -58,6 +58,22 @@ public class RepoVersionInfo : INotifyPropertyChanged
 
     public string TagName => $"V{Major}.{Minor}.{Patch}";
 
+    /// <summary>
+    /// 复制一份运行时版本信息。节点创建/执行时不要修改共享实例
+    /// （版本页与其它节点可能同时持有同一对象）。
+    /// </summary>
+    public RepoVersionInfo Clone() => new()
+    {
+        RepoRoot = RepoRoot,
+        ProjectNames = [.. ProjectNames],
+        TemplatePath = TemplatePath,
+        VersionFilePath = VersionFilePath,
+        IsGitRepo = IsGitRepo,
+        Major = Major,
+        Minor = Minor,
+        Patch = Patch
+    };
+
     public event PropertyChangedEventHandler? PropertyChanged;
     protected void OnPropertyChanged([CallerMemberName] string? name = null)
         => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));

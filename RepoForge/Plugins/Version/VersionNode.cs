@@ -32,6 +32,9 @@ internal sealed class VersionNode : IPipelineNode, IOperationTypeProvider, IStep
 
     public string OperationType => "Version";
 
+    /// <summary>本节点实际要写入的仓库版本信息（测试/诊断用）。</summary>
+    internal IReadOnlyList<RepoVersionInfo> Repos => _params.Repos;
+
     public IEnumerable<string> StepNames =>
         _params.Repos.Select(r => $"Save {r.RepoName}");
 

@@ -231,11 +231,15 @@ public class VersionNodeTypeTests
             Patch = 3
         };
 
-        type.CreateNode(cfg, context);
+        var node = (VersionNode)type.CreateNode(cfg, context);
 
-        Assert.AreEqual(1, runtime.Major);
-        Assert.AreEqual(2, runtime.Minor);
-        Assert.AreEqual(3, runtime.Patch);
+        var written = node.Repos.Single();
+        Assert.AreEqual(1, written.Major, "节点写盘应使用配置里的版本号。");
+        Assert.AreEqual(2, written.Minor);
+        Assert.AreEqual(3, written.Patch);
+        Assert.AreEqual(5, runtime.Major, "不得改写版本页正在使用的共享实例。");
+        Assert.AreEqual(6, runtime.Minor);
+        Assert.AreEqual(7, runtime.Patch);
     }
 
     [TestMethod]
@@ -277,10 +281,12 @@ public class VersionNodeTypeTests
             Patch = 0
         };
 
-        type.CreateNode(cfg, context);
+        var node = (VersionNode)type.CreateNode(cfg, context);
 
-        Assert.AreEqual(0, runtime.Major, "显式 0 必须生效 —— 这正是 int? 的意义。");
-        Assert.AreEqual(0, runtime.Patch);
+        var written = node.Repos.Single();
+        Assert.AreEqual(0, written.Major, "显式 0 必须生效 —— 这正是 int? 的意义。");
+        Assert.AreEqual(0, written.Patch);
+        Assert.AreEqual(7, runtime.Major, "不得改写版本页正在使用的共享实例。");
     }
 
     // ── VersionRead ─────────────────────────────────────────────────────────
