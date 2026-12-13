@@ -161,4 +161,36 @@ public class PersistenceRegressionTests
         Assert.IsTrue(Environment.TickCount64 - started < 1000,
             "空闲时 WaitForIdle 不应真的等待 3 秒。");
     }
+
+    [TestMethod]
+    public void ProjectManager_NewProjectsAndRepos_GetUniqueNames()
+    {
+        var root = NewTempDir();
+        var dirA = Path.Combine(root, "a");
+        var dirB = Path.Combine(root, "b");
+        Directory.CreateDirectory(dirA);
+        Directory.CreateDirectory(dirB);
+        var projA = Path.Combine(dirA, "Demo.csproj");
+        var projB = Path.Combine(dirB, "Demo.csproj");
+        File.WriteAllText(projA, CsprojWithConfigurations);
+        File.WriteAllText(projB, CsprojWithConfigurations);
+
+        var vm = new ProjectManagerViewModel([]);
+        vm.AddProjectFiles([projA, projB]);
+
+        Assert.AreEqual("Demo", vm.Projects[0].Name);
+        Assert.AreEqual("Demo (2)", vm.Projects[1].Name,
+            "不同目录的同名工程应自动加后缀，避免依赖/字典按名字串台。");
+
+        var repoA = Path.Combine(root, "x", "SharedRepo");
+        var repoB = Path.Combine(root, "y", "SharedRepo");
+        Directory.CreateDirectory(repoA);
+        Directory.CreateDirectory(repoB);
+        vm.AddGitRepository(repoA);
+        vm.AddGitRepository(repoB);
+
+        Assert.AreEqual("SharedRepo", vm.Projects[2].Name);
+        Assert.AreEqual("SharedRepo (2)", vm.Projects[3].Name,
+            "不同目录的同名 git 仓库也应自动加后缀。");
+    }
 }

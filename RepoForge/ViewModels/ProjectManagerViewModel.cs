@@ -357,14 +357,21 @@ public class ProjectManagerViewModel : ViewModelBase
         };
         if (dialog.ShowDialog() != true) return;
 
-        foreach (var file in dialog.FileNames)
+        AddProjectFiles(dialog.FileNames);
+        OnPropertyChanged(nameof(AvailableDependencies));
+    }
+
+    /// <summary>加入工程文件（独立出来便于测试；同名工程会自动加后缀）。</summary>
+    internal void AddProjectFiles(IEnumerable<string> files)
+    {
+        foreach (var file in files)
         {
             if (Projects.Any(p => p.FilePath.Equals(file, StringComparison.OrdinalIgnoreCase)))
                 continue;
 
             var item = new ProjectItem
             {
-                Name = Path.GetFileNameWithoutExtension(file),
+                Name = UniqueName(Path.GetFileNameWithoutExtension(file)),
                 FilePath = file
             };
             PopulateConfigurations(item);
@@ -372,7 +379,6 @@ public class ProjectManagerViewModel : ViewModelBase
             Projects.Add(vm);
             SelectedProject = vm;
         }
-        OnPropertyChanged(nameof(AvailableDependencies));
     }
 
     private void AddGitRepo()
@@ -383,7 +389,14 @@ public class ProjectManagerViewModel : ViewModelBase
         };
         if (dialog.ShowDialog() != true) return;
 
-        var folder = dialog.FolderName.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        AddGitRepository(dialog.FolderName);
+        OnPropertyChanged(nameof(AvailableDependencies));
+    }
+
+    /// <summary>加入 git 仓库（独立出来便于测试；同名仓库会自动加后缀）。</summary>
+    internal void AddGitRepository(string folderPath)
+    {
+        var folder = folderPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         if (Projects.Any(p => p.FilePath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
                                .Equals(folder, StringComparison.OrdinalIgnoreCase)))
             return;
@@ -393,13 +406,25 @@ public class ProjectManagerViewModel : ViewModelBase
 
         var item = new ProjectItem
         {
-            Name = name,
+            Name = UniqueName(name),
             FilePath = folder
         };
         var vm = new ProjectManagerItemViewModel(item);
         Projects.Add(vm);
         SelectedProject = vm;
-        OnPropertyChanged(nameof(AvailableDependencies));
+    }
+
+    /// <summary>生成在现有列表中唯一的显示名（不同目录可以有同名工程/仓库）。</summary>
+    private string UniqueName(string desired)
+    {
+        if (string.IsNullOrWhiteSpace(desired)) desired = "Project";
+
+        var name = desired;
+        var index = 2;
+        while (Projects.Any(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)))
+            name = $"{desired} ({index++})";
+
+        return name;
     }
 
     private void RemoveProject()
