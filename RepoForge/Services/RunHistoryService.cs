@@ -18,14 +18,15 @@ public sealed class RunHistoryEntry
 }
 
 /// <summary>
-/// 持久化运行历史到 %LocalAppData%\RepoForge\run-history.json。
+/// 持久化运行历史。默认落在 %LocalAppData%\RepoForge\run-history.json；
+/// 工作区模式下由 <see cref="WorkspaceInfo.RunHistoryPath"/> 指定，使各工作区的历史互不干扰。
 /// 最多保留 <see cref="MaxEntries"/> 条（默认 200）。
 /// </summary>
 public sealed class RunHistoryService
 {
     public const int MaxEntries = 200;
 
-    private static readonly string FilePath = Path.Combine(
+    private static readonly string DefaultFilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "RepoForge", "run-history.json");
 
@@ -34,6 +35,20 @@ public sealed class RunHistoryService
         WriteIndented = true,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
+
+    private readonly string _filePath;
+
+    /// <summary>使用旧版全局路径（无工作区时）。</summary>
+    public RunHistoryService() : this(DefaultFilePath) { }
+
+    /// <summary>使用指定文件（工作区内的 run-history.json）。</summary>
+    public RunHistoryService(string filePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        _filePath = filePath;
+    }
+
+    public string FilePath => _filePath;
 
     /// <summary>追加一条运行记录并保存。线程安全（同步写文件）。</summary>
     public void Append(RunHistoryEntry entry)
@@ -50,8 +65,8 @@ public sealed class RunHistoryService
     {
         try
         {
-            if (!File.Exists(FilePath)) return [];
-            var json = File.ReadAllText(FilePath);
+            if (!File.Exists(_filePath)) return [];
+            var json = File.ReadAllText(_filePath);
             return JsonSerializer.Deserialize<List<RunHistoryEntry>>(json, JsonOpts) ?? [];
         }
         catch
@@ -60,12 +75,13 @@ public sealed class RunHistoryService
         }
     }
 
-    private static void Save(List<RunHistoryEntry> list)
+    private void Save(List<RunHistoryEntry> list)
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(list, JsonOpts));
+            var dir = Path.GetDirectoryName(_filePath);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            File.WriteAllText(_filePath, JsonSerializer.Serialize(list, JsonOpts));
         }
         catch
         {

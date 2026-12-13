@@ -21,10 +21,12 @@ namespace RepoForge.ViewModels;
 
 public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposable
 {
-    private readonly ProjectConfigService _configService = new();
+    private readonly WorkspaceService _workspaceService;
     private readonly BuildService _buildService = new();
     private readonly GitService _gitService = new();
-    private readonly RunHistoryService _runHistory = new();
+    private ProjectConfigService _configService = null!;
+    private RunHistoryService _runHistory = null!;
+    private WorkspaceInfo? _currentWorkspace;
     private readonly PluginLoader _pluginLoader;
     private readonly PipelineExecutor _pipelineExecutor;
     private readonly NodeTypeCatalog _nodeTypes;
@@ -54,6 +56,7 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
     private readonly Dictionary<string, Window> _openDetailWindows = new(StringComparer.OrdinalIgnoreCase);
 
     public ObservableCollection<ProjectItem> Projects { get; } = [];
+    public ObservableCollection<WorkspaceInfo> Workspaces { get; } = [];
     public ObservableCollection<OutputLine> OutputLines { get; } = [];
     public ObservableCollection<RunSummary> SummaryEntries { get; } = [];
     public ObservableCollection<string> GlobalConfigurations { get; } = ["Debug", "Release"];
@@ -129,6 +132,28 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
 
     public bool IsOperationRunning => IsBuilding || IsGitRunning;
 
+    // ── 工作区 ──────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// 当前工作区。绑定到工具栏下拉；赋值即切换（运行中赋值会被拒绝并回退显示）。
+    /// </summary>
+    public WorkspaceInfo? CurrentWorkspace
+    {
+        get => _currentWorkspace;
+        set
+        {
+            if (value == null || value.Equals(_currentWorkspace)) return;
+
+            if (!TrySwitchWorkspace(value))
+                OnPropertyChanged();   // 切换被拒绝：把下拉框恢复成实际值
+        }
+    }
+
+    /// <summary>窗口标题跟随工作区名称。</summary>
+    public string WindowTitle => _currentWorkspace == null
+        ? "RepoForge — Multi-Project Build Manager"
+        : $"RepoForge — {_currentWorkspace.Name}";
+
     public VersionManagerViewModel? VersionVM
     {
         get => _versionVM;
@@ -178,6 +203,9 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
     public ICommand OpenAboutCommand { get; }
     public ICommand OpenRunHistoryCommand { get; }
     public ICommand OpenPipelineEditorCommand { get; }
+    public ICommand NewWorkspaceCommand { get; }
+    public ICommand RenameWorkspaceCommand { get; }
+    public ICommand DeleteWorkspaceCommand { get; }
 
     /// <summary>
     /// Optional callback invoked before Build, Rebuild, or Run Scripts executes.
@@ -185,8 +213,26 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
     /// </summary>
     public Func<OperationConfirmArgs, bool>? ConfirmOperation { get; set; }
 
-    public MainViewModel()
+    public MainViewModel() : this(new WorkspaceService()) { }
+
+    /// <summary>可注入工作区服务（测试用：根目录指向临时目录）。</summary>
+    internal MainViewModel(WorkspaceService workspaceService)
     {
+        _workspaceService = workspaceService;
+
+        // 工作区先于一切数据访问解析：首次运行会把旧版（程序目录）配置迁移到默认工作区
+        var startupWorkspace = _workspaceService.ResolveStartupWorkspace();
+        var listedWorkspaces = _workspaceService.List();
+        // 用列表里的**同一个实例**作为当前项，避免下拉框因引用不同而显示为空
+        _currentWorkspace = listedWorkspaces.FirstOrDefault(w => w.Equals(startupWorkspace)) ?? startupWorkspace;
+        _configService = new ProjectConfigService(_currentWorkspace.Directory);
+        _runHistory = new RunHistoryService(_currentWorkspace.RunHistoryPath);
+
+        foreach (var ws in listedWorkspaces)
+            Workspaces.Add(ws);
+        if (!Workspaces.Any(w => w.Equals(_currentWorkspace)))
+            Workspaces.Add(_currentWorkspace);   // 工作区根不可写时的降级工作区不在列表里
+
         // 初始化插件系统（内置插件 + 外部插件目录扫描）
         _pluginLoader = new PluginLoader();
         _pluginLoader.Register(new BuildPlugin(_buildService));
@@ -203,15 +249,7 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
 
         // 加载持久化设置（在属性和命令初始化之后、LoadProjects 之前）
         _suppressSettingsSave = true;
-        var s = _configService.LoadSettings();
-        _buildExecutionMode  = s.BuildExecutionMode;
-        _buildMaxParallelism = s.BuildMaxParallelism;
-        _gitExecutionMode    = s.GitExecutionMode;
-        _gitMaxParallelism   = s.GitMaxParallelism;
-        // 历史设置里可能存了 null（旧版本的 Clear() 回写缺陷造成）—— 必须兜底，否则整个下拉会失去选中项
-        _globalConfiguration = string.IsNullOrWhiteSpace(s.GlobalConfiguration)
-            ? "Debug"
-            : s.GlobalConfiguration;
+        ApplySettingsFrom(_configService.LoadSettings(), notify: false);
         _suppressSettingsSave = false;
 
         OpenProjectManagerCommand = new RelayCommand(OpenProjectManager, () => !IsBuilding && !IsGitRunning);
@@ -228,6 +266,11 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
         OpenAboutCommand = new RelayCommand(OpenAbout);
         OpenRunHistoryCommand = new RelayCommand(OpenRunHistory);
         OpenPipelineEditorCommand = new RelayCommand(OpenPipelineEditor);
+        NewWorkspaceCommand = new RelayCommand(NewWorkspace, () => !IsOperationRunning);
+        RenameWorkspaceCommand = new RelayCommand(RenameWorkspace,
+            () => !IsOperationRunning && CurrentWorkspace != null);
+        DeleteWorkspaceCommand = new RelayCommand(DeleteCurrentWorkspace,
+            () => !IsOperationRunning && Workspaces.Count > 1);
         GitPullCommand         = new AsyncRelayCommand(GitPullAsync,
                 () => !IsBuilding && !IsGitRunning && Projects.Count > 0);
         GitFetchCommand        = new AsyncRelayCommand(GitFetchAsync,
@@ -245,14 +288,207 @@ public class MainViewModel : ViewModelBase, IPipelineSummaryCallback, IDisposabl
 
     private void OpenRunHistory()
     {
-        var win = new RunHistoryWindow { Owner = Application.Current.MainWindow };
+        var win = new RunHistoryWindow(_runHistory) { Owner = Application.Current.MainWindow };
         win.ShowDialog();
     }
 
     private void OpenPipelineEditor()
     {
-        var win = new PipelineWindow { Owner = Application.Current.MainWindow };
+        var win = new PipelineWindow(_currentWorkspace?.TemplatesDirectory)
+        {
+            Owner = Application.Current.MainWindow
+        };
         win.ShowDialog();
+    }
+
+    // ── 工作区管理 ──────────────────────────────────────────────────────────
+
+    private void ApplySettingsFrom(AppSettings settings, bool notify)
+    {
+        _buildExecutionMode  = settings.BuildExecutionMode;
+        _buildMaxParallelism = settings.BuildMaxParallelism;
+        _gitExecutionMode    = settings.GitExecutionMode;
+        _gitMaxParallelism   = settings.GitMaxParallelism;
+        // 历史设置里可能存了 null（旧版本的 Clear() 回写缺陷造成）—— 必须兜底，否则整个下拉会失去选中项
+        _globalConfiguration = string.IsNullOrWhiteSpace(settings.GlobalConfiguration)
+            ? "Debug"
+            : settings.GlobalConfiguration;
+
+        if (!notify) return;
+        OnPropertyChanged(nameof(BuildExecutionMode));
+        OnPropertyChanged(nameof(BuildMaxParallelism));
+        OnPropertyChanged(nameof(GitExecutionMode));
+        OnPropertyChanged(nameof(GitMaxParallelism));
+        OnPropertyChanged(nameof(GlobalConfiguration));
+    }
+
+    /// <summary>切换工作区；运行中被拒绝并返回 <c>false</c>（调用方据此回退 UI 选中项）。</summary>
+    internal bool TrySwitchWorkspace(WorkspaceInfo target)
+    {
+        if (IsOperationRunning)
+        {
+            AppendOutput("[WARN] 有任务正在运行，已取消切换工作区；请先取消或等待完成。");
+            return false;
+        }
+
+        ApplyWorkspace(target);
+        return true;
+    }
+
+    private void ApplyWorkspace(WorkspaceInfo target)
+    {
+        if (target.Equals(_currentWorkspace)) return;
+
+        TearDownWorkspace();
+
+        _currentWorkspace = target;
+        _configService = new ProjectConfigService(target.Directory);
+        _runHistory = new RunHistoryService(target.RunHistoryPath);
+        try
+        {
+            System.IO.Directory.CreateDirectory(target.Directory);
+            System.IO.Directory.CreateDirectory(target.TemplatesDirectory);
+        }
+        catch
+        {
+            // 目录不可建时保持可用，具体保存在各自动作里报错
+        }
+        _workspaceService.SetLastWorkspaceId(target.Id);
+
+        _suppressSettingsSave = true;
+        ApplySettingsFrom(_configService.LoadSettings(), notify: true);
+        _suppressSettingsSave = false;
+
+        OnPropertyChanged(nameof(CurrentWorkspace));
+        OnPropertyChanged(nameof(WindowTitle));
+
+        LoadProjects();
+        AppendOutput($"工作区：{target.Name}  ·  {target.Directory}");
+        if (IsVersionTabActive) _ = LoadVersionDataAsync();
+    }
+
+    /// <summary>清空与上一个工作区相关的内存状态（不碰磁盘）。</summary>
+    private void TearDownWorkspace()
+    {
+        _cts?.Cancel();
+        _cts?.Dispose();
+        _cts = null;
+        IsBuilding = false;
+        IsGitRunning = false;
+
+        foreach (var window in _openDetailWindows.Values.ToList())
+        {
+            try { window.Close(); } catch { /* 窗口可能已在关闭中 */ }
+        }
+        _openDetailWindows.Clear();
+        _projectDetails.Clear();
+
+        VersionVM = null;          // 先解绑项目上的选择事件，再清空项目集合
+        Projects.Clear();
+        SelectedProject = null;
+        _lastLoadedProjectNames = null;
+
+        lock (_outputLinesLock) OutputLines.Clear();
+        ClearSummaries();
+    }
+
+    internal WorkspaceInfo AddWorkspace(string name)
+    {
+        var workspace = _workspaceService.Create(name);
+        Workspaces.Add(workspace);
+        ApplyWorkspace(workspace);
+        return workspace;
+    }
+
+    internal bool RenameCurrentWorkspace(string name)
+    {
+        if (_currentWorkspace == null) return false;
+        if (!_workspaceService.Rename(_currentWorkspace.Id, name)) return false;
+
+        _currentWorkspace.Name = name.Trim();
+        OnPropertyChanged(nameof(WindowTitle));
+        return true;
+    }
+
+    /// <summary>删除工作区：先切走再删目录，至少保留一个。</summary>
+    internal bool DeleteWorkspace(string id)
+    {
+        if (Workspaces.Count <= 1) return false;
+
+        var target = Workspaces.FirstOrDefault(w =>
+            string.Equals(w.Id, id, StringComparison.OrdinalIgnoreCase));
+        if (target == null) return false;
+
+        if (target.Equals(_currentWorkspace))
+        {
+            var next = Workspaces.First(w => !w.Equals(target));
+            ApplyWorkspace(next);
+        }
+
+        if (!_workspaceService.Delete(id)) return false;
+
+        Workspaces.Remove(target);
+        return true;
+    }
+
+    private void NewWorkspace()
+    {
+        if (IsOperationRunning)
+        {
+            AppendOutput("[WARN] 有任务正在运行，无法新建工作区。");
+            return;
+        }
+
+        var dlg = new WorkspaceNameWindow("新建工作区", $"工作区 {Workspaces.Count + 1}")
+        {
+            Owner = Application.Current?.MainWindow
+        };
+        if (dlg.ShowDialog() != true || string.IsNullOrWhiteSpace(dlg.ResultName)) return;
+
+        var workspace = AddWorkspace(dlg.ResultName!);
+        AppendOutput($"已创建工作区「{workspace.Name}」：{workspace.Directory}");
+    }
+
+    private void RenameWorkspace()
+    {
+        if (CurrentWorkspace == null || IsOperationRunning) return;
+
+        var dlg = new WorkspaceNameWindow("重命名工作区", CurrentWorkspace.Name)
+        {
+            Owner = Application.Current?.MainWindow
+        };
+        if (dlg.ShowDialog() != true || string.IsNullOrWhiteSpace(dlg.ResultName)) return;
+
+        if (RenameCurrentWorkspace(dlg.ResultName!))
+            AppendOutput($"工作区已重命名为「{CurrentWorkspace?.Name}」。");
+        else
+            AppendOutput("[ERROR] 重命名工作区失败（描述文件不可写）。");
+    }
+
+    private void DeleteCurrentWorkspace()
+    {
+        if (CurrentWorkspace == null || IsOperationRunning) return;
+
+        if (Workspaces.Count <= 1)
+        {
+            AppendOutput("[WARN] 至少保留一个工作区。");
+            return;
+        }
+
+        var name = CurrentWorkspace.Name;
+        var confirmed = MessageBox.Show(
+            Application.Current?.MainWindow,
+            $"将删除工作区「{name}」的全部数据：\n\n{CurrentWorkspace.Directory}\n\n" +
+            "包括工程列表、应用设置、模板目录与运行历史。此操作不可撤销。",
+            "删除工作区",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+        if (confirmed != MessageBoxResult.Yes) return;
+
+        if (DeleteWorkspace(CurrentWorkspace.Id))
+            AppendOutput($"已删除工作区「{name}」。");
+        else
+            AppendOutput($"[ERROR] 删除工作区「{name}」失败（目录被占用或不可写）。");
     }
 
     private void SaveOutputToFile()

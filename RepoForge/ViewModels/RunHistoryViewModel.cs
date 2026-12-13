@@ -5,13 +5,18 @@ namespace RepoForge.ViewModels;
 
 public class RunHistoryViewModel : ViewModelBase
 {
+    private readonly RunHistoryService _service;
+
+    public RunHistoryViewModel() : this(new RunHistoryService()) { }
+
+    public RunHistoryViewModel(RunHistoryService service) => _service = service;
+
     public ObservableCollection<RunHistoryEntry> Entries { get; } = [];
 
     public void Load()
     {
         Entries.Clear();
-        var service = new RunHistoryService();
-        foreach (var entry in service.Load())
+        foreach (var entry in _service.Load())
             Entries.Add(entry);
     }
 }

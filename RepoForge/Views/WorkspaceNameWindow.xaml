@@ -1,0 +1,27 @@
+<Window x:Class="RepoForge.Views.WorkspaceNameWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="工作区"
+        Height="160" Width="400"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <TextBlock x:Name="PromptText" Text="工作区名称" Foreground="#555555"/>
+
+        <TextBox x:Name="NameBox" Grid.Row="1" Margin="0,6,0,0" Padding="4,3"
+                 MaxLength="60"/>
+
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right"
+                    VerticalAlignment="Bottom" Margin="0,16,0,0">
+            <Button Content="确定" Width="80" Margin="0,0,8,0" IsDefault="True" Click="OnOk"/>
+            <Button Content="取消" Width="80" IsCancel="True"/>
+        </StackPanel>
+    </Grid>
+</Window>

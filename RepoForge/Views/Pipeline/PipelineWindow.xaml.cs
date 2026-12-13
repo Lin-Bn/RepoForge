@@ -11,9 +11,9 @@ public partial class PipelineWindow : Window
     /// <summary>超过这个位移（设备无关像素）才算「拖拽」而不是「点击」。</summary>
     private const double DragThreshold = 4;
 
-    public PipelineWindow()
+    public PipelineWindow(string? templateDirectory = null)
     {
-        DataContext = new PipelineWindowViewModel();
+        DataContext = new PipelineWindowViewModel(templateDirectory);
         InitializeComponent();
     }
 

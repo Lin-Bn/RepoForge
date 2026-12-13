@@ -8,7 +8,7 @@
         xmlns:pipeline="clr-namespace:RepoForge.Pipeline"
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
-        Title="RepoForge — Multi-Project Build Manager"
+        Title="{Binding WindowTitle}"
         Icon="/Assets/AppIcon.ico"
         Height="750" Width="1200" MinHeight="400" MinWidth="600">
 
@@ -27,6 +27,24 @@
     <DockPanel>
         <!-- Toolbar -->
         <ToolBar DockPanel.Dock="Top">
+            <!-- Workspace: each workspace owns projects / settings / templates / run history -->
+            <TextBlock Text="工作区:" VerticalAlignment="Center" Margin="4,0,4,0" Foreground="#555555"
+                       ToolTip="每个工作区有独立的工程列表、应用设置、模板目录与运行历史"/>
+            <ComboBox ItemsSource="{Binding Workspaces}"
+                      SelectedItem="{Binding CurrentWorkspace}"
+                      DisplayMemberPath="Name"
+                      Width="150" VerticalAlignment="Center"
+                      ToolTip="切换工作区（运行中不可切换）"/>
+            <Button Command="{Binding NewWorkspaceCommand}" Padding="6,2" ToolTip="新建工作区">
+                <TextBlock Text="＋"/>
+            </Button>
+            <Button Command="{Binding RenameWorkspaceCommand}" Padding="6,2" ToolTip="重命名当前工作区">
+                <TextBlock Text="✎"/>
+            </Button>
+            <Button Command="{Binding DeleteWorkspaceCommand}" Padding="6,2" ToolTip="删除当前工作区（数据不可恢复）">
+                <TextBlock Text="🗑"/>
+            </Button>
+            <Separator/>
             <Button Command="{Binding OpenProjectManagerCommand}" Padding="6,2" ToolTip="Add/remove projects, configure dependencies and scripts">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="⚙" Margin="0,0,4,0"/>

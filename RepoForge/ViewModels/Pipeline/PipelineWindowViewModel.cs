@@ -32,6 +32,9 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
     private readonly PipelineExecutor _pipelineExecutor;
     private readonly NodeTypeCatalog _nodeTypes;
 
+    /// <summary>当前工作区的模板目录（保存/打开模板时的默认位置）。null = 不干预对话框初始目录。</summary>
+    private readonly string? _templateDirectory;
+
     public bool IsExecuting
     {
         get => _isExecuting;
@@ -49,8 +52,9 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
     public ICommand LoadCommand { get; }
     public ICommand ClearOutputCommand { get; }
 
-    public PipelineWindowViewModel()
+    public PipelineWindowViewModel(string? templateDirectory = null)
     {
+        _templateDirectory = string.IsNullOrWhiteSpace(templateDirectory) ? null : templateDirectory;
         _pluginLoader = new PluginLoader();
         _pluginLoader.Register(new BuildPlugin(_buildService));
         _pluginLoader.Register(new GitPlugin());
@@ -214,12 +218,18 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
 
     private void SaveTemplate()
     {
+        if (_templateDirectory != null)
+        {
+            try { Directory.CreateDirectory(_templateDirectory); } catch { /* 目录不可建时退回系统默认 */ }
+        }
+
         var dlg = new Microsoft.Win32.SaveFileDialog
         {
             Title = "Save Pipeline Template",
             Filter = "Pipeline templates (*.pipeline.json)|*.pipeline.json",
             FileName = $"{Canvas.TemplateName}.pipeline",
-            DefaultExt = ".pipeline.json"
+            DefaultExt = ".pipeline.json",
+            InitialDirectory = _templateDirectory ?? string.Empty
         };
         if (dlg.ShowDialog() != true) return;
 
@@ -242,7 +252,10 @@ public class PipelineWindowViewModel : ViewModelBase, IPipelineSummaryCallback
         {
             Title = "Load Pipeline Template",
             Filter = "Pipeline templates (*.pipeline.json)|*.pipeline.json|All files (*.*)|*.*",
-            DefaultExt = ".pipeline.json"
+            DefaultExt = ".pipeline.json",
+            InitialDirectory = _templateDirectory != null && Directory.Exists(_templateDirectory)
+                ? _templateDirectory
+                : string.Empty
         };
         if (dlg.ShowDialog() != true) return;
 
