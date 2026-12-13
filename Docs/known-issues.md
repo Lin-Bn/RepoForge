@@ -1,6 +1,6 @@
 # 已知缺陷清单
 
-基线：**2026-12-13**，`develop` 分支，提交 `8c4ebfa` **+ 未提交的工作区收尾与编辑器取消**（工作区运行中保护/目录入口/历史标题、编辑器 Stop、运行历史原子写；测试总数 338）。
+基线：**2026-12-13**，`develop` 分支，提交 `ed3fa28` **+ 未提交的工作区打磨**（列表排序/刷新、分支枚举超时；测试总数 340）。
 
 文中位置写成 `文件:行号`，代码改动后会漂移，请以符号名称为准。
 
@@ -14,7 +14,7 @@
 
 ## 本批已修复（2026-12-13）
 
-以下 13 项已在工作区落地并通过测试（290 → 338，构建 0 警告 0 错误）。**不要再把它们当作未解决缺陷**；表里同时写明修复后仍然成立的口径。
+以下 14 项已在工作区落地并通过测试（290 → 340，构建 0 警告 0 错误）。**不要再把它们当作未解决缺陷**；表里同时写明修复后仍然成立的口径。
 
 | # | 项 | 修复落点（文件:行号） | 现在的行为 / 口径 |
 | --- | --- | --- | --- |
@@ -31,6 +31,7 @@
 | F11 | 主窗口可直接运行模板 | `RepoForge/ViewModels/MainViewModel.cs`（`RunTemplateFileAsync`：浅校验 → 拓扑分层 → 按节点类型建节点 → 执行；工具栏「▶ 模板」）<br>回归：`PipelineTemplateRunTests`（端到端写版本文件、成环拒绝、未注册类型跳过） | 不必先打开编辑器；运行时使用主窗口的活工程集合与分项目输出，Summary 树与运行历史都会记录。<br>**口径**：模板运行不设置 `OnProjectStatus`（同一回调无法同时正确映射 Build 与 Git 状态），因此脚本节点不会刷新左列表徽标；MSBuild / Git 节点仍会直接写自己的状态。 |
 | F12 | 编辑器运行中可取消 | `RepoForge/ViewModels/Pipeline/PipelineWindowViewModel.cs`（CTS 提为字段、`StopCommand`、取消后状态显示 `Cancelled`；结束时释放 CTS）<br>`RepoForge/Views/Pipeline/PipelineWindow.xaml`（Run 旁新增 Stop，`IsEnabled` 绑 `IsExecuting`）<br>回归：`PipelineTemplateRunTests.EditorStop_CancelsRunningPipelineAndReportsCancelled`（假节点无限等待 → Stop → 10s 内结束且状态为 Cancelled） | 长任务不必再等或强杀进程；取消语义与主窗口一致（取消不算成功）。 |
 | F13 | 工作区收尾 | `RepoForge/ViewModels/MainViewModel.cs`（切换/新建/删除的运行中保护纳入 `VersionVM.IsRunning`；📁 `OpenWorkspaceFolderCommand`；运行历史窗口标题带工作区名）<br>`RepoForge/Views/WorkspaceNameWindow.xaml`（名称输入对话框）<br>`RepoForge/Services/RunHistoryService.cs`（`Append` 加锁、写盘改临时文件 + 改名）<br>回归：`PanelRenderDiagnosticTests.WorkspaceNameWindow_RendersWithoutXamlErrors` | 版本页批量 Apply 期间切工作区会被拒绝，不会把正在用的 VM 清掉；能一键打开工作区目录；运行历史写入不会因并发/半写损坏。 |
+| F14 | 工作区打磨与分支枚举上限 | `RepoForge/Services/WorkspaceService.cs`（`List()` 按显示名排序）<br>`RepoForge/ViewModels/MainViewModel.cs`（`RefreshWorkspaceList` + ⟳：重新扫描目录、按 Id 保持选中项）<br>`RepoForge/Services/GitService.cs`（`ListBranches` / `ListRemotes` 加 `EnumerationTimeoutSeconds = 5`）<br>回归：`WorkspaceServiceTests.List_SortsByDisplayName`、`MainViewModel_RefreshWorkspaceList_PicksUpExternallyCreatedWorkspace` | 工作区按名称展示、手工拷入后无需重启即可看到；分支下拉不再可能无限冻住 UI（最多阻塞 5s）。 |
 
 ---
 
@@ -51,7 +52,7 @@
 | # | 现象 | 证据（文件:行号） | 影响 | 建议修法 |
 | --- | --- | --- | --- | --- |
 | P2-3 | 运行历史仍在 UI 线程上**同步**读写文件（F13 只加了锁与原子写，没有异步化）。 | `RepoForge/Services/RunHistoryService.cs`（`Append` = `Load()` + `Save()`，整体持锁） | 历史 200 条约几十 KB，单次写延迟通常在毫秒级；只有在慢盘/网络盘上才可能可感知。写失败仍静默。 | 内存列表 + 防抖后台写。 |
-| P2-4 | 分支下拉在 UI 线程上同步等待 git 子进程（死锁已规避，仍会卡顿）。 | `RepoForge/Services/GitService.cs:219-223`（`GetAwaiter().GetResult()`）<br>`RepoForge/Plugins/Git/GitNodeType.cs:153-183`（`GetOptions` 里调用，面板刷新在 UI 线程）<br>缓解措施见 `GitService.cs:172-174`（`ConfigureAwait(false)` 防止被阻塞的 UI 线程无法执行续体） | 大仓库 / 慢盘上选中 Git 节点会短暂卡住界面。 | 异步填充下拉，或把 `ListBranches` 移到 `Task.Run`。 |
+| P2-4 | 分支下拉在 UI 线程上同步等待 git 子进程。 | `RepoForge/Services/GitService.cs`（`ListBranches` / `ListRemotes` 的 `GetAwaiter().GetResult()`）<br>缓解：`EnumerationTimeoutSeconds = 5`（F14）+ `ConfigureAwait(false)` 防死锁 | 已不会被无限冻住，但大仓库 / 慢盘上仍可能阻塞最多 5 秒。 | 异步填充下拉（属性面板改异步 API），或把结果做成后台预热缓存。 |
 | P2-5 | 主窗口程序化的 pull / fetch 仍**没有超时**（本批只给写操作加了默认超时）。 | `RepoForge/ViewModels/MainViewModel.cs:662`、`:746`（显式 `TimeoutSeconds = 0`，注释："程序化路径保持原有的「不超时」行为"）<br>`Plugins/Git/GitNode.cs:77-81`（`> 0` 才 `CancelAfter`） | 网络半断时 git 子进程可能一直不退；但现在已设置非交互环境（F5），不会因凭据提示永久挂起。 | 把主界面/设置里的超时值接进来，或至少默认给 300s。 |
 
 ---
@@ -114,7 +115,7 @@
 ## 验证状态
 
 - **基线**：`develop` 分支，提交 `5e99a91` + 本批**未提交**的工作区改动（2026-12-13）。本文档不把本批修复当作"已发布版本"。
-- **构建与测试**：本清单编写后由主代理运行确认：`dotnet build` 0 警告 0 错误，`dotnet test` **338 通过 / 0 失败**（2026-12-13）。静态统计与之吻合（26 个测试文件，314 个 `[TestMethod]` + 25 个 `[DataRow]`，其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`，故用例数 = (314 − 1) + 25 = 338）。
+- **构建与测试**：本清单编写后由主代理运行确认：`dotnet build` 0 警告 0 错误，`dotnet test` **340 通过 / 0 失败**（2026-12-13）。静态统计与之吻合（26 个测试文件，316 个 `[TestMethod]` + 25 个 `[DataRow]`，其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`，故用例数 = (316 − 1) + 25 = 340）。
 - **核实方式**：P0/P1/P2 与两节设计隐患的每一条都通过阅读上述 `文件:行号` 处的源码确认；没有一条来自运行期观察或日志。
 - **明确标注「待复核」的项**：
   1. 外部插件的自定义 `NodeConfig` 子类在反序列化时的具体异常类型与消息（D1）。

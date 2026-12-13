@@ -291,6 +291,7 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 - **切换（W2）**：`MainViewModel.CurrentWorkspace` 的 setter 触发 `ApplyWorkspace`：先 `TearDownWorkspace`（取消并释放 CTS、关闭明细窗口、清空项目/版本 VM/输出/Summary），再重建 `ProjectConfigService` 与 `RunHistoryService`、重载设置与工程列表、写入 `LastWorkspaceId`。**运行中直接拒绝**并把下拉框恢复成实际值——"运行中"既包括 `IsOperationRunning`（构建 / Git），也包括版本页自己的 `VersionVM.IsRunning`（批量 Apply 期间切换会清掉正在用的 VM）。
 - **增删改**：新建会创建目录与 `templates\`，同名时追加 `-2` 后缀；删除先切到别的工作区再删目录，**始终保留至少一个**；重命名只改 `workspace.json`。
 - **可发现性**：工具栏 📁 用资源管理器打开当前工作区目录；运行历史窗口标题带上工作区名，避免误以为是全局历史。
+- **刷新**：⟳ 重新扫描 `workspaces\` 目录（手工拷贝一个工作区进来后无需重启）；当前工作区按 `Id` 重新匹配列表实例，选中项不变。
 - **降级**：`%LocalAppData%` 不可写时以程序目录为工作区只读可用，而不是启动崩溃。
 
 > 已知边界：不校验"另一个进程正在使用同一工作区"；两个 RepoForge 实例同时打开同一工作区时，后保存的一方覆盖前者（与旧版单文件行为一致）。
@@ -330,9 +331,9 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 
 ## 9. 测试策略
 
-现状：26 个测试文件、**338 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
+现状：26 个测试文件、**340 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
 
-用例数怎么来的：314 个 `[TestMethod]` 方法 + 25 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 3 个 `[DataTestMethod]`。因此 `(314 − 1) + 25 = 338`。
+用例数怎么来的：316 个 `[TestMethod]` 方法 + 25 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 3 个 `[DataTestMethod]`。因此 `(316 − 1) + 25 = 340`。
 
 分类概览：
 
