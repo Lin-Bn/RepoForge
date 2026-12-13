@@ -44,14 +44,23 @@ public class MainViewModel : ViewModelBase, IDisposable
     private int _gitMaxParallelism = 4;
     private int _gitTimeoutSeconds;
     private bool _autoMigrateDuplicateNames = true;
+    private bool _confirmBeforeRun;
     private bool _suppressSettingsSave;
     private bool _suppressProjectSave;
     private bool _persistWarningShown;
+    private string _projectFilter = string.Empty;
+    private ICollectionView? _projectsView;
+    private string _runStatusText = string.Empty;
+    private string _runStatusLabel = string.Empty;
+    private DateTime _runStartedAt;
+    private string? _toastMessage;
+    private int _toastVersion;
     // 按**实例**索引：允许不同目录下存在同名工程，名字不再作为唯一键
     private readonly Dictionary<ProjectItem, ProjectDetailViewModel> _projectDetails = [];
     private readonly Dictionary<ProjectItem, Window> _openDetailWindows = [];
 
     public ObservableCollection<ProjectItem> Projects { get; } = [];
+    public ObservableCollection<OutputLine> Problems { get; } = [];
     public ObservableCollection<WorkspaceInfo> Workspaces { get; } = [];
     public ObservableCollection<OutputLine> OutputLines { get; } = [];
     /// <summary>Summary 树的运行列表（投影器持有；名字保持不变以兼容既有绑定）。</summary>
@@ -60,6 +69,46 @@ public class MainViewModel : ViewModelBase, IDisposable
 
     /// <summary>Summary 投影器（测试用）。</summary>
     internal PipelineRunProjector SummaryProjector => _summaryProjector;
+
+    /// <summary>左侧工程列表的筛选视图（按名称/路径过滤，不影响勾选与批量操作的范围）。</summary>
+    public ICollectionView ProjectsView => _projectsView ??= CreateProjectsView();
+
+    /// <summary>工程过滤关键字；空 = 显示全部。</summary>
+    public string ProjectFilter
+    {
+        get => _projectFilter;
+        set
+        {
+            if (!SetField(ref _projectFilter, value ?? string.Empty)) return;
+            ProjectsView.Refresh();
+            OnPropertyChanged(nameof(FilteredProjectsSummary));
+        }
+    }
+
+    /// <summary>「已选/总数」摘要，让批量操作的范围始终可见。</summary>
+    public string SelectionSummary =>
+        $"{Projects.Count(p => p.IsSelected)}/{Projects.Count} 已选";
+
+    public string FilteredProjectsSummary =>
+        string.IsNullOrWhiteSpace(_projectFilter)
+            ? SelectionSummary
+            : $"{SelectionSummary} · 筛选 {ProjectsView.Cast<object>().Count()} 项";
+
+    public bool HasProblems => Problems.Count > 0;
+    public int ProblemCount => Problems.Count;
+
+    public bool IsRunStatusVisible => !string.IsNullOrEmpty(_runStatusText);
+    public string RunStatusText => _runStatusText;
+
+    public bool IsToastVisible => !string.IsNullOrEmpty(_toastMessage);
+    public string? ToastMessage => _toastMessage;
+
+    /// <summary>运行前确认（默认关闭）。关闭后 Run 直接执行，范围在命令旁摘要里可见。</summary>
+    public bool ConfirmBeforeRun
+    {
+        get => _confirmBeforeRun;
+        set { if (SetField(ref _confirmBeforeRun, value)) SaveSettings(); }
+    }
 
     public string GlobalConfiguration
     {
@@ -135,13 +184,23 @@ public class MainViewModel : ViewModelBase, IDisposable
     public bool IsBuilding
     {
         get => _isBuilding;
-        set { if (SetField(ref _isBuilding, value)) OnPropertyChanged(nameof(IsOperationRunning)); }
+        set
+        {
+            if (!SetField(ref _isBuilding, value)) return;
+            OnPropertyChanged(nameof(IsOperationRunning));
+            OnPropertyChanged(nameof(WindowTitle));
+        }
     }
 
     public bool IsGitRunning
     {
         get => _isGitRunning;
-        set { if (SetField(ref _isGitRunning, value)) OnPropertyChanged(nameof(IsOperationRunning)); }
+        set
+        {
+            if (!SetField(ref _isGitRunning, value)) return;
+            OnPropertyChanged(nameof(IsOperationRunning));
+            OnPropertyChanged(nameof(WindowTitle));
+        }
     }
 
     public bool IsOperationRunning => IsBuilding || IsGitRunning;
@@ -188,7 +247,7 @@ public class MainViewModel : ViewModelBase, IDisposable
     /// <summary>窗口标题跟随工作区名称。</summary>
     public string WindowTitle => _currentWorkspace == null
         ? "RepoForge — Multi-Project Build Manager"
-        : $"RepoForge — {_currentWorkspace.Name}";
+        : $"RepoForge — {_currentWorkspace.Name}" + (IsOperationRunning ? "  ·  运行中" : "");
 
     /// <summary>「打开工作区目录」按钮的提示（直接显示真实路径，省得用户去翻 LocalAppData）。</summary>
     public string WorkspaceFolderToolTip => _currentWorkspace == null
@@ -245,6 +304,9 @@ public class MainViewModel : ViewModelBase, IDisposable
     public ICommand OpenRunHistoryCommand { get; }
     public ICommand OpenPipelineEditorCommand { get; }
     public ICommand RunTemplateCommand { get; }
+    public ICommand DismissToastCommand { get; }
+    public ICommand ClearProblemsCommand { get; }
+    public ICommand OpenProjectDetailCommand { get; }
     public ICommand NewWorkspaceCommand { get; }
     public ICommand RenameWorkspaceCommand { get; }
     public ICommand DeleteWorkspaceCommand { get; }
@@ -296,13 +358,21 @@ public class MainViewModel : ViewModelBase, IDisposable
         InvertSelectionCommand = new RelayCommand(() => SetSelectionForAll(p => !p.IsSelected));
         SetAllBuildCommand     = new RelayCommand(() => SetBuildFlagForAll(p => p.DoBuild = true));
         SetAllRebuildCommand   = new RelayCommand(() => SetBuildFlagForAll(p => p.DoRebuild = true));
-        ClearOutputCommand = new RelayCommand(() => { lock (_outputLinesLock) OutputLines.Clear(); }, () => OutputLines.Count > 0);
+        ClearOutputCommand = new RelayCommand(ClearOutput, () => OutputLines.Count > 0);
         SaveOutputCommand = new RelayCommand(SaveOutputToFile, () => OutputLines.Count > 0);
         ClearSummaryCommand = new RelayCommand(ClearSummaries, () => SummaryEntries.Count > 0);
         OpenAboutCommand = new RelayCommand(OpenAbout);
         OpenRunHistoryCommand = new RelayCommand(OpenRunHistory);
         OpenPipelineEditorCommand = new RelayCommand(OpenPipelineEditor);
         RunTemplateCommand = new AsyncRelayCommand(RunTemplateAsync, () => !IsAnyOperationRunning);
+        DismissToastCommand = new RelayCommand(DismissToast);
+        ClearProblemsCommand = new RelayCommand(ClearProblems);
+        OpenProjectDetailCommand = new RelayCommand(OpenProjectDetail, () => SelectedProject != null);
+        Projects.CollectionChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(SelectionSummary));
+            OnPropertyChanged(nameof(FilteredProjectsSummary));
+        };
         NewWorkspaceCommand = new RelayCommand(NewWorkspace, () => CanChangeWorkspace);
         RenameWorkspaceCommand = new RelayCommand(RenameWorkspace,
             () => CanChangeWorkspace && CurrentWorkspace != null);
@@ -316,6 +386,7 @@ public class MainViewModel : ViewModelBase, IDisposable
         GitFetchCommand        = new AsyncRelayCommand(GitFetchAsync,
                 () => !IsAnyOperationRunning && Projects.Count > 0);
         BindingOperations.EnableCollectionSynchronization(OutputLines, _outputLinesLock);
+        BindingOperations.EnableCollectionSynchronization(Problems, _outputLinesLock);
         LoadProjects();
     }
 
@@ -343,7 +414,8 @@ public class MainViewModel : ViewModelBase, IDisposable
         {
             Owner = Application.Current.MainWindow
         };
-        win.ShowDialog();
+        // 非模态：编辑器打开时仍可观察主窗口的运行/日志
+        win.Show();
     }
 
     // ── 运行模板（主窗口入口） ──────────────────────────────────────────────
@@ -445,6 +517,7 @@ public class MainViewModel : ViewModelBase, IDisposable
 
         var name = System.IO.Path.GetFileNameWithoutExtension(filePath);
         var startedAt = DateTime.Now;
+        SetRunStatus("正在运行模板");
         IsBuilding = true;
         _cts?.Dispose();
         _cts = new CancellationTokenSource();
@@ -459,6 +532,7 @@ public class MainViewModel : ViewModelBase, IDisposable
 
             AppendOutput(new string('─', 60));
             AppendOutput(ok ? "✔  Template complete." : "✘  Template finished with failures.");
+            ShowToast(ok ? $"模板完成：{name}" : $"模板失败：{name}");
             AppendRunHistory($"Template: {name}", startedAt, [],
                 _cts.IsCancellationRequested ? "Cancelled" : ok ? "Success" : "Failed");
             return ok;
@@ -469,6 +543,7 @@ public class MainViewModel : ViewModelBase, IDisposable
             _cts?.Dispose();
             _cts = null;
             IsBuilding = false;
+            StopRunStatus();
         }
     }
 
@@ -496,6 +571,7 @@ public class MainViewModel : ViewModelBase, IDisposable
         _gitMaxParallelism   = settings.GitMaxParallelism;
         _gitTimeoutSeconds   = Math.Clamp(settings.GitTimeoutSeconds, 0, 3600);
         _autoMigrateDuplicateNames = settings.AutoMigrateDuplicateProjectNames;
+        _confirmBeforeRun = settings.ConfirmBeforeRun;
         // 历史设置里可能存了 null（旧版本的 Clear() 回写缺陷造成）—— 必须兜底，否则整个下拉会失去选中项
         _globalConfiguration = string.IsNullOrWhiteSpace(settings.GlobalConfiguration)
             ? "Debug"
@@ -507,6 +583,7 @@ public class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(GitExecutionMode));
         OnPropertyChanged(nameof(GitMaxParallelism));
         OnPropertyChanged(nameof(GitTimeoutSeconds));
+        OnPropertyChanged(nameof(ConfirmBeforeRun));
         OnPropertyChanged(nameof(GlobalConfiguration));
     }
 
@@ -939,7 +1016,7 @@ public class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        if (ConfirmOperation != null)
+        if (_confirmBeforeRun && ConfirmOperation != null)
         {
             var buildRows = ordered.Select(p =>
             {
@@ -1045,6 +1122,7 @@ public class MainViewModel : ViewModelBase, IDisposable
         var definition = new PipelineDefinition(ordered.Count > 0 ? "Run" : "Script Run", stages);
 
         // 标志与 CTS 放在所有可能抛异常的建节点之后：缺插件时不至于让界面永久处于"运行中"
+        SetRunStatus("正在构建");
         IsBuilding = true;
         _cts?.Dispose();
         _cts = new CancellationTokenSource();
@@ -1064,6 +1142,9 @@ public class MainViewModel : ViewModelBase, IDisposable
             AppendOutput(cancelled
                 ? $"{label2} cancelled — {succeeded} succeeded, {failed} failed."
                 : $"{label2} complete — {succeeded} succeeded, {failed} failed.");
+            ShowToast(cancelled
+                ? $"{label2} 已取消：{succeeded} 成功 / {failed} 失败"
+                : $"{label2} 完成：{succeeded} 成功 / {failed} 失败");
 
             var projectNames = ordered.Select(p => p.Name).Concat(scriptsOnly.Select(p => p.Name)).ToList();
             RecordRunHistory(ordered.Count > 0 ? "Build" : "Script Run", startedAt, projectNames,
@@ -1075,6 +1156,7 @@ public class MainViewModel : ViewModelBase, IDisposable
             _cts?.Dispose();
             _cts = null;
             IsBuilding = false;
+            StopRunStatus();
         }
     }
 
@@ -1238,6 +1320,7 @@ public class MainViewModel : ViewModelBase, IDisposable
         ]);
 
         // 标志与 CTS 放在建节点之后：缺插件时不至于让界面永久处于"运行中"
+        SetRunStatus($"正在同步 {title}");
         IsGitRunning = true;
         _cts?.Dispose();
         _cts = new CancellationTokenSource();
@@ -1255,6 +1338,9 @@ public class MainViewModel : ViewModelBase, IDisposable
             AppendOutput(cancelled
                 ? $"Git {verb} cancelled — {succeeded} succeeded, {failed} failed, {skipped} skipped (no repo)."
                 : $"Git {verb} complete — {succeeded} succeeded, {failed} failed, {skipped} skipped (no repo).");
+            ShowToast(cancelled
+                ? $"Git {verb} 已取消：{succeeded} 成功 / {failed} 失败 / {skipped} 跳过"
+                : $"Git {verb} 完成：{succeeded} 成功 / {failed} 失败 / {skipped} 跳过");
 
             RecordRunHistory(title, startedAt, selected.Select(p => p.Name).ToList(), succeeded, failed, cancelled);
         }
@@ -1264,13 +1350,23 @@ public class MainViewModel : ViewModelBase, IDisposable
             _cts?.Dispose();
             _cts = null;
             IsGitRunning = false;
+            StopRunStatus();
         }
     }
 
     private void AppendOutput(string line)
     {
+        var entry = OutputLine.From(line);
         lock (_outputLinesLock)
-            OutputLines.Add(OutputLine.From(line));
+        {
+            OutputLines.Add(entry);
+            if (entry.Type is OutputLineType.Error or OutputLineType.Warning)
+            {
+                Problems.Add(entry);
+                // 问题列表只是导航辅助：限制长度，避免长构建把内存撑大
+                if (Problems.Count > 500) Problems.RemoveAt(0);
+            }
+        }
     }
 
     private void AppendHeading(string text)
@@ -1292,13 +1388,105 @@ public class MainViewModel : ViewModelBase, IDisposable
     // ── Summary output system ────────────────────────────────────────────
     private void ClearSummaries() => _summaryProjector.Clear();
 
+    private void ClearOutput()
+    {
+        lock (_outputLinesLock)
+        {
+            OutputLines.Clear();
+            Problems.Clear();
+        }
+        OnPropertyChanged(nameof(HasProblems));
+        OnPropertyChanged(nameof(ProblemCount));
+    }
+
+    private void ClearProblems()
+    {
+        lock (_outputLinesLock) Problems.Clear();
+        OnPropertyChanged(nameof(HasProblems));
+        OnPropertyChanged(nameof(ProblemCount));
+    }
+
+    private ICollectionView CreateProjectsView()
+    {
+        var view = CollectionViewSource.GetDefaultView(Projects);
+        view.Filter = candidate =>
+        {
+            if (candidate is not ProjectItem project) return false;
+            if (string.IsNullOrWhiteSpace(_projectFilter)) return true;
+
+            return project.Name.Contains(_projectFilter, StringComparison.OrdinalIgnoreCase) ||
+                   project.FilePath.Contains(_projectFilter, StringComparison.OrdinalIgnoreCase);
+        };
+        return view;
+    }
+
+    private void NotifySelectionSummary()
+    {
+        OnPropertyChanged(nameof(SelectionSummary));
+        OnPropertyChanged(nameof(FilteredProjectsSummary));
+    }
+
+    /// <summary>运行状态条：开始一次运行（构建/Git/模板），并让计时器每秒刷新已用时间。</summary>
+    private void SetRunStatus(string label)
+    {
+        _runStatusLabel = label;
+        _runStartedAt = DateTime.Now;
+        _runStatusText = label;
+        OnPropertyChanged(nameof(RunStatusText));
+        OnPropertyChanged(nameof(IsRunStatusVisible));
+    }
+
+    private void UpdateRunStatus()
+    {
+        if (string.IsNullOrEmpty(_runStatusLabel)) return;
+        _runStatusText = $"{_runStatusLabel} · {DateTime.Now - _runStartedAt:mm\\:ss}";
+        OnPropertyChanged(nameof(RunStatusText));
+        OnPropertyChanged(nameof(IsRunStatusVisible));
+    }
+
+    private void StopRunStatus()
+    {
+        _runStatusLabel = string.Empty;
+        _runStatusText = string.Empty;
+        OnPropertyChanged(nameof(RunStatusText));
+        OnPropertyChanged(nameof(IsRunStatusVisible));
+    }
+
+    /// <summary>短暂提示（运行完成/失败计数）；8 秒后自动消失，也可手动关闭。</summary>
+    private void ShowToast(string message)
+    {
+        _toastMessage = message;
+        var version = ++_toastVersion;
+        OnPropertyChanged(nameof(ToastMessage));
+        OnPropertyChanged(nameof(IsToastVisible));
+
+        var context = SynchronizationContext.Current;
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(8)).ConfigureAwait(false);
+            if (version != _toastVersion) return;
+            context?.Post(_ => DismissToast(), null);
+        });
+    }
+
+    private void DismissToast()
+    {
+        _toastMessage = null;
+        _toastVersion++;
+        OnPropertyChanged(nameof(ToastMessage));
+        OnPropertyChanged(nameof(IsToastVisible));
+    }
+
     private async Task RunElapsedTimerAsync(CancellationToken ct)
     {
         try
         {
             using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
             while (await timer.WaitForNextTickAsync(ct))
+            {
                 _summaryProjector.UpdateElapsed();
+                UpdateRunStatus();
+            }
         }
         catch (OperationCanceledException) { }
     }
@@ -1334,6 +1522,7 @@ public class MainViewModel : ViewModelBase, IDisposable
             Projects.Add(item);
         }
         RefreshGlobalConfigurations();
+        SelectedProject ??= Projects.FirstOrDefault();
     }
 
     /// <summary>
@@ -1466,7 +1655,9 @@ public class MainViewModel : ViewModelBase, IDisposable
             BuildMaxParallelism  = _buildMaxParallelism,
             GitExecutionMode     = _gitExecutionMode,
             GitMaxParallelism    = _gitMaxParallelism,
-            GitTimeoutSeconds    = _gitTimeoutSeconds
+            GitTimeoutSeconds    = _gitTimeoutSeconds,
+            AutoMigrateDuplicateProjectNames = _autoMigrateDuplicateNames,
+            ConfirmBeforeRun      = _confirmBeforeRun
         });
         if (!saved) WarnPersistFailure();
     }
@@ -1497,7 +1688,10 @@ public class MainViewModel : ViewModelBase, IDisposable
     private void OnProjectIsSelectedChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(ProjectItem.IsSelected))
+        {
             SyncVersionRepoChecked();
+            NotifySelectionSummary();
+        }
     }
 
     private void SyncVersionRepoChecked()

@@ -98,6 +98,7 @@ public class MainViewModelScriptRunTests
 
         using var vm = new MainViewModel(new WorkspaceService(root, Path.Combine(root, "legacy")));
         var confirmed = false;
+        vm.ConfirmBeforeRun = true;
         vm.ConfirmOperation = args =>
         {
             confirmed = true;
@@ -115,6 +116,8 @@ public class MainViewModelScriptRunTests
         Assert.IsTrue(File.Exists(marker), "只跑脚本的项目：脚本必须真正执行（A1 的核心承诺）。");
         Assert.AreEqual(BuildStatus.Success, vm.Projects[0].BuildStatus,
             "脚本成功应通过 OnProjectStatus 回写为 Success。");
+        Assert.IsTrue(vm.IsToastVisible, "运行结束后应给出完成提示。");
+        StringAssert.Contains(vm.ToastMessage ?? string.Empty, "完成", "提示应包含运行完成信息。");
 
         // Dispose 会 Flush 防抖中的运行历史；随后从磁盘确认记录按工作区落盘
         var historyPath = vm.CurrentWorkspace!.RunHistoryPath;
@@ -134,12 +137,16 @@ public class MainViewModelScriptRunTests
 
         using var vm = new MainViewModel(new WorkspaceService(root, Path.Combine(root, "legacy")));
         vm.ConfirmOperation = _ => true;
+        Assert.IsFalse(vm.ConfirmBeforeRun, "默认不应每次运行都弹确认。");
 
         vm.BuildCommand.Execute(null);
         await WaitUntilAsync(() => !vm.IsBuilding, "BuildCommand 未在 15s 内结束。");
 
         Assert.AreEqual(BuildStatus.Failed, vm.Projects[0].BuildStatus,
             "脚本非零退出码应回写为 Failed。");
+        Assert.IsTrue(vm.Problems.Count > 0, "失败输出应进入「问题」列表。");
+        vm.ClearProblemsCommand.Execute(null);
+        Assert.AreEqual(0, vm.Problems.Count, "清空问题后列表应复位。");
     }
 
     [TestMethod]

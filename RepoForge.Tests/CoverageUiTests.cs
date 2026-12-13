@@ -218,6 +218,7 @@ public class CoverageUiTests
             {
                 window = new MainWindow(vm) { ShowActivated = false };
                 window.Show();
+                window.MainTabControl.SelectedIndex = 2;   // 构建输出
                 window.UpdateLayout();
 
                 Assert.AreEqual(0, vm.Projects.Count, "新工作区启动时工程列表应为空。");
@@ -339,7 +340,8 @@ public class CoverageUiTests
                         "运行中切换工作区必须被拒绝，否则在途任务会写到已切换的数据目录。");
                     Assert.AreSame(current, selector.SelectedItem,
                         "被拒绝后下拉框必须回退显示实际工作区，不能停在新选择上骗用户。");
-                    Assert.AreEqual(title, window.Title, "切换被拒绝时标题不应变化。");
+                    Assert.AreEqual(title + "  ·  运行中", window.Title,
+                        "运行中标题应带状态后缀，但工作区名保持不变（切换被拒绝）。");
                     Assert.AreEqual(1, vm.Projects.Count, "切换被拒绝时工程列表应保持原样。");
                     Assert.IsTrue(vm.HasVersionVM, "切换被拒绝时版本页状态不应被清空。");
                     Assert.IsTrue(vm.OutputLines.Any(l => l.Text.Contains("已取消切换工作区")),
@@ -463,6 +465,7 @@ public class CoverageUiTests
             {
                 window = new MainWindow(vm) { ShowActivated = false };
                 window.Show();
+                window.MainTabControl.SelectedIndex = 2;   // 构建输出
                 window.UpdateLayout();
 
                 Assert.IsFalse(vm.ClearSummaryCommand.CanExecute(null),
@@ -474,6 +477,7 @@ public class CoverageUiTests
                 var run = new RunSummary(1, "Build");
                 run.Phases.Add(new PhaseSummary("Build Wave 1"));
                 vm.SummaryEntries.Add(run);
+                window.MainTabControl.SelectedIndex = 1;   // 汇总页
                 window.UpdateLayout();
 
                 Assert.IsTrue(vm.ClearSummaryCommand.CanExecute(null),
@@ -483,6 +487,7 @@ public class CoverageUiTests
 
                 var rootItem = RequireTreeViewItem(window.SummaryTreeView, run,
                     "Summary 树应生成根节点的 TreeViewItem");
+                rootItem.UpdateLayout();
                 Assert.IsTrue(rootItem.IsExpanded,
                     "TreeViewItem.IsExpanded 应绑定 RunSummary.IsExpanded（默认 true，运行结果一次展开可见）。");
                 Assert.IsTrue(Descendants(rootItem).OfType<TextBlock>().Any(t => t.Text.Contains("Build")),
@@ -523,6 +528,7 @@ public class CoverageUiTests
             {
                 window = new MainWindow(vm) { ShowActivated = false };
                 window.Show();
+                window.MainTabControl.SelectedIndex = 2;   // 构建输出
                 window.UpdateLayout();
 
                 // 分类器只认 MSBuild 风格的 ": warning "（以及 ⏭），不认 "[WARN]"；
@@ -558,6 +564,9 @@ public class CoverageUiTests
                     "输出 ListBox 应渲染 7 行（ItemsSource 绑定生效）。");
                 Assert.AreSame(vm.OutputLines, window.OutputListBox.ItemsSource,
                     "输出列表应直接绑定 MainViewModel.OutputLines。");
+                window.OutputListBox.UpdateLayout();
+                window.OutputListBox.ScrollIntoView(error);
+                window.UpdateLayout();
 
                 var errorItem = RequireItemContainer<ListBoxItem>(window.OutputListBox, error,
                     "错误行应生成 ListBoxItem");
@@ -697,7 +706,7 @@ public class CoverageUiTests
                     Assert.IsTrue(beta.GitOnly, "Beta 指向目录，应被视为 Git Only 工程。");
 
                     var projectList = Descendants(window).OfType<ListView>()
-                        .FirstOrDefault(lv => ReferenceEquals(lv.ItemsSource, vm.Projects));
+                        .FirstOrDefault(lv => ReferenceEquals(lv.ItemsSource, vm.ProjectsView));
                     Assert.IsNotNull(projectList, "左侧应有绑定 Projects 的 ListView。");
 
                     var alphaContainer = RequireItemContainer<ListViewItem>(projectList!, alpha,

@@ -195,6 +195,9 @@ public class WindowUiTests
             var bound = Descendants(window).OfType<Button>()
                 .Where(b => b.Command != null)
                 .Select(b => b.Command)
+                .Concat(LogicalDescendants(window).OfType<MenuItem>()
+                    .Where(m => m.Command != null)
+                    .Select(m => m.Command))
                 .ToHashSet();
 
             Assert.IsTrue(bound.Contains(vm.NewWorkspaceCommand), "＋ 新建工作区按钮应绑定命令。");
@@ -270,6 +273,18 @@ public class WindowUiTests
             var child = VisualTreeHelper.GetChild(root, i);
             yield return child;
             foreach (var grandChild in Descendants(child))
+                yield return grandChild;
+        }
+    }
+
+    /// <summary>逻辑树遍历：菜单项在未展开时不在可视树里，但仍在逻辑树中。</summary>
+    private static IEnumerable<DependencyObject> LogicalDescendants(DependencyObject root)
+    {
+        foreach (var child in LogicalTreeHelper.GetChildren(root))
+        {
+            if (child is not DependencyObject dependencyObject) continue;
+            yield return dependencyObject;
+            foreach (var grandChild in LogicalDescendants(dependencyObject))
                 yield return grandChild;
         }
     }

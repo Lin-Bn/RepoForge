@@ -33,6 +33,9 @@ public class AppSettings
     /// 默认开启；设为 false 可保留旧名字（依赖仍可能按名字串台）。
     /// </summary>
     public bool AutoMigrateDuplicateProjectNames { get; set; } = true;
+
+    /// <summary>运行前是否弹出确认表格；默认关闭（高频操作不应被确认打断）。</summary>
+    public bool ConfirmBeforeRun { get; set; }
 }
 
 public class ProjectEntry

@@ -17,6 +17,7 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/RepoForge;component/Themes/OutputPanel.xaml"/>
             </ResourceDictionary.MergedDictionaries>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
         <Style x:Key="StatusDot" TargetType="Ellipse">
             <Setter Property="Width" Value="10"/>
             <Setter Property="Height" Value="10"/>
@@ -30,142 +31,147 @@
     </Window.Resources>
 
     <DockPanel>
-        <!-- Toolbar -->
-        <ToolBar DockPanel.Dock="Top">
-            <!-- Workspace: each workspace owns projects / settings / templates / run history -->
-            <TextBlock Text="工作区:" VerticalAlignment="Center" Margin="4,0,4,0" Foreground="#555555"
-                       ToolTip="每个工作区有独立的工程列表、应用设置、模板目录与运行历史"/>
-            <ComboBox ItemsSource="{Binding Workspaces}"
-                      SelectedItem="{Binding CurrentWorkspace}"
-                      DisplayMemberPath="Name"
-                      Width="150" VerticalAlignment="Center"
-                      ToolTip="切换工作区（运行中不可切换）"/>
-            <Button Command="{Binding NewWorkspaceCommand}" Padding="6,2" ToolTip="新建工作区">
-                <TextBlock Text="＋"/>
-            </Button>
-            <Button Command="{Binding RenameWorkspaceCommand}" Padding="6,2" ToolTip="重命名当前工作区">
-                <TextBlock Text="✎"/>
-            </Button>
-            <Button Command="{Binding DeleteWorkspaceCommand}" Padding="6,2" ToolTip="删除当前工作区（数据不可恢复）">
-                <TextBlock Text="🗑"/>
-            </Button>
-            <Button Command="{Binding OpenWorkspaceFolderCommand}" Padding="6,2"
-                    ToolTip="{Binding WorkspaceFolderToolTip}">
-                <TextBlock Text="📁"/>
-            </Button>
-            <Button Command="{Binding RefreshWorkspacesCommand}" Padding="6,2"
-                    ToolTip="重新扫描工作区目录（手工拷贝工作区后用它）">
-                <TextBlock Text="⟳"/>
-            </Button>
-            <Separator/>
-            <Button Command="{Binding OpenProjectManagerCommand}" Padding="6,2" ToolTip="Add/remove projects, configure dependencies and scripts">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="⚙" Margin="0,0,4,0"/>
-                    <TextBlock Text="Manage Projects…"/>
-                </StackPanel>
-            </Button>
-            <Separator/>
-            <Button Command="{Binding GitPullCommand}" Padding="6,2" ToolTip="Pull git repositories for selected projects">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="⬇" Foreground="#1565C0" Margin="0,0,4,0"/>
-                    <TextBlock Text="Git Pull"/>
-                </StackPanel>
-            </Button>
-            <Button Command="{Binding GitFetchCommand}" Padding="6,2" ToolTip="Fetch (--prune) git repositories for selected projects">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="🔄" Foreground="#1565C0" Margin="0,0,4,0"/>
-                    <TextBlock Text="Git Fetch"/>
-                </StackPanel>
-            </Button>
-            <!-- Git execution mode -->
-            <TextBlock Text="Git 模式:" VerticalAlignment="Center" Margin="4,0,4,0" Foreground="#555555"
-                       ToolTip="Git Pull 阶段执行模式"/>
-            <ComboBox ItemsSource="{Binding AvailableExecutionModes}"
-                      SelectedItem="{Binding GitExecutionMode}"
-                      Width="130" VerticalAlignment="Center"
-                      ToolTip="Sequential: 逐个仓库&#x0a;Parallel: 全部并发&#x0a;Parallel (limited): 最多 N 个并发">
-                <ComboBox.ItemTemplate>
-                    <DataTemplate>
-                        <TextBlock Text="{Binding Converter={StaticResource ExecModeConverter}}"/>
-                    </DataTemplate>
-                </ComboBox.ItemTemplate>
-            </ComboBox>
-            <StackPanel Orientation="Horizontal"
-                        Visibility="{Binding GitExecutionMode, Converter={StaticResource ParallelBoundedVisibility}}"
-                        VerticalAlignment="Center" Margin="4,0,0,0">
-                <TextBlock Text="×" VerticalAlignment="Center" Margin="0,0,3,0" Foreground="#555555"/>
-                <TextBox Text="{Binding GitMaxParallelism, UpdateSourceTrigger=PropertyChanged}"
-                         Width="36" VerticalAlignment="Center" TextAlignment="Center" Padding="3,2"
-                         ToolTip="Git Pull 最大并发仓库数"/>
-            </StackPanel>
-            <TextBlock Text="超时:" VerticalAlignment="Center" Margin="6,0,3,0" Foreground="#555555"
-                       ToolTip="程序化 Git Pull / Fetch 的超时秒数（0 = 不超时）"/>
-            <TextBox Text="{Binding GitTimeoutSeconds, UpdateSourceTrigger=PropertyChanged}"
-                     Width="40" VerticalAlignment="Center" TextAlignment="Center" Padding="3,2"
-                     ToolTip="0 = 不超时；超时后结束 git 进程并记为失败"/>
-            <Separator/>
-            <TextBlock Text="Config:" VerticalAlignment="Center" Margin="4,0,4,0" Foreground="#555555"/>
-            <ComboBox ItemsSource="{Binding GlobalConfigurations}"
-                      SelectedItem="{Binding GlobalConfiguration}"
-                      Width="120" VerticalAlignment="Center"
-                      ToolTip="Apply this configuration to all projects"/>
-            <Separator/>
-            <!-- Build execution mode -->
-            <TextBlock Text="Mode:" VerticalAlignment="Center" Margin="4,0,4,0" Foreground="#555555"
-                       ToolTip="Build stage execution mode: sequential or parallel"/>
-            <ComboBox ItemsSource="{Binding AvailableExecutionModes}"
-                      SelectedItem="{Binding BuildExecutionMode}"
-                      Width="130" VerticalAlignment="Center"
-                      ToolTip="Sequential: one project at a time&#x0a;Parallel: all at once&#x0a;Parallel (limited): up to N at a time">
-                <ComboBox.ItemTemplate>
-                    <DataTemplate>
-                        <TextBlock Text="{Binding Converter={StaticResource ExecModeConverter}}"/>
-                    </DataTemplate>
-                </ComboBox.ItemTemplate>
-            </ComboBox>
-            <!-- MaxParallelism — only visible when ParallelBounded is selected -->
-            <StackPanel Orientation="Horizontal"
-                        Visibility="{Binding BuildExecutionMode, Converter={StaticResource ParallelBoundedVisibility}}"
-                        VerticalAlignment="Center" Margin="4,0,0,0">
-                <TextBlock Text="×" VerticalAlignment="Center" Margin="0,0,3,0" Foreground="#555555"/>
-                <TextBox Text="{Binding BuildMaxParallelism, UpdateSourceTrigger=PropertyChanged}"
-                         Width="36" VerticalAlignment="Center" TextAlignment="Center" Padding="3,2"
-                         ToolTip="Maximum number of projects to build concurrently"/>
-            </StackPanel>
-            <Separator/>
-            <Button Command="{Binding BuildCommand}" Padding="6,2" ToolTip="Run build, rebuild, and scripts for selected projects">                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="▶" Foreground="#2E7D32" Margin="0,0,4,0"/>
-                    <TextBlock Text="Run"/>
-                </StackPanel>
-            </Button>
-            <Button Command="{Binding CancelBuildCommand}" Padding="6,2" ToolTip="Cancel current operation">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="⏹" Foreground="#C62828" Margin="0,0,4,0"/>
-                    <TextBlock Text="Cancel"/>
-                </StackPanel>
-            </Button>
-            <Separator/>
-            <Button Command="{Binding ClearOutputCommand}" Padding="6,2" ToolTip="Clear build output">
-                <TextBlock Text="🗑 Clear"/>
-            </Button>
-            <Button Command="{Binding SaveOutputCommand}" Padding="6,2" ToolTip="Save build output to .log file">
-                <TextBlock Text="💾 Save Log"/>
-            </Button>
-            <Separator/>
-            <Button Command="{Binding OpenPipelineEditorCommand}" Padding="6,2" ToolTip="Open pipeline editor (visual node graph)">
-                <TextBlock Text="🔧 Pipeline"/>
-            </Button>
-            <Button Command="{Binding RunTemplateCommand}" Padding="6,2" ToolTip="载入并运行一个 .pipeline.json 模板（用当前工程集合作为运行时上下文）">
-                <TextBlock Text="▶ 模板"/>
-            </Button>
-            <Button Command="{Binding OpenRunHistoryCommand}" Padding="6,2" ToolTip="View past run history">
-                <TextBlock Text="📋 History"/>
-            </Button>
-            <Button Command="{Binding OpenAboutCommand}" Padding="6,2" ToolTip="About RepoForge">
-                <TextBlock Text="ℹ About"/>
-            </Button>
-        </ToolBar>
+        <!-- 顶部命令栏：工作区、范围、筛选、主操作 -->
+        <Border DockPanel.Dock="Top" Background="#F7F8FA" BorderBrush="#DDDDDD"
+                BorderThickness="0,0,0,1" Padding="8,6">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
 
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="工作区" VerticalAlignment="Center" Margin="2,0,6,0"
+                               Foreground="#555555"/>
+                    <ComboBox ItemsSource="{Binding Workspaces}"
+                              SelectedItem="{Binding CurrentWorkspace}"
+                              DisplayMemberPath="Name"
+                              Width="150" VerticalAlignment="Center"
+                              ToolTip="切换工作区（运行中不可切换）"/>
+                    <Menu Background="Transparent" Padding="0" VerticalAlignment="Center">
+                        <MenuItem Header="⋯" Padding="7,2" ToolTip="新建 / 重命名 / 打开目录 / 删除工作区">
+                            <MenuItem Header="新建工作区…" Command="{Binding NewWorkspaceCommand}"/>
+                            <MenuItem Header="重命名当前工作区…" Command="{Binding RenameWorkspaceCommand}"/>
+                            <MenuItem Header="在资源管理器中打开" Command="{Binding OpenWorkspaceFolderCommand}"/>
+                            <MenuItem Header="重新扫描工作区" Command="{Binding RefreshWorkspacesCommand}"/>
+                            <Separator/>
+                            <MenuItem Header="删除当前工作区…" Command="{Binding DeleteWorkspaceCommand}"/>
+                        </MenuItem>
+                    </Menu>
+                    <Border Background="#E8F1FB" CornerRadius="9" Padding="8,2" Margin="10,0,0,0"
+                            VerticalAlignment="Center" ToolTip="批量操作（构建/同步/发布）的作用范围">
+                        <TextBlock Text="{Binding FilteredProjectsSummary}" FontSize="11"
+                                   Foreground="#1565C0"/>
+                    </Border>
+                </StackPanel>
+
+                <TextBox Grid.Column="1" Margin="10,0" MinWidth="120" VerticalAlignment="Center"
+                         Text="{Binding ProjectFilter, UpdateSourceTrigger=PropertyChanged}"
+                         ToolTip="按名称或路径筛选左侧工程；筛选不会改变批量操作的范围"
+                         Padding="6,4"/>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0">
+                    <Button Command="{Binding BuildCommand}" Padding="12,5" Margin="0,0,2,0"
+                            Background="#2E7D32" Foreground="White" BorderThickness="0"
+                            ToolTip="构建并执行所选工程的收尾脚本">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="▶" Margin="0,0,5,0"/>
+                            <TextBlock Text="运行" FontWeight="SemiBold"/>
+                        </StackPanel>
+                    </Button>
+                    <Menu Background="Transparent" Padding="0" VerticalAlignment="Center">
+                        <MenuItem Header="▾" Padding="5,4" ToolTip="更多运行方式">
+                            <MenuItem Header="运行模板…" Command="{Binding RunTemplateCommand}"/>
+                            <Separator/>
+                            <MenuItem Header="Git Pull" Command="{Binding GitPullCommand}"/>
+                            <MenuItem Header="Git Fetch" Command="{Binding GitFetchCommand}"/>
+                        </MenuItem>
+                    </Menu>
+                    <Button Command="{Binding CancelBuildCommand}" Padding="8,5" Margin="2,0,8,0"
+                            ToolTip="取消当前运行">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="⏹" Foreground="#C62828" Margin="0,0,4,0"/>
+                            <TextBlock Text="停止"/>
+                        </StackPanel>
+                    </Button>
+                    <ToggleButton x:Name="SettingsToggle" Content="⚙ 设置" Padding="8,4" Margin="4,0"
+                                  ToolTip="构建/Git 执行模式、并发、超时与全局配置"/>
+                    <Menu Background="Transparent" Padding="0" VerticalAlignment="Center">
+                        <MenuItem Header="⋯" Padding="7,4" ToolTip="更多">
+                            <MenuItem Header="管理工程…" Command="{Binding OpenProjectManagerCommand}"/>
+                            <MenuItem Header="流水线编辑器…" Command="{Binding OpenPipelineEditorCommand}"/>
+                            <MenuItem Header="运行历史…" Command="{Binding OpenRunHistoryCommand}"/>
+                            <Separator/>
+                            <MenuItem Header="保存日志…" Command="{Binding SaveOutputCommand}"/>
+                            <MenuItem Header="清空输出" Command="{Binding ClearOutputCommand}"/>
+                            <Separator/>
+                            <MenuItem Header="关于 RepoForge" Command="{Binding OpenAboutCommand}"/>
+                        </MenuItem>
+                    </Menu>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- 设置抽屉：低频配置不再占据主工具栏 -->
+        <Border DockPanel.Dock="Top" Background="#FBFBFB" BorderBrush="#E5E5E5"
+                BorderThickness="0,0,0,1" Padding="10,8"
+                Visibility="{Binding IsChecked, ElementName=SettingsToggle, Converter={StaticResource BoolToVisibility}}">
+            <WrapPanel VerticalAlignment="Center">
+                <TextBlock Text="构建模式" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="#555"/>
+                <ComboBox ItemsSource="{Binding AvailableExecutionModes}" SelectedItem="{Binding BuildExecutionMode}"
+                          Width="120" Margin="0,0,12,0" VerticalAlignment="Center"
+                          ToolTip="Sequential / Parallel / ParallelBounded">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate><TextBlock Text="{Binding Converter={StaticResource ExecModeConverter}}"/></DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <TextBlock Text="并发" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="#555"/>
+                <TextBox Text="{Binding BuildMaxParallelism, UpdateSourceTrigger=PropertyChanged}"
+                         Width="42" Margin="0,0,14,0" TextAlignment="Center" Padding="3,2"/>
+                <TextBlock Text="Git 模式" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="#555"/>
+                <ComboBox ItemsSource="{Binding AvailableExecutionModes}" SelectedItem="{Binding GitExecutionMode}"
+                          Width="120" Margin="0,0,12,0" VerticalAlignment="Center">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate><TextBlock Text="{Binding Converter={StaticResource ExecModeConverter}}"/></DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <TextBlock Text="Git 并发" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="#555"/>
+                <TextBox Text="{Binding GitMaxParallelism, UpdateSourceTrigger=PropertyChanged}"
+                         Width="42" Margin="0,0,14,0" TextAlignment="Center" Padding="3,2"/>
+                <TextBlock Text="Git 超时(秒)" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="#555"/>
+                <TextBox Text="{Binding GitTimeoutSeconds, UpdateSourceTrigger=PropertyChanged}"
+                         Width="48" Margin="0,0,14,0" TextAlignment="Center" Padding="3,2"
+                         ToolTip="0 = 不超时"/>
+                <TextBlock Text="全局配置" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="#555"/>
+                <ComboBox ItemsSource="{Binding GlobalConfigurations}" SelectedItem="{Binding GlobalConfiguration}"
+                          Width="120" Margin="0,0,14,0" VerticalAlignment="Center"/>
+                <CheckBox Content="运行前确认" IsChecked="{Binding ConfirmBeforeRun}"
+                          VerticalAlignment="Center" ToolTip="打开后每次运行会先弹出确认表格"/>
+            </WrapPanel>
+        </Border>
+
+        <!-- 运行状态条 -->
+        <Border DockPanel.Dock="Top" Background="#E8F1FB" BorderBrush="#BBDEFB"
+                BorderThickness="0,0,0,1" Padding="10,5"
+                Visibility="{Binding IsRunStatusVisible, Converter={StaticResource BoolToVisibility}}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Command="{Binding CancelBuildCommand}"
+                        Content="取消" Padding="8,1" Margin="8,0,0,0"/>
+                <TextBlock Text="{Binding RunStatusText}" FontWeight="SemiBold"
+                           Foreground="#0D47A1" VerticalAlignment="Center"/>
+            </DockPanel>
+        </Border>
+
+        <!-- 短暂提示 -->
+        <Border DockPanel.Dock="Top" Background="#323233" Padding="10,6"
+                Visibility="{Binding IsToastVisible, Converter={StaticResource BoolToVisibility}}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Command="{Binding DismissToastCommand}" Content="✕"
+                        Foreground="White" Background="Transparent" BorderThickness="0" Padding="4,0"/>
+                <TextBlock Text="{Binding ToastMessage}" Foreground="White" VerticalAlignment="Center"/>
+            </DockPanel>
+        </Border>
         <!-- Main content -->
         <Grid>
             <Grid.ColumnDefinitions>
@@ -184,7 +190,7 @@
                     <StackPanel>
                         <!-- Title + selection shortcuts -->
                         <DockPanel>
-                            <TextBlock DockPanel.Dock="Left" Text="Projects" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <TextBlock DockPanel.Dock="Left" Text="工程" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                 <Button Command="{Binding SelectAllCommand}" Content="☑" Padding="4,1" Margin="1,0" FontSize="12" ToolTip="Select all"/>
                                 <Button Command="{Binding DeselectAllCommand}" Content="☐" Padding="4,1" Margin="1,0" FontSize="12" ToolTip="Deselect all"/>
@@ -193,13 +199,13 @@
                         </DockPanel>
                         <!-- Batch build-mode row -->
                         <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
-                            <TextBlock Text="Batch:" FontSize="10" Foreground="#777777" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <TextBlock Text="批量:" FontSize="10" Foreground="#777777" VerticalAlignment="Center" Margin="0,0,6,0"/>
                             <Button Command="{Binding SetAllBuildCommand}" Padding="7,2" Margin="0,0,3,0" FontSize="10" ToolTip="Set all projects to incremental build">▶ Build</Button>
                             <Button Command="{Binding SetAllRebuildCommand}" Padding="7,2" FontSize="10" ToolTip="Set all projects to clean rebuild">🔄 Rebuild</Button>
                         </StackPanel>
                     </StackPanel>
                 </Border>
-                <ListView ItemsSource="{Binding Projects}"
+                <ListView ItemsSource="{Binding ProjectsView}"
                           SelectedItem="{Binding SelectedProject}"
                           SelectionMode="Single"
                           BorderThickness="0,0,1,0"
@@ -431,29 +437,92 @@
             <!-- Right: Summary + Output -->
             <Grid Grid.Column="2">
             <Grid.RowDefinitions>
-                <RowDefinition Height="200" MinHeight="60"/>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="5"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <!-- Summary panel -->
-            <DockPanel Grid.Row="0">
-                <Border DockPanel.Dock="Top"
-                        Background="#EEEEEE"
-                        BorderBrush="#CCCCCC"
-                        BorderThickness="0,0,0,1"
-                        Padding="8,4">
+            <!-- 选中工程详情：替代原先的固定 Summary 面板 -->
+            <Border Grid.Row="0" Background="#FAFAFA" BorderBrush="#CCCCCC"
+                    BorderThickness="0,0,0,1" Padding="12,8">
+                <Grid DataContext="{Binding SelectedProject}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="{Binding Name, TargetNullValue='未选择工程', FallbackValue='未选择工程'}"
+                                   FontSize="15" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding FilePath, TargetNullValue='从左侧选择一个工程，或双击打开详情', FallbackValue='从左侧选择一个工程，或双击打开详情'}"
+                                   FontSize="11" Foreground="#777777" Margin="0,2,0,0"
+                                   TextTrimming="CharacterEllipsis"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                            <TextBlock Text="配置" VerticalAlignment="Center" Foreground="#555555" Margin="0,0,4,0"/>
+                            <ComboBox ItemsSource="{Binding AvailableConfigurations}"
+                                      SelectedItem="{Binding SelectedConfiguration}"
+                                      Width="160" FontSize="11" Padding="3,1"/>
+                            <TextBlock Text="{Binding Scripts.Count, StringFormat=脚本 {0} 个}"
+                                       VerticalAlignment="Center" Foreground="#555555" Margin="14,0,0,0"/>
+                            <TextBlock Text="{Binding DependencyNames.Count, StringFormat=依赖 {0} 个}"
+                                       VerticalAlignment="Center" Foreground="#555555" Margin="12,0,0,0"/>
+                        </StackPanel>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Command="{Binding DataContext.OpenProjectDetailCommand,
+                                          RelativeSource={RelativeSource AncestorType=Window}}"
+                                Content="打开详情" Padding="10,4"/>
+                    </StackPanel>
+                </Grid>
+            </Border>            <!-- Horizontal splitter -->
+            <GridSplitter Grid.Row="1"
+                          HorizontalAlignment="Stretch"
+                          VerticalAlignment="Stretch"
+                          Height="5"
+                          ResizeDirection="Rows"
+                          Background="#CCCCCC"/>
+
+            <!-- Output Tabs -->
+            <TabControl x:Name="MainTabControl" Grid.Row="2" SelectedIndex="2">
+<TabItem>
+                    <TabItem.Header><TextBlock Text="⚠  问题"/></TabItem.Header>
                     <DockPanel>
-                        <Button DockPanel.Dock="Right"
-                                Command="{Binding ClearSummaryCommand}"
-                                Padding="6,1" FontSize="11"
-                                ToolTip="Clear summary entries">
-                            <TextBlock Text="🗑 Clear"/>
-                        </Button>
-                        <TextBlock Text="Summary" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <Border DockPanel.Dock="Top" Background="#FAFAFA" BorderBrush="#DDDDDD"
+                                BorderThickness="0,0,0,1" Padding="8,4">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Command="{Binding ClearProblemsCommand}"
+                                        Content="清空" Padding="6,1" FontSize="11"/>
+                                <TextBlock Text="{Binding ProblemCount, StringFormat=问题 ({0})}"
+                                           FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            </DockPanel>
+                        </Border>
+                        <ListBox ItemsSource="{Binding Problems}" BorderThickness="0"
+                                 FontFamily="Consolas" FontSize="11" Background="#FAFAFA"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Text}" TextWrapping="NoWrap" Padding="2,1"/>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock Text="暂无问题 — 错误/警告会汇总到这里"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Foreground="#999999" FontSize="12" IsHitTestVisible="False">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Problems.Count}" Value="0">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
                     </DockPanel>
-                </Border>
-                <TreeView x:Name="SummaryTreeView"
+                </TabItem>
+
+                <TabItem>
+                    <TabItem.Header><TextBlock Text="🌳  汇总"/></TabItem.Header>                <TreeView x:Name="SummaryTreeView"
                           ItemsSource="{Binding SummaryEntries}"
                           BorderThickness="0"
                           Background="#FAFAFA"
@@ -530,24 +599,14 @@
                             </StackPanel>
                         </DataTemplate>
                     </TreeView.Resources>
-                </TreeView>
-            </DockPanel>
+                </TreeView>                </TabItem>
 
-            <!-- Horizontal splitter -->
-            <GridSplitter Grid.Row="1"
-                          HorizontalAlignment="Stretch"
-                          VerticalAlignment="Stretch"
-                          Height="5"
-                          ResizeDirection="Rows"
-                          Background="#CCCCCC"/>
-
-            <!-- Output Tabs -->
-            <TabControl x:Name="MainTabControl" Grid.Row="2">
+                <!-- ── Build Output ──────────────────────────────────── -->
 
                 <!-- ── Build Output ──────────────────────────────────── -->
                 <TabItem>
                     <TabItem.Header>
-                        <TextBlock Text="🔨  Build Output"/>
+                        <TextBlock Text="🔨  构建输出"/>
                     </TabItem.Header>
                     <DockPanel>
                         <!-- Search bar (Ctrl+F) -->
@@ -595,13 +654,27 @@
                                  ScrollViewer.HorizontalScrollBarVisibility="Auto"
                                  ItemTemplate="{StaticResource OutputLineTemplate}"
                                  ItemContainerStyle="{StaticResource OutputItemStyle}"/>
+                        <TextBlock Text="尚无输出 — 点击右上角的「运行」开始"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Foreground="#777777" FontSize="12" IsHitTestVisible="False">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding OutputLines.Count}" Value="0">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
                     </DockPanel>
                 </TabItem>
 
                 <!-- ── Version / Tag ──────────────────────────────────── -->
                 <TabItem>
                     <TabItem.Header>
-                        <TextBlock Text="🏷  Version / Tag"/>
+                        <TextBlock Text="🏷  发布 / 版本"/>
                     </TabItem.Header>
                     <Grid>
 
