@@ -123,9 +123,11 @@ public static class ScriptService
             WorkingDirectory = scriptDirectory
         };
 
+        Process? process = null;
         try
         {
-            using var process = Process.Start(psi)!;
+            process = Process.Start(psi)!;
+            ChildProcessRegistry.Track(process);
             process.OutputDataReceived += (_, e) => { if (e.Data != null) { onOutput(e.Data); onDetailOutput?.Invoke(e.Data); } };
             process.ErrorDataReceived += (_, e) => { if (e.Data != null) { onOutput($"[ERR] {e.Data}"); onDetailOutput?.Invoke($"[ERR] {e.Data}"); } };
             process.BeginOutputReadLine();
@@ -146,6 +148,11 @@ public static class ScriptService
             onOutput($"[ERR] Failed to start script '{script.Name}': {ex.Message}");
             onDetailOutput?.Invoke($"[ERR] Failed to start script '{script.Name}': {ex.Message}");
             return false;
+        }
+        finally
+        {
+            if (process != null) ChildProcessRegistry.Untrack(process);
+            process?.Dispose();
         }
     }
 }

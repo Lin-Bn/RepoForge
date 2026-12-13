@@ -178,6 +178,7 @@ public class GitService : IGitService
         {
             process = Process.Start(psi);
             if (process == null) return false;
+            ChildProcessRegistry.Track(process);
 
             var stdoutDone = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var stderrDone = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -225,6 +226,7 @@ public class GitService : IGitService
         finally
         {
             timeoutCts?.Dispose();
+            if (process != null) ChildProcessRegistry.Untrack(process);
             process?.Dispose();
         }
     }

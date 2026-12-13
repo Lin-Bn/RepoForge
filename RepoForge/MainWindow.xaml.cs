@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using RepoForge.Services;
 using RepoForge.ViewModels;
 using RepoForge.Views;
 
@@ -190,6 +191,9 @@ namespace RepoForge
 
             // 取消已发出：给续体最多 3 秒执行 Kill，尽量不让 msbuild/git/脚本变成孤儿进程
             vm.WaitForIdle(TimeSpan.FromSeconds(3));
+
+            // 兜底：仍未退出的子进程直接终止（含进程树）
+            ChildProcessRegistry.KillAll();
         }
 
         private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)

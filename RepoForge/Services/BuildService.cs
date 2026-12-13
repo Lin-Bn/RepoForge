@@ -58,9 +58,11 @@ public class BuildService
             StandardErrorEncoding = Encoding.UTF8
         };
 
+        Process? process = null;
         try
         {
-            using var process = Process.Start(psi)!;
+            process = Process.Start(psi)!;
+            ChildProcessRegistry.Track(process);
             process.OutputDataReceived += (_, e) => { if (e.Data != null) onOutput(e.Data); };
             process.ErrorDataReceived += (_, e) => { if (e.Data != null) onOutput($"[ERR] {e.Data}"); };
             process.BeginOutputReadLine();
@@ -86,6 +88,11 @@ public class BuildService
         {
             onOutput($"[ERR] Failed to start build: {ex.Message}");
             return false;
+        }
+        finally
+        {
+            if (process != null) ChildProcessRegistry.Untrack(process);
+            process?.Dispose();
         }
     }
 }
