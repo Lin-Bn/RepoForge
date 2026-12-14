@@ -16,6 +16,7 @@ namespace RepoForge
         private ScrollViewer? _outputScrollViewer;
         private readonly List<int> _searchResults = [];
         private int _searchIndex = -1;
+        private readonly TaskbarProgressService _taskbarProgress = new();
 
         public MainWindow() : this(new MainViewModel()) { }
 
@@ -24,6 +25,8 @@ namespace RepoForge
         {
             InitializeComponent();
             DataContext = vm;
+            _taskbarProgress.Attach(this);
+            _taskbarProgress.SetRunning(vm.IsOperationRunning);
             vm.OutputLines.CollectionChanged += OnOutputLinesChanged;
             vm.SummaryEntries.CollectionChanged += OnSummaryEntriesChanged;
             vm.PropertyChanged += OnVmPropertyChanged;
@@ -46,6 +49,7 @@ namespace RepoForge
             SearchCloseButton.Click += (_, _) => HideSearch();
             MainTabControl.SelectionChanged += OnMainTabControlSelectionChanged;
             Closing += OnWindowClosing;
+            Closed += (_, _) => _taskbarProgress.Dispose();
         }
 
         private void OnMainTabControlSelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -94,7 +98,17 @@ namespace RepoForge
 
         private void OnWindowKeyDown(object sender, KeyEventArgs e)
         {
-            if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
+            if (e.Key == Key.K && Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                OpenCommandPalette();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.F1 && Keyboard.Modifiers == ModifierKeys.None)
+            {
+                OpenShortcutHelp();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
             {
                 ShowSearch();
                 e.Handled = true;
@@ -116,6 +130,59 @@ namespace RepoForge
                 HideSearch();
                 e.Handled = true;
             }
+        }
+
+        private void OnOpenCommandPalette(object sender, RoutedEventArgs e) => OpenCommandPalette();
+
+        private void OnOpenShortcutHelp(object sender, RoutedEventArgs e) => OpenShortcutHelp();
+
+        private void OpenCommandPalette()
+        {
+            if (DataContext is not MainViewModel vm) return;
+
+            var palette = new CommandPaletteWindow(BuildPaletteCommands(vm)) { Owner = this };
+            palette.ShowDialog();
+        }
+
+        private void OpenShortcutHelp()
+        {
+            if (DataContext is not MainViewModel vm) return;
+
+            var help = new ShortcutHelpWindow(BuildPaletteCommands(vm)) { Owner = this };
+            help.ShowDialog();
+        }
+
+        /// <summary>
+        /// 命令面板和快捷键帮助共用同一份元数据；只包装现有 ICommand，
+        /// 不复制命令逻辑。没有快捷键的命令 Gesture 为空。
+        /// </summary>
+        internal IReadOnlyList<PaletteCommand> BuildPaletteCommands(MainViewModel vm)
+        {
+            var toggleInspector = new RelayCommand(() => vm.IsProjectInspectorOpen = !vm.IsProjectInspectorOpen);
+            var search = new RelayCommand(ShowSearch);
+
+            return
+            [
+                new("运行所选工程", "运行", "F5", vm.BuildCommand),
+                new("取消当前运行", "运行", "", vm.CancelBuildCommand),
+                new("运行模板…", "运行", "", vm.RunTemplateCommand),
+                new("Git Pull", "Git", "Ctrl+Shift+G", vm.GitPullCommand),
+                new("Git Fetch", "Git", "", vm.GitFetchCommand),
+                new("全选工程", "选择", "", vm.SelectAllCommand),
+                new("全不选", "选择", "", vm.DeselectAllCommand),
+                new("反选", "选择", "", vm.InvertSelectionCommand),
+                new("全部增量构建", "选择", "", vm.SetAllBuildCommand),
+                new("全部重新构建", "选择", "", vm.SetAllRebuildCommand),
+                new("打开工程管理器…", "视图", "", vm.OpenProjectManagerCommand),
+                new("切换工程详情侧栏", "视图", "", toggleInspector),
+                new("打开流水线编辑器…", "视图", "", vm.OpenPipelineEditorCommand),
+                new("打开运行历史…", "视图", "", vm.OpenRunHistoryCommand),
+                new("保存日志…", "文件", "", vm.SaveOutputCommand),
+                new("清空输出", "文件", "", vm.ClearOutputCommand),
+                new("搜索工程", "视图", "Ctrl+F", search),
+                new("快捷键帮助", "帮助", "F1", new RelayCommand(OpenShortcutHelp)),
+                new("关于 RepoForge", "帮助", "", vm.OpenAboutCommand),
+            ];
         }
 
         private void OnSearchBoxKeyDown(object sender, KeyEventArgs e)
@@ -241,6 +308,12 @@ namespace RepoForge
             if (e.PropertyName == nameof(MainViewModel.IsBottomPanelExpanded))
             {
                 UpdateBottomPanel();
+                return;
+            }
+
+            if (e.PropertyName == nameof(MainViewModel.IsOperationRunning))
+            {
+                _taskbarProgress.SetRunning(vm.IsOperationRunning);
                 return;
             }
 

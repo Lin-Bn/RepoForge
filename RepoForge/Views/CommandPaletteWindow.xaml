@@ -1,0 +1,142 @@
+<Window x:Class="RepoForge.Views.CommandPaletteWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:RepoForge.ViewModels"
+        Title="命令面板"
+        Width="680" Height="480"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        Icon="pack://application:,,,/RepoForge;component/Assets/AppIcon.ico"
+        ResizeMode="NoResize"
+        Style="{DynamicResource AppWindowStyle}"
+        PreviewKeyDown="OnPreviewKeyDown">
+
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/RepoForge;component/Themes/AppTheme.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+
+            <!-- 一行命令：标题 + 分类徽标 + 右侧快捷键；不可执行的条目整体置灰。 -->
+            <DataTemplate x:Key="PaletteCommandTemplate" DataType="{x:Type vm:PaletteCommand}">
+                <Grid Margin="2,2">
+                    <Grid.Style>
+                        <Style TargetType="Grid">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding CanExecute}" Value="False">
+                                    <Setter Property="Opacity" Value="0.45"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Grid.Style>
+
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Title}"
+                                   FontSize="13" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                   TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center"/>
+                        <Border Background="{DynamicResource SurfaceAltBrush}"
+                                CornerRadius="4" Padding="6,1" Margin="8,0,0,0"
+                                VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Category}"
+                                       FontSize="10"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        </Border>
+                    </StackPanel>
+
+                    <TextBlock Grid.Column="2" Text="{Binding Gesture}"
+                               FontFamily="{StaticResource MonospaceFontFamily}"
+                               FontSize="11"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               VerticalAlignment="Center" Margin="14,0,2,0"/>
+                </Grid>
+            </DataTemplate>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <DockPanel>
+        <!-- 搜索框：即时过滤，打开窗口时聚焦 -->
+        <Grid DockPanel.Dock="Top" Margin="18,16,18,10">
+            <TextBox x:Name="SearchBox"
+                     Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                     Height="38" FontSize="14" Padding="11,0"
+                     VerticalContentAlignment="Center"
+                     ToolTip="按标题、分类或快捷键搜索命令"/>
+            <TextBlock Text="搜索命令、分类或快捷键…"
+                       Margin="13,0,0,0" VerticalAlignment="Center"
+                       FontSize="13"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       IsHitTestVisible="False">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Visibility" Value="Collapsed"/>
+                        <Style.Triggers>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding Text, ElementName=SearchBox}" Value=""/>
+                                    <Condition Binding="{Binding IsKeyboardFocusWithin, ElementName=SearchBox}" Value="False"/>
+                                </MultiDataTrigger.Conditions>
+                                <Setter Property="Visibility" Value="Visible"/>
+                            </MultiDataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+        </Grid>
+
+        <!-- 底部提示 -->
+        <Border DockPanel.Dock="Bottom"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0"
+                Background="{DynamicResource SurfaceBrush}" Padding="18,8">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="↑ ↓ 选择" Style="{StaticResource AppMutedText}" Margin="0,0,16,0"/>
+                <TextBlock Text="Enter 执行" Style="{StaticResource AppMutedText}" Margin="0,0,16,0"/>
+                <TextBlock Text="Esc 关闭" Style="{StaticResource AppMutedText}"/>
+            </StackPanel>
+        </Border>
+
+        <!-- 结果列表 + 空结果提示 -->
+        <Grid Margin="12,0,12,10">
+            <ListBox x:Name="ResultsList"
+                     ItemsSource="{Binding Results}"
+                     SelectedItem="{Binding SelectedCommand, Mode=TwoWay}"
+                     ItemTemplate="{StaticResource PaletteCommandTemplate}"
+                     Background="Transparent"
+                     BorderThickness="0"
+                     HorizontalContentAlignment="Stretch"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     MouseDoubleClick="OnResultsDoubleClick">
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        <Setter Property="Padding" Value="8,6"/>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+            </ListBox>
+
+            <TextBlock x:Name="EmptyHintText"
+                       Text="没有匹配的命令"
+                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                       FontSize="13"
+                       Foreground="{DynamicResource TextSecondaryBrush}">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Visibility" Value="Collapsed"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsEmpty}" Value="True">
+                                <Setter Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+        </Grid>
+    </DockPanel>
+</Window>

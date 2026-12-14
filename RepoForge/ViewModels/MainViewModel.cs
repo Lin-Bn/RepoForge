@@ -35,6 +35,7 @@ public class MainViewModel : ViewModelBase, IDisposable
     private readonly NodeTypeCatalog _nodeTypes;
     private readonly object _outputLinesLock = new();
     private ProjectItem? _selectedProject;
+    private bool _isProjectInspectorOpen;
     private bool _isBuilding;
     private bool _isGitRunning;
     private string _globalConfiguration = "Debug";
@@ -250,6 +251,13 @@ public class MainViewModel : ViewModelBase, IDisposable
         set { _selectedProject = value; OnPropertyChanged(); SyncVersionSelectedRepo(); }
     }
 
+    /// <summary>是否展开右侧的内联工程详情面板（不阻塞主窗口其他操作）。</summary>
+    public bool IsProjectInspectorOpen
+    {
+        get => _isProjectInspectorOpen;
+        set => SetField(ref _isProjectInspectorOpen, value);
+    }
+
     public bool IsBuilding
     {
         get => _isBuilding;
@@ -378,6 +386,7 @@ public class MainViewModel : ViewModelBase, IDisposable
     public ICommand DismissToastCommand { get; }
     public ICommand ClearProblemsCommand { get; }
     public ICommand OpenProjectDetailCommand { get; }
+    public ICommand CloseProjectInspectorCommand { get; }
     public ICommand ClearProjectFilterCommand { get; }
     public ICommand NextActionPrimaryCommand { get; }
     public ICommand NextActionSecondaryCommand { get; }
@@ -453,6 +462,7 @@ public class MainViewModel : ViewModelBase, IDisposable
         DismissToastCommand = new RelayCommand(DismissToast);
         ClearProblemsCommand = new RelayCommand(ClearProblems);
         OpenProjectDetailCommand = new RelayCommand(OpenProjectDetail, () => SelectedProject != null);
+        CloseProjectInspectorCommand = new RelayCommand(() => IsProjectInspectorOpen = false);
         ClearProjectFilterCommand = new RelayCommand(() =>
         {
             ProjectFilter = string.Empty;

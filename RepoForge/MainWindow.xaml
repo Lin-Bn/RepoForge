@@ -7,6 +7,7 @@
         xmlns:models="clr-namespace:RepoForge.Models"
         xmlns:pipeline="clr-namespace:RepoForge.Pipeline"
         xmlns:controls="clr-namespace:RepoForge.Controls"
+        xmlns:views="clr-namespace:RepoForge.Views"
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
         Title="{Binding WindowTitle}"
@@ -145,6 +146,8 @@
                             <MenuItem Header="管理工程…" Command="{Binding OpenProjectManagerCommand}"/>
                             <MenuItem Header="流水线编辑器…" Command="{Binding OpenPipelineEditorCommand}"/>
                             <MenuItem Header="运行历史…" Command="{Binding OpenRunHistoryCommand}"/>
+                            <MenuItem Header="命令面板…" InputGestureText="Ctrl+K" Click="OnOpenCommandPalette"/>
+                            <MenuItem Header="快捷键帮助…" InputGestureText="F1" Click="OnOpenShortcutHelp"/>
                             <Separator/>
                             <MenuItem Header="保存日志…" Command="{Binding SaveOutputCommand}"/>
                             <MenuItem Header="清空输出" Command="{Binding ClearOutputCommand}"/>
@@ -272,6 +275,9 @@
                                 <ToggleButton Content="明细" IsChecked="{Binding ExpandProjectDetails}"
                                               Padding="5,1" FontSize="10" Margin="4,0,0,0"
                                               ToolTip="展开每一行的构建方式与脚本勾选；关闭则只看摘要"/>
+                                <ToggleButton Content="详情" IsChecked="{Binding IsProjectInspectorOpen}"
+                                              Padding="5,1" FontSize="10" Margin="4,0,0,0"
+                                              ToolTip="在右侧打开所选工程详情（不阻塞主窗口）"/>
                             </StackPanel>
                         </DockPanel>
 
@@ -1170,6 +1176,21 @@
 
             </TabControl>
             </Grid>
+
+            <!-- 右侧内联工程详情：不打断工程列表/输出/汇总；关闭由底部按钮或标题栏“详情”控制 -->
+            <Border Grid.Column="2" Width="360" HorizontalAlignment="Right"
+                    Panel.ZIndex="20"
+                    Background="{DynamicResource SurfaceBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}"
+                    BorderThickness="1,0,0,0"
+                    Visibility="{Binding IsProjectInspectorOpen, Converter={StaticResource BoolToVisibility}}">
+                <views:ProjectInspectorView
+                    DataContext="{Binding SelectedProject}"
+                    EditProjectCommand="{Binding DataContext.OpenProjectManagerCommand,
+                        RelativeSource={RelativeSource AncestorType=Window}}"
+                    CloseCommand="{Binding DataContext.CloseProjectInspectorCommand,
+                        RelativeSource={RelativeSource AncestorType=Window}}"/>
+            </Border>
         </Grid>
     </DockPanel>
 </Window>
