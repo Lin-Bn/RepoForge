@@ -174,7 +174,9 @@ public sealed class WorkspaceService
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
 
         Directory.CreateDirectory(WorkspacesDirectory);
-        var baseId = string.IsNullOrWhiteSpace(preferredId) ? Slug(name) : preferredId!;
+        // preferredId 也必须走同一套 slug/非法字符过滤：否则未来接入外部输入时
+        // "..\x" 会逃出工作区目录，或 "a:b" 直接抛异常。
+        var baseId = Slug(string.IsNullOrWhiteSpace(preferredId) ? name : preferredId!);
         // Windows 保留设备名（CON/AUX/NUL/COM1…）不能作为目录名
         if (IsReservedName(baseId)) baseId = "workspace";
         var id = UniqueId(baseId);

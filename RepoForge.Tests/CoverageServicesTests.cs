@@ -522,6 +522,43 @@ public class CoverageServicesTests
     }
 
     [TestMethod]
+    public void ToScriptEntry_PreservesArgumentsForConfigurationsHiddenFromTheEditor()
+    {
+        var entry = new ScriptEntry { Name = "deploy", ScriptPath = @"C:\tools\deploy.ps1" };
+        entry.Arguments["Debug|Any CPU"] = "--debug";
+        entry.Arguments["Release|Any CPU"] = "--release";
+        entry.Arguments["Staging|Any CPU"] = "--staging";
+
+        // 当前工程的 csproj 只列出 Release；Debug/Staging 是外部编辑或旧配置留下的参数。
+        var vm = new ScriptEntryViewModel(entry, new[] { "Release|Any CPU" });
+        vm.ConfigurationArguments[0].Arguments = "--release --verbose";
+
+        var result = vm.ToScriptEntry();
+        Assert.AreEqual("--release --verbose", result.Arguments["Release|Any CPU"]);
+        Assert.AreEqual("--debug", result.Arguments["Debug|Any CPU"],
+            "界面上看不到的配置参数不能被丢掉。");
+        Assert.AreEqual("--staging", result.Arguments["Staging|Any CPU"],
+            "旧配置/被删配置的参数要原样保留。");
+    }
+
+    [TestMethod]
+    public void ToScriptEntry_BlankVisibleRowRemovesOnlyThatConfiguration()
+    {
+        var entry = new ScriptEntry { Name = "deploy", ScriptPath = @"C:\tools\deploy.ps1" };
+        entry.Arguments["Debug|Any CPU"] = "--debug";
+        entry.Arguments["Release|Any CPU"] = "--release";
+
+        var vm = new ScriptEntryViewModel(entry, new[] { "Release|Any CPU" });
+        vm.ConfigurationArguments[0].Arguments = "";
+
+        var result = vm.ToScriptEntry();
+        Assert.IsFalse(result.Arguments.ContainsKey("Release|Any CPU"),
+            "用户清空当前配置行时应删除该配置，而不是保留旧值。");
+        Assert.AreEqual("--debug", result.Arguments["Debug|Any CPU"],
+            "清空一个配置不能影响其他未展示配置。");
+    }
+
+    [TestMethod]
     public void EditingFields_RaisesPropertyChanged_OncePerRealChange()
     {
         var vm = new ScriptEntryViewModel(new ScriptEntry(), new[] { "Debug|Any CPU" });

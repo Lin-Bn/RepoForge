@@ -73,6 +73,44 @@ public class VersionServiceTests
     }
 
     [TestMethod]
+    public void TryApplyVersion_ReplacesAllMarkersInMixedTemplate()
+    {
+        const string template =
+            "inline QString version() { return \"1.0.0\"; }\n" +
+            "const char* suffix = \"{{ version }}\";\n" +
+            "const char* literal = \"{{ '1.0.0' }}\";";
+
+        Assert.IsTrue(VersionService.TryApplyVersion(template, 4, 5, 6, out var rendered));
+        Assert.IsFalse(rendered.Contains("{{ version }}"), "占位符必须一起替换，不能因为先命中 return 字面量就提前返回。");
+        Assert.IsFalse(rendered.Contains("{{ '1.0.0' }}"), "Jinja 字面量也必须一起替换。");
+        Assert.IsFalse(rendered.Contains("1.0.0"), "旧版本号不能残留在混合模板里。");
+        Assert.AreEqual(3, CountOccurrences(rendered, "4.5.6"), "三处标记都应写成 4.5.6。");
+    }
+
+    [TestMethod]
+    public void TryApplyVersion_ReplacesMixedMarkersRegardlessOfOrder()
+    {
+        const string template =
+            "const char* first = \"{{ version }}\";\n" +
+            "inline QString version() { return \"1.0.0\"; }";
+
+        Assert.IsTrue(VersionService.TryApplyVersion(template, 2, 3, 4, out var rendered));
+        Assert.IsFalse(rendered.Contains("{{ version }}"));
+        Assert.IsFalse(rendered.Contains("1.0.0"));
+        Assert.AreEqual(2, CountOccurrences(rendered, "2.3.4"));
+    }
+
+    private static int CountOccurrences(string value, string needle)
+    {
+        var count = 0;
+        for (var index = value.IndexOf(needle, StringComparison.Ordinal);
+             index >= 0;
+             index = value.IndexOf(needle, index + needle.Length, StringComparison.Ordinal))
+            count++;
+        return count;
+    }
+
+    [TestMethod]
     public void ApplyVersion_ThrowsWhenNoMarker()
     {
         Assert.ThrowsException<InvalidOperationException>(

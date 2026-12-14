@@ -88,6 +88,28 @@ public class WorkspaceServiceTests
     }
 
     [TestMethod]
+    public void Create_WithPreferredId_SanitizesPathSeparatorsAndTraversal()
+    {
+        var root = NewTempDir();
+        var legacy = NewTempDir();
+        var service = new WorkspaceService(root, legacy);
+
+        var traversal = service.Create("Traversal", @"..\escaped");
+        Assert.AreEqual("escaped", traversal.Id);
+        Assert.IsFalse(traversal.Directory.Contains("..", StringComparison.Ordinal),
+            "preferredId 不能逃出 workspaces 目录。");
+        Assert.IsTrue(traversal.Directory.StartsWith(service.WorkspacesDirectory,
+            StringComparison.OrdinalIgnoreCase));
+
+        var colon = service.Create("Colon", "a:b");
+        Assert.AreEqual("a-b", colon.Id);
+        Assert.IsTrue(Directory.Exists(colon.Directory));
+
+        var reserved = service.Create("Reserved", "CON");
+        Assert.AreEqual("workspace", reserved.Id, "保留设备名必须回退到安全目录名。");
+    }
+
+    [TestMethod]
     public void Rename_ChangesDisplayNameButNotDirectory()
     {
         var root = NewTempDir();

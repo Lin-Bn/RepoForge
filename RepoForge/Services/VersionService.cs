@@ -128,30 +128,35 @@ public static class VersionService
     public static bool TryApplyVersion(string content, int major, int minor, int patch, out string rendered)
     {
         var plain = $"{major}.{minor}.{patch}";
+        var found = false;
+        var result = content;
 
+        // Apply every supported form, not just the first one: a template may contain
+        // both a C++ return literal and a Jinja placeholder. Early-returning here used
+        // to report success while leaving the other marker untouched (P2-9).
         // Plain C++ return "1.2.3" — replace only the digits, keep surrounding syntax
-        if (_cppReturnVersionRegex.IsMatch(content))
+        if (_cppReturnVersionRegex.IsMatch(result))
         {
-            rendered = _cppReturnVersionRegex.Replace(content, _ => plain);
-            return true;
+            result = _cppReturnVersionRegex.Replace(result, _ => plain);
+            found = true;
         }
 
         // Jinja2 literal {{ '1.2.3' }} or {{ "1.2.3" }} — render to plain value
-        if (_versionLiteralRegex.IsMatch(content))
+        if (_versionLiteralRegex.IsMatch(result))
         {
-            rendered = _versionLiteralRegex.Replace(content, _ => plain);
-            return true;
+            result = _versionLiteralRegex.Replace(result, _ => plain);
+            found = true;
         }
 
         // Jinja2 placeholder {{ version }} — render to plain value
-        if (_versionPlaceholderRegex.IsMatch(content))
+        if (_versionPlaceholderRegex.IsMatch(result))
         {
-            rendered = _versionPlaceholderRegex.Replace(content, _ => plain);
-            return true;
+            result = _versionPlaceholderRegex.Replace(result, _ => plain);
+            found = true;
         }
 
-        rendered = content;
-        return false;
+        rendered = found ? result : content;
+        return found;
     }
 
     /// <summary>
