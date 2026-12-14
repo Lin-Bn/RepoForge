@@ -8,7 +8,7 @@
         d:DataContext="{d:DesignInstance Type=vm:ProjectManagerViewModel}"
         Title="工程管理"
         Height="600" Width="960"
-        MinHeight="420" MinWidth="640"
+        MinHeight="420" MinWidth="760"
         ResizeMode="CanResize"
         WindowStartupLocation="CenterOwner"
         Icon="pack://application:,,,/RepoForge;component/Assets/AppIcon.ico"
@@ -301,17 +301,21 @@
 
                                     <!-- Left: script list -->
                                     <DockPanel Grid.Column="0">
-                                        <StackPanel DockPanel.Dock="Bottom"
-                                                    Orientation="Horizontal"
-                                                    Margin="0,6,0,0">
-                                            <Button Content="+ 添加"
-                                                    Width="64" Height="24"
-                                                    Margin="0,0,4,0"
+                                        <Grid DockPanel.Dock="Bottom"
+                                              Margin="0,6,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Button Grid.Column="0" Content="+ 添加"
+                                                    Height="26" Margin="0,0,4,0"
+                                                    HorizontalAlignment="Stretch"
                                                     Command="{Binding AddScriptCommand}"/>
-                                            <Button Content="− 移除"
-                                                    Width="64" Height="24"
+                                            <Button Grid.Column="1" Content="− 移除"
+                                                    Height="26"
+                                                    HorizontalAlignment="Stretch"
                                                     Command="{Binding RemoveScriptCommand}"/>
-                                        </StackPanel>
+                                        </Grid>
                                         <ListBox ItemsSource="{Binding Scripts}"
                                                  SelectedItem="{Binding SelectedScript}"
                                                  BorderBrush="{DynamicResource BorderBrush}"
