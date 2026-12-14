@@ -860,6 +860,7 @@ public class CoverageServicesTests
 
         Assert.IsTrue(project.DoBuild, "默认是构建而不是重建。");
         Assert.IsFalse(project.DoRebuild);
+        Assert.IsFalse(project.IsSkipped);
         Assert.AreEqual(BuildStatus.Idle, project.BuildStatus);
         Assert.AreEqual(GitStatus.Idle, project.GitStatus);
         Assert.AreEqual("Debug|Any CPU", project.SelectedConfiguration);
@@ -881,6 +882,14 @@ public class CoverageServicesTests
 
         project.DoBuild = true;
         Assert.IsFalse(project.DoRebuild, "反过来也要互斥。");
+
+        project.DoBuild = false;
+        Assert.IsTrue(project.IsSkipped, "两个构建标记都为 false 时是显式跳过。");
+        project.IsSkipped = true;
+        Assert.IsFalse(project.DoBuild);
+        Assert.IsFalse(project.DoRebuild);
+        project.DoRebuild = true;
+        Assert.IsFalse(project.IsSkipped, "重新选择重建后应退出跳过态。");
     }
 
     // ════════════════════════════════════════════════════════════════════════

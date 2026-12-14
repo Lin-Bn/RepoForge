@@ -215,7 +215,7 @@ public class RedesignUiTests
             window.Show();
             window.UpdateLayout();
 
-            static string? PathOf(CheckBox box, DependencyProperty property)
+            static string? PathOf(ToggleButton box, DependencyProperty property)
                 => System.Windows.Data.BindingOperations.GetBinding(box, property)?.Path?.Path;
 
             var buildToggles = Descendants(window).OfType<CheckBox>()
@@ -235,7 +235,7 @@ public class RedesignUiTests
             list.UpdateLayout();
             var container = list.ItemContainerGenerator.ContainerFromItem(vm.Projects[0]) as ListViewItem;
             Assert.IsNotNull(container, "工程行应生成容器。");
-            Assert.IsFalse(Descendants(container!).OfType<CheckBox>()
+            Assert.IsFalse(Descendants(container!).OfType<ToggleButton>()
                     .Any(cb => cb.IsVisible &&
                                PathOf(cb, ToggleButton.IsCheckedProperty) is nameof(ProjectItem.DoBuild) or nameof(ProjectItem.DoRebuild)),
                 "左侧行应保持紧凑，不再重复显示构建方式勾选。");
@@ -291,7 +291,7 @@ public class RedesignUiTests
                     "紧凑行应显示脚本数量摘要。");
 
                 static int VisibleBuildToggles(DependencyObject root) =>
-                    Descendants(root).OfType<CheckBox>().Count(cb =>
+                    Descendants(root).OfType<ToggleButton>().Count(cb =>
                         cb.IsVisible &&
                         System.Windows.Data.BindingOperations.GetBinding(cb, ToggleButton.IsCheckedProperty)
                             ?.Path?.Path == nameof(ProjectItem.DoBuild));

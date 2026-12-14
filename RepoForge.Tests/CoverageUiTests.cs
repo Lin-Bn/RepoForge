@@ -720,8 +720,8 @@ public class CoverageUiTests
 
                     // 按绑定路径找复选框：GitOnly 时复选框是 Collapsed，
                     // 其 ContentPresenter 可能还没生成内容，靠文本 "Build" 找会漏。
-                    static CheckBox? FindBuildCheckBox(DependencyObject container) =>
-                        Descendants(container).OfType<CheckBox>()
+                    static System.Windows.Controls.Primitives.ToggleButton? FindBuildCheckBox(DependencyObject container) =>
+                        Descendants(container).OfType<System.Windows.Controls.Primitives.ToggleButton>()
                             .FirstOrDefault(cb => BindingOperations
                                 .GetBinding(cb, System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty)
                                 ?.Path?.Path == nameof(RepoForge.Models.ProjectItem.DoBuild));
@@ -730,6 +730,8 @@ public class CoverageUiTests
                     var betaBuildCheck = FindBuildCheckBox(betaContainer);
                     Assert.IsNotNull(alphaBuildCheck, "可构建工程应渲染 Build 勾选框。");
                     Assert.IsNotNull(betaBuildCheck, "Git Only 工程模板里也应存在 Build 勾选框（靠触发器隐藏）。");
+                    Assert.IsInstanceOfType<RadioButton>(alphaBuildCheck,
+                        "构建/重新构建/跳过必须是单选 RadioButton，而不是可同时勾选的 CheckBox。");
                     Assert.AreEqual(Visibility.Visible, alphaBuildCheck!.Visibility,
                         "可构建工程的 Build 勾选应可见。");
                     Assert.AreEqual(Visibility.Collapsed, betaBuildCheck!.Visibility,

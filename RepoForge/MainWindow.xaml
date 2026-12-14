@@ -234,7 +234,7 @@
         <!-- Main content -->
         <Grid>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="320" MinWidth="240"/>
+                <ColumnDefinition Width="340" MinWidth="260"/>
                 <ColumnDefinition Width="5"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
@@ -363,6 +363,7 @@
                                          ToolTip="{Binding BuildStatus}"/>
                                 <TextBlock Grid.Row="0" Grid.Column="2"
                                            Text="{Binding Name}" FontWeight="Medium"
+                                           TextTrimming="CharacterEllipsis"
                                            VerticalAlignment="Center"
                                            ToolTip="{Binding FilePath}">
                                     <TextBlock.Style>
@@ -426,7 +427,7 @@
                                 </TextBlock>
 
                                 <!-- Row 1: Build mode + Config (col 2) -->
-                                <DockPanel Grid.Row="1" Grid.Column="2" Margin="0,3,0,0">
+                                <DockPanel Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3" Margin="0,3,0,0">
                                     <DockPanel.Style>
                                         <Style TargetType="DockPanel">
                                             <Setter Property="Visibility" Value="Collapsed"/>
@@ -455,36 +456,57 @@
                                         </ComboBox.Style>
                                     </ComboBox>
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <CheckBox IsChecked="{Binding DoBuild}"
-                                                  VerticalAlignment="Center"
-                                                  Margin="0,0,4,0"
-                                                  ToolTip="参与构建">
-                                            <CheckBox.Style>
-                                                <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+                                        <RadioButton IsChecked="{Binding DoBuild}"
+                                                     HorizontalAlignment="Left"
+                                                     FontSize="10"
+                                                     VerticalAlignment="Center"
+                                                     Margin="0,0,8,0"
+                                                     ToolTip="参与增量构建">
+                                            <RadioButton.Style>
+                                                <Style TargetType="RadioButton" BasedOn="{StaticResource {x:Type RadioButton}}">
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding GitOnly}" Value="True">
                                                             <Setter Property="Visibility" Value="Collapsed"/>
                                                         </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
-                                            </CheckBox.Style>
+                                            </RadioButton.Style>
                                             <TextBlock Text="构建" FontSize="10"/>
-                                        </CheckBox>
-                                        <CheckBox IsChecked="{Binding DoRebuild}"
-                                                  VerticalAlignment="Center"
-                                                  Margin="0,0,4,0"
-                                                  ToolTip="先清理再重新构建（而不是增量构建）">
-                                            <CheckBox.Style>
-                                                <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+                                        </RadioButton>
+                                        <RadioButton IsChecked="{Binding DoRebuild}"
+                                                     HorizontalAlignment="Left"
+                                                     FontSize="10"
+                                                     VerticalAlignment="Center"
+                                                     Margin="0,0,8,0"
+                                                     ToolTip="先清理再重新构建">
+                                            <RadioButton.Style>
+                                                <Style TargetType="RadioButton" BasedOn="{StaticResource {x:Type RadioButton}}">
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding GitOnly}" Value="True">
                                                             <Setter Property="Visibility" Value="Collapsed"/>
                                                         </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
-                                            </CheckBox.Style>
+                                            </RadioButton.Style>
                                             <TextBlock Text="重新构建" FontSize="10"/>
-                                        </CheckBox>
+                                        </RadioButton>
+                                        <RadioButton IsChecked="{Binding IsSkipped}"
+                                                     HorizontalAlignment="Left"
+                                                     FontSize="10"
+                                                     VerticalAlignment="Center"
+                                                     Margin="0,0,8,0"
+                                                     ToolTip="不构建；仅保留脚本/其它操作">
+                                            <RadioButton.Style>
+                                                <Style TargetType="RadioButton" BasedOn="{StaticResource {x:Type RadioButton}}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding GitOnly}" Value="True">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </RadioButton.Style>
+                                            <TextBlock Text="跳过" FontSize="10"/>
+                                        </RadioButton>
                                         <TextBlock Text="仅 Git"
                                                    FontSize="10"
                                                    Foreground="{DynamicResource AccentBrush}"
@@ -506,7 +528,7 @@
                                 </DockPanel>
 
                                 <!-- Row 2: Scripts (col 2, hidden when none or not selected) -->
-                                <StackPanel Grid.Row="2" Grid.Column="2"
+                                <StackPanel Grid.Row="2" Grid.Column="2" Grid.ColumnSpan="3"
                                             Margin="0,4,0,0">
                                     <StackPanel.Style>
                                         <Style TargetType="StackPanel">
@@ -539,6 +561,7 @@
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
                                                 <CheckBox IsChecked="{Binding RunAfterBuild}"
+                                                          HorizontalAlignment="Left"
                                                           Margin="0,1">
                                                     <TextBlock Text="{Binding Name}"
                                                                FontSize="10"

@@ -77,6 +77,7 @@ public class ProjectItem : INotifyPropertyChanged
             _doBuild = value;
             OnPropertyChanged();
             if (value) { _doRebuild = false; OnPropertyChanged(nameof(DoRebuild)); }
+            OnPropertyChanged(nameof(IsSkipped));
             OnPropertyChanged(nameof(BuildPlanSummary));
         }
     }
@@ -90,6 +91,21 @@ public class ProjectItem : INotifyPropertyChanged
             _doRebuild = value;
             OnPropertyChanged();
             if (value) { _doBuild = false; OnPropertyChanged(nameof(DoBuild)); }
+            OnPropertyChanged(nameof(IsSkipped));
+            OnPropertyChanged(nameof(BuildPlanSummary));
+        }
+    }
+
+    /// <summary>既不构建也不重建，显式表示「跳过」；用于三态单选。</summary>
+    public bool IsSkipped
+    {
+        get => !_doBuild && !_doRebuild;
+        set
+        {
+            if (!value) return;
+            if (_doBuild) { _doBuild = false; OnPropertyChanged(nameof(DoBuild)); }
+            if (_doRebuild) { _doRebuild = false; OnPropertyChanged(nameof(DoRebuild)); }
+            OnPropertyChanged();
             OnPropertyChanged(nameof(BuildPlanSummary));
         }
     }
