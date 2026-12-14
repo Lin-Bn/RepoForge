@@ -23,4 +23,14 @@
     <ProjectReference Include="..\RepoForge\RepoForge.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!--
+      B7 Golden image 视觉回归：PNG 基线随测试输出复制。
+      测试从 AppContext.BaseDirectory/Assets/golden 读取；REPOFORGE_UPDATE_GOLDEN=1 时
+      写回 RepoForge.Tests/Assets/golden 源目录（GoldenImageTests.SourceGoldenDirectory）。
+      PreserveNewest 保证只改了基线（未重建）时下一次 dotnet test 也能读到新文件。
+    -->
+    <None Update="Assets\golden\*.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
