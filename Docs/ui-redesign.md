@@ -75,6 +75,18 @@
 - 设置抽屉默认收起；高级执行模式、并发、超时不在首屏。
 - 空工程时用引导卡代替空表格；首次运行前只暴露“检查构建方式”这一条进阶入口。
 
+### 全局主题统一（所有窗口）
+
+- `Themes/AppTheme.xaml` 提供 `AppWindowStyle`，所有窗口统一 `#F6F7F9` 背景、Segoe UI 字体、前景色与布局取整。
+- 全局隐式样式覆盖 Button / TextBox / ComboBox / CheckBox / ToggleButton / TabItem / MenuItem：
+  - 普通按钮白底细边框，主操作显式 `PrimaryButtonStyle`（蓝底白字）；
+  - 输入框/下拉统一边框、内边距、焦点色；
+  - 复选框 16px 圆角、选中蓝底白勾；
+  - 页签改为下划线式，不再使用默认灰色方块。
+- Project Manager / Pipeline Editor / Run History / About / Project Detail / 确认对话框都合并同一个主题字典，并补齐窗口图标；确认类窗口的 Apply/Confirm/OK/确定 统一为主按钮。
+- Pipeline Editor 的 WPF `ToolBar`（系统灰底/抓手）替换为与主窗口一致的自定义命令栏。
+- 回归：`UnifiedThemeTests` 验证窗口背景/字体/图标、主按钮样式和 Pipeline 无系统 ToolBar。
+
 ## 4. 代码落点
 
 | 改动 | 位置 |
