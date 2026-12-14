@@ -2,6 +2,7 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using RepoForge.Services;
@@ -51,6 +52,16 @@ namespace RepoForge
         {
             if (DataContext is MainViewModel vm)
                 vm.IsVersionTabActive = MainTabControl.SelectedIndex == 3;
+        }
+
+        private void OnSyncClick(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button button || button.ContextMenu is not { } menu) return;
+            menu.PlacementTarget = button;
+            menu.Placement = PlacementMode.Bottom;
+            menu.HorizontalOffset = -105;
+            menu.DataContext = button.DataContext;
+            menu.IsOpen = true;
         }
 
         private void OnProjectDoubleClick(object sender, MouseButtonEventArgs e)

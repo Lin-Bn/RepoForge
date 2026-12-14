@@ -196,6 +196,24 @@ public class UnifiedThemeTests
                 var menuItem = Descendants(window).OfType<MenuItem>().First();
                 Assert.IsNotNull(menuItem.Template.FindName("PART_Popup", menuItem),
                     "菜单应使用统一的圆角浮层模板，而不是系统菜单。");
+
+                var syncText = (TextBlock)window.FindName("SyncText");
+                var settingsText = (TextBlock)window.FindName("SettingsText");
+                var syncCenter = syncText.TranslatePoint(new Point(0, 0), window).Y + syncText.ActualHeight / 2;
+                var settingsCenter = settingsText.TranslatePoint(new Point(0, 0), window).Y + settingsText.ActualHeight / 2;
+                Assert.AreEqual(settingsText.FontSize, syncText.FontSize,
+                    $"同步/设置字号应一致：sync={syncText.FontSize}, settings={settingsText.FontSize}");
+                Assert.AreEqual(settingsCenter, syncCenter, 1.5,
+                    $"同步/设置文字中心应在同一水平线：sync={syncCenter:F2}, settings={settingsCenter:F2}");
+
+                window.SyncButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.IsTrue(window.SyncButton.ContextMenu?.IsOpen == true,
+                    "同步按钮应打开 Fluent ContextMenu（Git Pull / Fetch）。");
+                var syncItems = window.SyncButton.ContextMenu!.Items.OfType<MenuItem>().ToList();
+                Assert.AreEqual(2, syncItems.Count);
+                Assert.IsTrue(syncItems.All(i => i.Command != null && i.DataContext != null),
+                    "ContextMenu 必须继承主窗口 DataContext，命令才能绑定。");
+                window.SyncButton.ContextMenu!.IsOpen = false;
             }
             finally
             {
