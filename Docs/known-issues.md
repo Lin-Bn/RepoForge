@@ -1,6 +1,6 @@
 # 已知缺陷清单
 
-基线：**2026-12-14**，`develop` 分支，提交 `33505ee`（测试总数 656）。
+基线：**2026-12-14**，`develop` 分支，提交 `eb152b1`（测试总数 657）。
 
 文中位置写成 `文件:行号`，代码改动后会漂移，请以符号名称为准。
 
@@ -73,6 +73,7 @@
 | S7 | 编辑工程必须打开模态工程管理器 | 新增 `Views/ProjectInspectorView`，主窗口「详情」右侧内联显示配置、三态构建方式、脚本勾选与依赖；完整模板编辑仍走工程管理器 | 常用编辑不阻塞主窗口；关闭按钮/详情开关收起 |
 | S8 | 命令与快捷键不可发现 | 新增 `CommandPaletteWindow` / `CommandPaletteViewModel` / `ShortcutHelpWindow`；Ctrl+K 命令面板、F1 快捷键帮助，复用现有 ICommand | 搜索/上下/Enter/Esc；不可执行命令置灰但不隐藏 |
 | S9 | 运行状态只在窗口内可见 | `TaskbarProgressService` 接入 MainWindow；`IsOperationRunning` 驱动 Indeterminate/None | 最小化时任务栏仍可见运行状态；不改变 RunCoordinator 语义 |
+| S10 | 工作区下拉显示 `RepoForge.Services.WorkspaceInfo` 类型名 | 自定义 ComboBox 模板下 `DisplayMemberPath` 没有生成选择框模板，改为显式 `ItemTemplate` 绑定 `Name` | 工作区显示名称；主窗口集成测试锁定不出现类型名 |
 
 回归：`PipelineEmptyCanvasTests`(3)、`SingleInstanceGuardTests`(7)、`BuildPlannerTests`(8)、`RunCoordinatorTests`(10)、`PluginLoadContextTests`(10)、`SingleInstanceActivationTests`(8)、`ProjectInspectorTests`(8)、`CommandPaletteTests`(14)、`TaskbarProgressServiceTests`(14)、`MainWindowIntegrationTests`(3)，以及更新后的 `BuildWavesTests` / `RobustnessTests` / `CoverageUiTests`。
 
@@ -146,8 +147,8 @@
 
 ## 验证状态
 
-- **基线**：`develop` 分支，提交 `33505ee`（2026-12-14）。
-- **构建与测试**：本清单编写后由主代理运行确认：`dotnet build` 0 警告 0 错误，`dotnet test` **656 通过 / 0 失败**（2026-12-14）。静态统计与之吻合（67 个测试文件，623 个 `[TestMethod]` + 34 个 `[DataRow]`，其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`，故用例数 = (623 − 1) + 34 = 656）。
+- **基线**：`develop` 分支，提交 `eb152b1`（2026-12-14）。
+- **构建与测试**：本清单编写后由主代理运行确认：`dotnet build` 0 警告 0 错误，`dotnet test` **657 通过 / 0 失败**（2026-12-14）。静态统计与之吻合（67 个测试文件，624 个 `[TestMethod]` + 34 个 `[DataRow]`，其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`，故用例数 = (624 − 1) + 34 = 657）。
 - **核实方式**：P0/P1/P2 与两节设计隐患的每一条都通过阅读上述 `文件:行号` 处的源码确认；没有一条来自运行期观察或日志。P2-9/P2-10/P2-11 已在本轮修复并补回归。
 - **明确标注「待复核」的项**：
   1. 外部插件的自定义 `NodeConfig` 子类在反序列化时的具体异常类型与消息（D1）。

@@ -140,7 +140,7 @@
 ### DPI/视觉回归
 
 - `VisualDpiTests` 对 MainWindow、ReleaseWizard、Pipeline、Apply/Operation 在 96/120/144 DPI 做真实 STA 渲染，校验位图像素缩放、关键控件边界与不塌缩。
-- 当前 656 个测试全绿，构建 0 警告。
+- 当前 657 个测试全绿，构建 0 警告。
 
 ## 4. 代码落点
 
@@ -164,11 +164,11 @@
 - `ProjectInspectorTests`(8)：内联详情空态/配置/三态构建方式/脚本勾选/依赖。
 - `CommandPaletteTests`(14)：命令过滤、上下选择、执行、禁用、快捷键帮助。
 - `TaskbarProgressServiceTests`(14)：任务栏进度状态与 Attach/Detach。
-- `MainWindowIntegrationTests`(3)：详情开关、任务栏随运行状态、命令目录。
+- `MainWindowIntegrationTests`(4)：详情开关、任务栏随运行状态、命令目录、工作区名称显示。
 - `MainViewModelScriptRunTests`：运行后 Toast、失败输出进入问题列表、问题清空。
 - `ReleaseWizardViewModelTests`(6)：预览不改文件/不调 git；Start 只做 Save/Commit/Tag；Push 必须确认；跳过 Push 不碰远端；无 Push 直达完成；非 Git/保存失败。
 - `ReleaseWizardWindowTests`(1)：窗口四步壳、预览首屏、Push 确认页与步骤指示器。
-- 现有用例全部保留并通过；总计 **656**。
+- 现有用例全部保留并通过；总计 **657**。
 
 ## 6. 本轮**没有**做（下一阶段）
 
@@ -183,4 +183,4 @@
 
 - 启动 `RepoForge.exe`，主窗口应呈现上述骨架：命令栏一行、设置抽屉默认收起、范围摘要可见、底部四个页签、选中工程详情卡。
 - 新建/切换工作区、筛选工程、运行脚本、清空问题、打开编辑器并关闭（有改动）逐项走查。
-- `dotnet test` 全绿（656）。
+- `dotnet test` 全绿（657）。
