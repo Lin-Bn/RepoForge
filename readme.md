@@ -3,7 +3,7 @@
 RepoForge 是一个 Windows 桌面工具（.NET 10 / WPF），把「多个工程批量编译 + Git 同步 + 版本号写入 + 构建后脚本」编排成一条可重复执行的流水线。
 
 `net10.0-windows` · WPF · MSTest ｜ 版本 0.2.1（RepoForge/RepoForge.csproj:5、:10）
-现状：构建 0 警告、534 个测试通过（2026-12-14，develop 分支，提交 3a8b086 + 未提交的自绘标题栏与 Fluent 图标）
+现状：构建 0 警告、534 个测试通过（2026-12-14，develop 分支，提交 03d768b + 未提交的输入宽度与分隔条细化）
 
 > 定位：个人 / 小团队自用工具，**不是生产级产品**。设计取舍与已知缺陷见 `Docs/known-issues.md`。
 
