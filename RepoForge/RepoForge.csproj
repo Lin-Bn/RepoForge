@@ -9,18 +9,12 @@
     <!-- 系统通知使用 WinForms NotifyIcon 托盘气泡（无额外 NuGet 依赖，也不需要包身份）。 -->
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
-    <Version>0.2.1</Version>
-    <AssemblyVersion>0.2.1.0</AssemblyVersion>
-    <FileVersion>0.2.1.0</FileVersion>
-    <Product>RepoForge</Product>
-  </PropertyGroup>
-
-  <PropertyGroup>
-    <Company>Jelly Jelly</Company>
-    <Authors>Lin</Authors>
-    <Copyright>Copyright © Jelly Jelly 2025</Copyright>
     <Description>RepoForge - Git 仓库管理工具</Description>
-    <NeutralLanguage>zh-CN</NeutralLanguage>
+    <!--
+      Version / AssemblyVersion / FileVersion / Company / Authors / Copyright /
+      Product / NeutralLanguage / Deterministic 统一在仓库根 Directory.Build.props，
+      这里不再重复定义（发布校验见 scripts/verify-version.ps1）。
+    -->
   </PropertyGroup>
 
   <ItemGroup>

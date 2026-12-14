@@ -2,10 +2,10 @@
 
 RepoForge 是一个 Windows 桌面工具（.NET 10 / WPF），把「多个工程批量编译 + Git 同步 + 版本号写入 + 构建后脚本」编排成一条可重复执行的流水线。
 
-`net10.0-windows` · WPF · MSTest ｜ 版本 0.2.1（RepoForge/RepoForge.csproj:5、:10）
-现状：构建 0 警告、742 个测试通过（2026-12-14，develop 分支，提交 3d18f5e）
+`net10.0-windows` · WPF · MSTest ｜ 版本 0.2.1（Directory.Build.props）
+现状：构建 0 警告、749 个测试通过（2026-12-14，develop 分支）
 
-> 定位：个人 / 小团队自用工具，**不是生产级产品**。设计取舍与已知缺陷见 `Docs/known-issues.md`。
+> 定位：个人 / 小团队自用的 Windows 桌面工具；发布流程、产物校验与已知限制见 `Docs/release.md`、`Docs/known-issues.md`。
 
 ## 它解决什么问题
 
@@ -30,6 +30,18 @@ dotnet test  RepoForge.slnx
 运行：`RepoForge\bin\Debug\net10.0-windows\RepoForge.exe`。
 
 首次使用：主界面工具栏「Projects」打开项目管理 → 添加 `.sln` / `.csproj`，或直接添加一个 Git 仓库目录（`FilePath` 指向目录的条目会被当作 Git-only：只做 Git 操作，不参与编译，见 RepoForge\Models\ProjectItem.cs:39）。
+
+## 发布
+
+版本号唯一来源是仓库根的 `Directory.Build.props`（`Version`、`AssemblyVersion`、`FileVersion`），`RepoForge/RepoForge.csproj` 不再重复定义。发布前先跑构建与全量测试（本地包含 golden），再用脚本校验 tag 与程序集元数据：
+
+```powershell
+dotnet build RepoForge.slnx -c Release -warnaserror
+dotnet test  RepoForge.slnx -c Release
+pwsh scripts/verify-version.ps1 -Tag v0.2.1 -AssemblyPath RepoForge\bin\Release\net10.0-windows\RepoForge.dll
+```
+
+完整的发布前检查、打包、可选签名、SHA256、上传与回滚步骤见 [`Docs/release.md`](Docs/release.md)；版本摘要见 [`CHANGELOG.md`](CHANGELOG.md)；许可证见 [`LICENSE`](LICENSE)（专有软件，保留所有权利，未获开源授权，不得再分发）。
 
 ## 主要能力
 
@@ -81,6 +93,8 @@ dotnet test  RepoForge.slnx
 ## 仓库结构
 
 ```text
+Directory.Build.props      版本/公司/产品/版权/语言元数据的唯一来源（发布治理）
+scripts/                   发布校验脚本（verify-version.ps1）
 RepoForge/                 主程序（WPF，net10.0-windows）
   Models/                  数据模型：工程、脚本、版本信息、Summary 树、画布与节点配置
   Pipeline/                执行引擎与契约：PipelineExecutor、阶段、节点、节点类型目录、旧模板升级
@@ -88,9 +102,12 @@ RepoForge/                 主程序（WPF，net10.0-windows）
   Services/                无 UI 依赖的服务：MSBuild、Git、脚本、版本、配置与历史读写
   ViewModels/              MVVM 视图模型（主窗口、项目管理、版本管理、画布、属性面板）
   Views/                   XAML 窗口与控件
-RepoForge.Tests/           MSTest 测试（74 个文件，742 个用例；含真实窗口、真实进程、真实 git、旧数据迁移、主界面重设计、DPI 与 golden 视觉回归的用例）
+RepoForge.Tests/           MSTest 测试（75 个文件，749 个用例；含真实窗口、真实进程、真实 git、旧数据迁移、主界面重设计、DPI、golden 视觉回归与发布元数据的用例）
 CI/                        目标仓库的 CI 目录样例（projects.json / version.h.j2），不是本程序的配置
-Docs/                      架构与缺陷文档
+Docs/                      架构、缺陷与发布文档
+CHANGELOG.md               版本变更记录
+LICENSE                    专有软件许可（All rights reserved）
+readme.md                  本文件
 plan/                      历史设计笔记（背景资料，不代表当前实现）
 ```
 
@@ -100,6 +117,7 @@ plan/                      历史设计笔记（背景资料，不代表当前�
 - **架构评审**：`Docs/architecture-review.md` —— 独立评审结论、结构度量、God class/资源层的拆分建议、本轮已落地项与后续路线（含“不建议做”清单）。
 - **主界面重设计**：`Docs/ui-redesign.md` —— v1 的新布局、交互规则、代码落点、测试与下一阶段清单。
 - **已知缺陷**：`Docs/known-issues.md` —— 按 P0 / P1 / P2 分级，含证据位置与建议修法。
+- **发布**：`Docs/release.md` —— 版本来源、发布前检查、打包、签名、SHA256、上传、回滚与发布限制；变更记录见 `CHANGELOG.md`，许可证见 `LICENSE`。
 
 ## 已知限制
 

@@ -9,6 +9,7 @@ obj/
 /[Bb]uild/
 /[Ll]og/
 /artifacts/
+/TestResults/
 
 # Visual Studio files
 .vs/

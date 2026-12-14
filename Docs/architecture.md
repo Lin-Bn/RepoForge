@@ -1,6 +1,6 @@
 # RepoForge 架构说明
 
-适用版本：0.2.1（`RepoForge/RepoForge.csproj:10`）。本文所有位置引用都写成 `文件:行号`，代码改动后行号会漂移，请以符号名称为准。
+适用版本：0.2.1（版本唯一来源 `Directory.Build.props`）。本文所有位置引用都写成 `文件:行号`，代码改动后行号会漂移，请以符号名称为准。
 
 本文只描述**当前代码实际行为**。凡是尚未核实的地方会显式标注「待复核」。
 
@@ -335,9 +335,9 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 
 ## 9. 测试策略
 
-现状：74 个测试文件、**742 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
+现状：75 个测试文件、**749 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
 
-用例数怎么来的：709 个 `[TestMethod]` 方法 + 34 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 4 个 `[DataTestMethod]`。因此 `(709 − 1) + 34 = 742`。
+用例数怎么来的：716 个 `[TestMethod]` 方法 + 34 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 4 个 `[DataTestMethod]`。因此 `(716 − 1) + 34 = 749`。
 
 分类概览：
 
@@ -387,6 +387,7 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 | 其他窗口可访问性 | `AccessibilityTests`(9)：10 窗口命名/焦点/空态 |
 | 主题 | `ThemeModeTests`(17)：三字典一致、运行时切换、对比度、持久化、ScrollBar/Separator |
 | Golden 视觉 | `GoldenImageTests`(6)：Light/Dark 主窗口、Inspector、RunHistory、CommandPalette 基线 + 路径环境无关契约 |
+| 发布元数据 | `ReleaseMetadataTests`(7)：Version/AssemblyVersion/FileVersion、公司/产品/版权/语言与 Directory.Build.props 一致 |
 | 版本页批量 | `VersionManagerViewModelTests`(7)：Save→Commit→Tag→Push 顺序、DoSave=false、非 git 仓库、提交中取消不再打 tag、异常不逃出 async void、确认取消不执行、无改动提交不谎报 |
 | 子进程兜底 | `ChildProcessRegistryTests`(3)：登记后 KillAll 终止、Untrack 后不被误杀、已退出进程安全忽略 |
 | 插件扩展 | `NodeConfigRegistryTests`(16)：内置判别符解析、幂等/冲突注册、插件自动登记配置类型、外部配置往返、未知/缺失 `$type` 报错 |

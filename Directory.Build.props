@@ -1,0 +1,28 @@
+<Project>
+
+  <!--
+    发布版本治理（single source of truth）。
+
+    所有项目（RepoForge / RepoForge.Tests）都从这里继承版本与产品元数据；
+    项目 csproj 里不再重复定义，避免同一个数字散落在多处。
+
+    修改版本时必须同步：
+      - Version：三段语义版本（major.minor.patch）；
+      - AssemblyVersion / FileVersion：四段，约定为 "<Version>.0"。
+    校验脚本：scripts/verify-version.ps1；发布流程：Docs/release.md。
+
+    Deterministic 让相同的源码/输入产生字节相同的程序集，便于比对与复现构建。
+  -->
+  <PropertyGroup>
+    <Version>0.2.1</Version>
+    <AssemblyVersion>0.2.1.0</AssemblyVersion>
+    <FileVersion>0.2.1.0</FileVersion>
+    <Company>Jelly Jelly</Company>
+    <Authors>Lin</Authors>
+    <Copyright>Copyright © Jelly Jelly 2025</Copyright>
+    <Product>RepoForge</Product>
+    <NeutralLanguage>zh-CN</NeutralLanguage>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+
+</Project>

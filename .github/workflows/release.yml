@@ -1,0 +1,199 @@
+name: Release
+
+# 两种触发方式：
+#   * push tag v*（例如 v0.2.1）—— 正常发布；
+#   * workflow_dispatch 手工指定一个已存在的 v* tag —— 重跑发布 / 补发资产。
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要发布的 tag，例如 v0.2.1（必须是仓库里已存在的 v* tag）'
+        required: true
+        type: string
+
+# 创建 GitHub Release / 上传资产需要 contents: write。
+permissions:
+  contents: write
+
+# 同一 tag 的发布串行执行；发布过程中不取消（避免半上传的 Release 资产）。
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  release:
+    name: Package & publish release
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      # fetch-depth: 0 + 显式 ref：workflow_dispatch 时也构建 tag 指向的提交，
+      # generate_release_notes 也需要完整历史。
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/packages.lock.json', '**/*.csproj', 'Directory.Build.props') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
+
+      # 解析并强校验发布 tag：必须是 v<semver>、仓库里存在、且当前 HEAD 就是它。
+      - name: Resolve release tag
+        id: meta
+        shell: pwsh
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          $tag = if ($env:REF_TYPE -eq 'tag') { $env:REF_NAME } else { $env:INPUT_TAG }
+          if ([string]::IsNullOrWhiteSpace($tag)) {
+            throw '无法确定发布 tag：push 触发需要 refs/tags/v*，workflow_dispatch 需要填 tag 输入。'
+          }
+          # 与 scripts/verify-version.ps1 的口径严格对齐：tag 去掉 v 后必须等于三段 Version
+          # （Directory.Build.props 的 Version 也是三段），因此这里不接受 -rc.1 之类预发布后缀。
+          # 需要预发布通道时，先扩展版本治理（Version/AssemblyVersion 规则）再放开此正则。
+          if ($tag -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') {
+            throw "tag 必须形如 v0.2.1（三段版本，不支持预发布后缀）：$tag"
+          }
+
+          $tagCommit = (& git rev-parse --verify "refs/tags/$tag^{commit}" 2>$null)
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($tagCommit)) {
+            throw "仓库里不存在 tag：$tag（workflow_dispatch 必须先创建并 push tag）。"
+          }
+          $tagCommit = $tagCommit.Trim()
+
+          $head = (& git rev-parse HEAD).Trim()
+          if ($tagCommit -ne $head) {
+            throw "HEAD（$head）不是 tag $tag 指向的提交（$tagCommit）；拒绝用非 tag 提交发布。"
+          }
+
+          $version = $tag.Substring(1)
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "version=$version" >> $env:GITHUB_OUTPUT
+          Write-Host "发布 tag=$tag version=$version commit=$head"
+
+      # 版本治理脚本由并行任务提供；这里只检查存在性并调用，不复制实现。
+      - name: Check release prerequisites
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($script in @('scripts/verify-version.ps1', 'scripts/publish.ps1', 'scripts/smoke.ps1', 'scripts/sign.ps1')) {
+            if (-not (Test-Path -LiteralPath $script)) {
+              throw "缺少 $script：版本治理 / 打包脚本尚未落地，拒绝发布。"
+            }
+          }
+
+      - name: Verify version matches tag
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+        run: ./scripts/verify-version.ps1 -Tag $env:RELEASE_TAG
+
+      - name: Restore
+        run: dotnet restore RepoForge.slnx
+
+      - name: Build (Release, warnings as errors)
+        run: dotnet build RepoForge.slnx -c Release --no-restore -warnaserror
+
+      # 与 CI 一致跳过 golden：基线与 runner 字体版本绑定，golden 由本地发布清单执行（Docs/release.md）。
+      - name: Test (skip golden image baselines)
+        run: >
+          dotnet test RepoForge.slnx -c Release --no-build
+          --filter "FullyQualifiedName!~GoldenImageTests"
+          --logger "trx;LogFileName=release-test.trx"
+          --results-directory TestResults
+
+      - name: Upload test results (trx)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-test-results
+          path: TestResults/**/*.trx
+          if-no-files-found: warn
+          retention-days: 7
+
+      # 可选 Authenticode 签名：仓库 secrets 里配置 REPOFORGE_SIGN_CERT_BASE64 /
+      # REPOFORGE_SIGN_CERT_PASSWORD 时启用；没配置就明确 skipped，产物保持未签名。
+      # 真正的签名动作在 scripts/publish.ps1 内、压缩前对 RepoForge.exe 执行（调用 scripts/sign.ps1），
+      # 这样 ZIP 里的 exe 与 SHA256 对应的是同一份已签名文件。这里只做提前校验，避免跑到最后才失败。
+      - name: Prepare optional code signing
+        id: signing
+        shell: pwsh
+        env:
+          SIGN_CERT_BASE64: ${{ secrets.REPOFORGE_SIGN_CERT_BASE64 }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ([string]::IsNullOrWhiteSpace($env:SIGN_CERT_BASE64)) {
+            Write-Host '签名：skipped（未配置 REPOFORGE_SIGN_CERT_BASE64）——将发布未签名产物。'
+            "enabled=false" >> $env:GITHUB_OUTPUT
+            exit 0
+          }
+          try { $null = [Convert]::FromBase64String($env:SIGN_CERT_BASE64) }
+          catch { throw 'REPOFORGE_SIGN_CERT_BASE64 不是合法的 base64。' }
+          Write-Host '签名：已配置证书，publish.ps1 将在压缩前签名 RepoForge.exe（SHA256 + RFC3161 时间戳）。'
+          "enabled=true" >> $env:GITHUB_OUTPUT
+
+      - name: Publish package (self-contained win-x64, ZIP + SHA256SUMS)
+        shell: pwsh
+        env:
+          PACKAGE_VERSION: ${{ steps.meta.outputs.version }}
+          REPOFORGE_SIGN_CERT_BASE64: ${{ secrets.REPOFORGE_SIGN_CERT_BASE64 }}
+          REPOFORGE_SIGN_CERT_PASSWORD: ${{ secrets.REPOFORGE_SIGN_CERT_PASSWORD }}
+        run: ./scripts/publish.ps1 -Version $env:PACKAGE_VERSION
+
+      # 对发布产物本身再校验一次版本元数据（FileVersion / InformationalVersion / AssemblyVersion），
+      # 与 Docs/release.md 的发布清单一致：tag、props、产物三者必须是同一个版本。
+      - name: Verify published artifact metadata
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+        run: ./scripts/verify-version.ps1 -Tag $env:RELEASE_TAG -AssemblyPath artifacts/publish/RepoForge.dll
+
+      - name: Smoke test published app
+        shell: pwsh
+        run: ./scripts/smoke.ps1 -PublishDir artifacts/publish
+
+      - name: Upload release assets as workflow artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: repoforge-release-${{ steps.meta.outputs.tag }}
+          path: |
+            artifacts/*.zip
+            artifacts/SHA256SUMS.txt
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: RepoForge ${{ steps.meta.outputs.version }}
+          files: |
+            artifacts/*.zip
+            artifacts/SHA256SUMS.txt
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          token: ${{ secrets.GITHUB_TOKEN }}
