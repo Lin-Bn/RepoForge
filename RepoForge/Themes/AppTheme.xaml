@@ -8,6 +8,8 @@
         <ResourceDictionary Source="/RepoForge;component/Themes/Controls.xaml"/>
     </ResourceDictionary.MergedDictionaries>
 
+    <local:PopupRightAlignConverter x:Key="PopupRightAlignConverter"/>
+
     <ControlTemplate x:Key="AppWindowTemplate" TargetType="Window">
         <Border Background="{TemplateBinding Background}"
                 BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
@@ -97,11 +99,12 @@
                         <ToggleButton x:Name="Toggle" Focusable="False" ClickMode="Press"
                                       IsChecked="{Binding IsDropDownOpen, Mode=TwoWay,
                                                   RelativeSource={RelativeSource TemplatedParent}}">
-                            <ToggleButton.Template>
-                                <ControlTemplate TargetType="ToggleButton">
-                                    <Border x:Name="Bd" Background="{StaticResource SurfaceBrush}"
-                                            BorderBrush="{StaticResource BorderBrush}"
-                                            BorderThickness="1" CornerRadius="{StaticResource ControlCornerRadius}"/>
+                                        <ToggleButton.Template>
+                                            <ControlTemplate TargetType="ToggleButton">
+                                                <Border x:Name="Bd" Background="{StaticResource SurfaceBrush}"
+                                                        BorderBrush="{StaticResource BorderBrush}"
+                                                        BorderThickness="1" CornerRadius="{StaticResource ControlCornerRadius}"
+                                                        MinHeight="28"/>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsMouseOver" Value="True">
                                             <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentBorderBrush}"/>
@@ -113,7 +116,7 @@
                         <ContentPresenter x:Name="ContentSite" IsHitTestVisible="False"
                                           Content="{TemplateBinding SelectionBoxItem}"
                                           ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
-                                          Margin="9,0,28,0" VerticalAlignment="Center"/>
+                                          Margin="13,0,30,0" VerticalAlignment="Center"/>
                         <Path Data="M 0,0 L 4,4 L 8,0" Stroke="{StaticResource TextSecondaryBrush}"
                               StrokeThickness="1.6" HorizontalAlignment="Right"
                               VerticalAlignment="Center" Margin="0,0,10,0"/>
@@ -136,7 +139,10 @@
     </Style>
 
     <Style TargetType="ComboBoxItem">
-        <Setter Property="Padding" Value="8,6"/>
+        <Setter Property="Padding" Value="9,5"/>
+        <Setter Property="MinHeight" Value="28"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
         <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
         <Setter Property="Template">
             <Setter.Value>
@@ -274,9 +280,63 @@
         </Setter>
     </Style>
 
+    <Style TargetType="Menu">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Padding" Value="0"/>
+    </Style>
+
     <Style TargetType="MenuItem">
-        <Setter Property="Padding" Value="10,5"/>
+        <Setter Property="Padding" Value="9,5"/>
         <Setter Property="FontSize" Value="12"/>
+        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="MenuItem">
+                    <Grid>
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="6"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"
+                                              VerticalAlignment="Center"/>
+                        </Border>
+                        <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True"
+                               Focusable="False" PopupAnimation="Fade"
+                               IsOpen="{TemplateBinding IsSubmenuOpen}">
+                            <Popup.HorizontalOffset>
+                                <MultiBinding Converter="{StaticResource PopupRightAlignConverter}">
+                                    <Binding Path="ActualWidth" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                    <Binding Path="ActualWidth" ElementName="PopupBorder"/>
+                                    <Binding Path="Tag" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                </MultiBinding>
+                            </Popup.HorizontalOffset>
+                            <Border x:Name="PopupBorder" Background="{StaticResource SurfaceBrush}"
+                                    BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                    CornerRadius="{StaticResource CardCornerRadius}"
+                                    Padding="4" MinWidth="180" Margin="0,4,0,0">
+                                <Border.Effect>
+                                    <DropShadowEffect BlurRadius="12" ShadowDepth="2"
+                                                      Opacity="0.18" Color="#000000"/>
+                                </Border.Effect>
+                                <ScrollViewer MaxHeight="420" VerticalScrollBarVisibility="Auto">
+                                    <ItemsPresenter/>
+                                </ScrollViewer>
+                            </Border>
+                        </Popup>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsHighlighted" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource SurfaceAltBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsSubmenuOpen" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentSoftBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.5"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <Style TargetType="TabItem" BasedOn="{StaticResource AppTabItemStyle}"/>

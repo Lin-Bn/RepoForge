@@ -192,6 +192,10 @@ public class UnifiedThemeTests
                 Assert.AreSame((Style)window.FindResource("AppSplitterStyle"),
                     Descendants(window).OfType<GridSplitter>().First().Style,
                     "可拖动分隔条应使用 Fluent 细线样式，而不是系统灰色粗条。");
+
+                var menuItem = Descendants(window).OfType<MenuItem>().First();
+                Assert.IsNotNull(menuItem.Template.FindName("PART_Popup", menuItem),
+                    "菜单应使用统一的圆角浮层模板，而不是系统菜单。");
             }
             finally
             {
