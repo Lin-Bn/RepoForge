@@ -364,7 +364,7 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 | Summary 投影 | `PipelineProjectorTests`(9)：主窗口/编辑器同序列结果一致、画布状态映射、Pending/Running 结算、Clear/共享集合 |
 | 主界面重设计 | `RedesignUiTests`(5)：命令栏/设置抽屉/四页签/范围摘要/固定状态栏；筛选只影响可见行；详情卡与紧凑摘要/明细展开；「下一步」空态→就绪态与底部面板默认折叠。`PipelineEditorDirtyTests`(3)：编辑器脏状态与载入复位 |
 | 全局主题 | `UnifiedThemeTests`(3)：所有窗口共享背景/字体/图标；对话框主操作使用 PrimaryButtonStyle；Pipeline 去掉系统 ToolBar；ComboBox/TextBox/CheckBox 使用统一模板 |
-| 控件契约 | `ThemeContractTests`(3)：视图禁止颜色字面量/ControlTemplate；局部基础控件 Style 必须 BasedOn；公共控件键齐全；所有窗口使用 AppWindowStyle |
+| 控件契约 | `ThemeContractTests`(3)：视图禁止 3–8 位颜色字面量/ControlTemplate；局部基础控件 Style 必须 BasedOn；公共控件键齐全；所有窗口使用 AppWindowStyle |
 | 版本页批量 | `VersionManagerViewModelTests`(7)：Save→Commit→Tag→Push 顺序、DoSave=false、非 git 仓库、提交中取消不再打 tag、异常不逃出 async void、确认取消不执行、无改动提交不谎报 |
 | 子进程兜底 | `ChildProcessRegistryTests`(3)：登记后 KillAll 终止、Untrack 后不被误杀、已退出进程安全忽略 |
 | 插件扩展 | `NodeConfigRegistryTests`(15)：内置判别符解析、幂等/冲突注册、插件自动登记配置类型、外部配置往返、未知/缺失 `$type` 报错 |
