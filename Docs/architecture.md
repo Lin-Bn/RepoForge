@@ -36,7 +36,8 @@
 ┌───────────────────────────────▼──── Services（进程 / 文件 / 解析）─────────┐
 │ BuildService  GitService  ScriptService  VersionService  ConfigurationReader│
 │ ProjectConfigService  RunHistoryService  TemplateProfileService  TopoSort   │
-│ BuildPlanner  RunCoordinator  SingleInstanceGuard / Activation              │
+│ BuildPlanner  RunCoordinator  TaskbarProgress                               │
+│ SingleInstanceGuard / Activation                                            │
 └─────────────────────────────────────────────────────────────────────────────┘
 WorkspaceService（工作区目录 / 迁移 / 上次使用）见 §7.1
 Models（ProjectItem / ScriptEntry / RepoVersionInfo / Summary 树 / 画布模型）贯穿各层
@@ -334,9 +335,9 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 
 ## 9. 测试策略
 
-现状：63 个测试文件、**617 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
+现状：67 个测试文件、**656 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
 
-用例数怎么来的：584 个 `[TestMethod]` 方法 + 34 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 4 个 `[DataTestMethod]`。因此 `(584 − 1) + 34 = 617`。
+用例数怎么来的：623 个 `[TestMethod]` 方法 + 34 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 4 个 `[DataTestMethod]`。因此 `(623 − 1) + 34 = 656`。
 
 分类概览：
 
@@ -376,6 +377,10 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 | 单实例 | `SingleInstanceGuardTests`(7)：同名互斥、Dispose 重获、名称隔离、幂等、启动路径守卫 |
 | 单实例激活 | `SingleInstanceActivationTests`(8)：同进程激活回调、无服务端快速失败、监听循环、App 启动顺序 |
 | 插件依赖 | `PluginLoadContextTests`(10)：子目录依赖、宿主共享、缺失/大小写/确定性、路径穿越拒绝、真实最小插件 DLL |
+| 内联详情 | `ProjectInspectorTests`(8)：空态、配置/三态构建方式/脚本勾选回写、依赖渲染、GitOnly |
+| 命令面板 | `CommandPaletteTests`(14)：过滤、排序、上下选择、Enter 执行、禁用命令、窗口渲染 |
+| 任务栏进度 | `TaskbarProgressServiceTests`(14)：Attach/复用/Detach、运行/错误/完成状态、跨线程 |
+| 主窗口集成 | `MainWindowIntegrationTests`(3)：Inspector 开关、任务栏随运行状态、命令目录手势 |
 | 版本页批量 | `VersionManagerViewModelTests`(7)：Save→Commit→Tag→Push 顺序、DoSave=false、非 git 仓库、提交中取消不再打 tag、异常不逃出 async void、确认取消不执行、无改动提交不谎报 |
 | 子进程兜底 | `ChildProcessRegistryTests`(3)：登记后 KillAll 终止、Untrack 后不被误杀、已退出进程安全忽略 |
 | 插件扩展 | `NodeConfigRegistryTests`(15)：内置判别符解析、幂等/冲突注册、插件自动登记配置类型、外部配置往返、未知/缺失 `$type` 报错 |
