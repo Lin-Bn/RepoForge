@@ -78,17 +78,21 @@ public sealed class PluginLoader : IPluginRegistry
         }
     }
 
-    /// <summary>扫描目录加载外部 DLL 插件。</summary>
+    /// <summary>
+    /// 扫描目录加载外部 DLL 插件。只扫**顶层** <c>*.dll</c>；插件的依赖 DLL 可以放在插件目录的子目录里，
+    /// 由每个插件自己的 <see cref="PluginLoadContext"/> 按确定性顺序解析。
+    /// </summary>
     public void LoadFromDirectory(string directory)
     {
         if (!Directory.Exists(directory)) return;
 
-        foreach (var dllPath in Directory.EnumerateFiles(directory, "*.dll", SearchOption.TopDirectoryOnly))
+        var pluginDirectory = Path.GetFullPath(directory);
+        foreach (var dllPath in Directory.EnumerateFiles(pluginDirectory, "*.dll", SearchOption.TopDirectoryOnly))
         {
             AssemblyLoadContext? ctx = null;
             try
             {
-                ctx = new AssemblyLoadContext(Path.GetFileNameWithoutExtension(dllPath), isCollectible: true);
+                ctx = new PluginLoadContext(dllPath);
                 var assembly = ctx.LoadFromAssemblyPath(dllPath);
                 var pluginTypes = assembly.GetExportedTypes()
                     .Where(t => t.IsClass && !t.IsAbstract && typeof(IPlugin).IsAssignableFrom(t))

@@ -31,12 +31,12 @@ public class MainViewModel : ViewModelBase, IDisposable
     private readonly PluginLoader _pluginLoader;
     private readonly PipelineExecutor _pipelineExecutor;
     private readonly PipelineRunProjector _summaryProjector = new();
+    private readonly RunCoordinator _runCoordinator;
     private readonly NodeTypeCatalog _nodeTypes;
     private readonly object _outputLinesLock = new();
     private ProjectItem? _selectedProject;
     private bool _isBuilding;
     private bool _isGitRunning;
-    private CancellationTokenSource? _cts;
     private string _globalConfiguration = "Debug";
     private VersionManagerViewModel? _versionVM;
     private HashSet<string>? _lastLoadedProjectNames;
@@ -59,9 +59,6 @@ public class MainViewModel : ViewModelBase, IDisposable
     private bool _persistWarningShown;
     private string _projectFilter = string.Empty;
     private ICollectionView? _projectsView;
-    private string _runStatusText = string.Empty;
-    private string _runStatusLabel = string.Empty;
-    private DateTime _runStartedAt;
     private string? _toastMessage;
     private int _toastVersion;
     // 按**实例**索引：允许不同目录下存在同名工程，名字不再作为唯一键
@@ -124,7 +121,7 @@ public class MainViewModel : ViewModelBase, IDisposable
     public string NextActionDescription => NextAction switch
     {
         NextActionState.NoProjects => "添加第一个工程文件或 Git 仓库；也可以先打开流水线编辑器做一条模板。",
-        NextActionState.Running => string.IsNullOrEmpty(_runStatusText) ? "正在执行所选工程…" : _runStatusText,
+        NextActionState.Running => string.IsNullOrEmpty(RunStatusText) ? "正在执行所选工程…" : RunStatusText,
         NextActionState.Success => $"上次运行：{_lastRunSucceededCount} 成功 / {_lastRunFailedCount} 失败。",
         NextActionState.Failed => _lastRunCancelled
             ? "上次运行被取消；已完成的部分见输出，可修正后重试。"
@@ -162,8 +159,8 @@ public class MainViewModel : ViewModelBase, IDisposable
     public bool HasProblems => Problems.Count > 0;
     public int ProblemCount => Problems.Count;
 
-    public bool IsRunStatusVisible => !string.IsNullOrEmpty(_runStatusText);
-    public string RunStatusText => _runStatusText;
+    public bool IsRunStatusVisible => _runCoordinator.HasStatus;
+    public string RunStatusText => _runCoordinator.StatusText;
 
     public bool IsToastVisible => !string.IsNullOrEmpty(_toastMessage);
     public string? ToastMessage => _toastMessage;
@@ -425,6 +422,13 @@ public class MainViewModel : ViewModelBase, IDisposable
         _pluginLoader = PluginHost.Shared.Loader;
         _nodeTypes = PluginHost.Shared.NodeTypes;
         _pipelineExecutor = new PipelineExecutor(_summaryProjector);
+        _runCoordinator = new RunCoordinator
+        {
+            Started = OnRunStarted,
+            Finished = OnRunFinished,
+            StatusChanged = OnRunStatusChanged,
+            Tick = OnRunTick
+        };
 
         // 加载持久化设置（在属性和命令初始化之后、LoadProjects 之前）
         _suppressSettingsSave = true;
@@ -607,37 +611,23 @@ public class MainViewModel : ViewModelBase, IDisposable
 
         var name = System.IO.Path.GetFileNameWithoutExtension(filePath);
         var startedAt = DateTime.Now;
-        SetRunStatus("正在运行模板");
-        _lastRunCompleted = false;
-        NotifyNextAction();
-        IsBuilding = true;
-        _cts?.Dispose();
-        _cts = new CancellationTokenSource();
         lock (_outputLinesLock) OutputLines.Clear();
         ClearSummaries();
         AppendHeading($"Template · {System.IO.Path.GetFileName(filePath)}  ·  {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
 
-        try
-        {
-            var definition = new PipelineDefinition($"Template: {name}", pipelineStages);
-            bool ok = await _pipelineExecutor.RunAsync(definition, AppendOutput, _cts.Token);
+        var definition = new PipelineDefinition($"Template: {name}", pipelineStages);
+        var result = await _runCoordinator.RunAsync(
+            RunKind.Template,
+            "正在运行模板",
+            token => _pipelineExecutor.RunAsync(definition, AppendOutput, token));
 
-            AppendOutput(new string('─', 60));
-            AppendOutput(ok ? "✔  Template complete." : "✘  Template finished with failures.");
-            ShowToast(ok ? $"模板完成：{name}" : $"模板失败：{name}");
-            CompleteRunSummary(ok ? 1 : 0, ok ? 0 : 1, _cts.IsCancellationRequested);
-            AppendRunHistory($"Template: {name}", startedAt, [],
-                _cts.IsCancellationRequested ? "Cancelled" : ok ? "Success" : "Failed");
-            return ok;
-        }
-        finally
-        {
-            _cts?.Cancel();
-            _cts?.Dispose();
-            _cts = null;
-            IsBuilding = false;
-            StopRunStatus();
-        }
+        AppendOutput(new string('─', 60));
+        AppendOutput(result.Succeeded ? "✔  Template complete." : "✘  Template finished with failures.");
+        ShowToast(result.Succeeded ? $"模板完成：{name}" : $"模板失败：{name}");
+        CompleteRunSummary(result.Succeeded ? 1 : 0, result.Succeeded ? 0 : 1, result.Cancelled);
+        AppendRunHistory($"Template: {name}", startedAt, [],
+            result.Cancelled ? "Cancelled" : result.Succeeded ? "Success" : "Failed");
+        return result.Succeeded;
     }
 
     /// <summary>
@@ -736,9 +726,7 @@ public class MainViewModel : ViewModelBase, IDisposable
     /// <summary>清空与上一个工作区相关的内存状态（不碰磁盘）。</summary>
     private void TearDownWorkspace()
     {
-        _cts?.Cancel();
-        _cts?.Dispose();
-        _cts = null;
+        _runCoordinator.Cancel();
         IsBuilding = false;
         IsGitRunning = false;
 
@@ -1209,49 +1197,32 @@ public class MainViewModel : ViewModelBase, IDisposable
 
         var definition = new PipelineDefinition(ordered.Count > 0 ? "Run" : "Script Run", stages);
 
-        // 标志与 CTS 放在所有可能抛异常的建节点之后：缺插件时不至于让界面永久处于"运行中"
-        SetRunStatus("正在构建");
-        _lastRunCompleted = false;
-        NotifyNextAction();
-        IsBuilding = true;
-        _cts?.Dispose();
-        _cts = new CancellationTokenSource();
-        _ = RunElapsedTimerAsync(_cts.Token);
+        var result = await _runCoordinator.RunAsync(
+            RunKind.Build,
+            "正在构建",
+            token => _pipelineExecutor.RunAsync(definition, AppendOutput, token));
 
-        try
-        {
-            await _pipelineExecutor.RunAsync(definition, AppendOutput, _cts.Token);
+        AppendOutput(new string('─', 60));
+        int succeeded = ordered.Count(p => p.BuildStatus == BuildStatus.Success)
+                      + scriptsOnly.Count(p => p.BuildStatus == BuildStatus.Success);
+        int failed    = ordered.Count(p => p.BuildStatus == BuildStatus.Failed)
+                      + scriptsOnly.Count(p => p.BuildStatus == BuildStatus.Failed);
+        var cancelled = result.Cancelled;
+        var label2 = ordered.Count > 0 ? "Run" : "Script run";
+        AppendOutput(cancelled
+            ? $"{label2} cancelled — {succeeded} succeeded, {failed} failed."
+            : $"{label2} complete — {succeeded} succeeded, {failed} failed.");
+        ShowToast(cancelled
+            ? $"{label2} 已取消：{succeeded} 成功 / {failed} 失败"
+            : $"{label2} 完成：{succeeded} 成功 / {failed} 失败");
+        CompleteRunSummary(succeeded, failed, cancelled);
 
-            AppendOutput(new string('─', 60));
-            int succeeded = ordered.Count(p => p.BuildStatus == BuildStatus.Success)
-                          + scriptsOnly.Count(p => p.BuildStatus == BuildStatus.Success);
-            int failed    = ordered.Count(p => p.BuildStatus == BuildStatus.Failed)
-                          + scriptsOnly.Count(p => p.BuildStatus == BuildStatus.Failed);
-            var cancelled = _cts.IsCancellationRequested;
-            var label2 = ordered.Count > 0 ? "Run" : "Script run";
-            AppendOutput(cancelled
-                ? $"{label2} cancelled — {succeeded} succeeded, {failed} failed."
-                : $"{label2} complete — {succeeded} succeeded, {failed} failed.");
-            ShowToast(cancelled
-                ? $"{label2} 已取消：{succeeded} 成功 / {failed} 失败"
-                : $"{label2} 完成：{succeeded} 成功 / {failed} 失败");
-            CompleteRunSummary(succeeded, failed, cancelled);
-
-            var projectNames = ordered.Select(p => p.Name).Concat(scriptsOnly.Select(p => p.Name)).ToList();
-            RecordRunHistory(ordered.Count > 0 ? "Build" : "Script Run", startedAt, projectNames,
-                succeeded, failed, cancelled);
-        }
-        finally
-        {
-            _cts?.Cancel();
-            _cts?.Dispose();
-            _cts = null;
-            IsBuilding = false;
-            StopRunStatus();
-        }
+        var projectNames = ordered.Select(p => p.Name).Concat(scriptsOnly.Select(p => p.Name)).ToList();
+        RecordRunHistory(ordered.Count > 0 ? "Build" : "Script Run", startedAt, projectNames,
+            succeeded, failed, cancelled);
     }
 
-    private void CancelBuild() => _cts?.Cancel();
+    private void CancelBuild() => _runCoordinator.Cancel();
 
     /// <summary>
     /// 把工程状态映射为 MSBuild 节点配置。
@@ -1364,42 +1335,25 @@ public class MainViewModel : ViewModelBase, IDisposable
             }
         ]);
 
-        // 标志与 CTS 放在建节点之后：缺插件时不至于让界面永久处于"运行中"
-        SetRunStatus($"正在同步 {title}");
-        _lastRunCompleted = false;
-        NotifyNextAction();
-        IsGitRunning = true;
-        _cts?.Dispose();
-        _cts = new CancellationTokenSource();
-        _ = RunElapsedTimerAsync(_cts.Token);
+        var result = await _runCoordinator.RunAsync(
+            RunKind.Git,
+            $"正在同步 {title}",
+            token => _pipelineExecutor.RunAsync(definition, AppendOutput, token));
 
-        try
-        {
-            await _pipelineExecutor.RunAsync(definition, AppendOutput, _cts.Token);
+        AppendOutput(new string('─', 60));
+        int succeeded = selected.Count(p => p.GitStatus == GitStatus.Success);
+        int failed    = selected.Count(p => p.GitStatus == GitStatus.Failed);
+        int skipped   = selected.Count(p => p.GitStatus == GitStatus.NotARepo);
+        var cancelled = result.Cancelled;
+        AppendOutput(cancelled
+            ? $"Git {verb} cancelled — {succeeded} succeeded, {failed} failed, {skipped} skipped (no repo)."
+            : $"Git {verb} complete — {succeeded} succeeded, {failed} failed, {skipped} skipped (no repo).");
+        ShowToast(cancelled
+            ? $"Git {verb} 已取消：{succeeded} 成功 / {failed} 失败 / {skipped} 跳过"
+            : $"Git {verb} 完成：{succeeded} 成功 / {failed} 失败 / {skipped} 跳过");
+        CompleteRunSummary(succeeded, failed, cancelled);
 
-            AppendOutput(new string('─', 60));
-            int succeeded = selected.Count(p => p.GitStatus == GitStatus.Success);
-            int failed    = selected.Count(p => p.GitStatus == GitStatus.Failed);
-            int skipped   = selected.Count(p => p.GitStatus == GitStatus.NotARepo);
-            var cancelled = _cts.IsCancellationRequested;
-            AppendOutput(cancelled
-                ? $"Git {verb} cancelled — {succeeded} succeeded, {failed} failed, {skipped} skipped (no repo)."
-                : $"Git {verb} complete — {succeeded} succeeded, {failed} failed, {skipped} skipped (no repo).");
-            ShowToast(cancelled
-                ? $"Git {verb} 已取消：{succeeded} 成功 / {failed} 失败 / {skipped} 跳过"
-                : $"Git {verb} 完成：{succeeded} 成功 / {failed} 失败 / {skipped} 跳过");
-            CompleteRunSummary(succeeded, failed, cancelled);
-
-            RecordRunHistory(title, startedAt, selected.Select(p => p.Name).ToList(), succeeded, failed, cancelled);
-        }
-        finally
-        {
-            _cts?.Cancel();
-            _cts?.Dispose();
-            _cts = null;
-            IsGitRunning = false;
-            StopRunStatus();
-        }
+        RecordRunHistory(title, startedAt, selected.Select(p => p.Name).ToList(), succeeded, failed, cancelled);
     }
 
     private void AppendOutput(string line)
@@ -1474,30 +1428,37 @@ public class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(FilteredProjectsSummary));
     }
 
-    /// <summary>运行状态条：开始一次运行（构建/Git/模板），并让计时器每秒刷新已用时间。</summary>
-    private void SetRunStatus(string label)
+    // ── 运行生命周期回调（由 RunCoordinator 触发） ──────────────────────────
+
+    /// <summary>运行开始：复位「下一步」卡片并按运行类型置运行标志。</summary>
+    private void OnRunStarted(RunKind kind)
     {
-        _runStatusLabel = label;
-        _runStartedAt = DateTime.Now;
-        _runStatusText = label;
+        _lastRunCompleted = false;
+        if (kind == RunKind.Git) IsGitRunning = true;
+        else IsBuilding = true;
+        OnRunStatusChanged();
+        NotifyNextAction();
+    }
+
+    /// <summary>运行结束（正常 / 取消 / 异常都会触发）：复位运行标志与状态条。</summary>
+    private void OnRunFinished(RunKind kind)
+    {
+        if (kind == RunKind.Git) IsGitRunning = false;
+        else IsBuilding = false;
+        OnRunStatusChanged();
+    }
+
+    private void OnRunStatusChanged()
+    {
         OnPropertyChanged(nameof(RunStatusText));
         OnPropertyChanged(nameof(IsRunStatusVisible));
     }
 
-    private void UpdateRunStatus()
+    /// <summary>计时器每秒刷新 Summary 已用时间与状态条文本。</summary>
+    private void OnRunTick()
     {
-        if (string.IsNullOrEmpty(_runStatusLabel)) return;
-        _runStatusText = $"{_runStatusLabel} · {DateTime.Now - _runStartedAt:mm\\:ss}";
-        OnPropertyChanged(nameof(RunStatusText));
-        OnPropertyChanged(nameof(IsRunStatusVisible));
-    }
-
-    private void StopRunStatus()
-    {
-        _runStatusLabel = string.Empty;
-        _runStatusText = string.Empty;
-        OnPropertyChanged(nameof(RunStatusText));
-        OnPropertyChanged(nameof(IsRunStatusVisible));
+        _summaryProjector.UpdateElapsed();
+        OnRunStatusChanged();
     }
 
     /// <summary>短暂提示（运行完成/失败计数）；8 秒后自动消失，也可手动关闭。</summary>
@@ -1584,20 +1545,6 @@ public class MainViewModel : ViewModelBase, IDisposable
                 if (BuildCommand.CanExecute(null)) BuildCommand.Execute(null);
                 break;
         }
-    }
-
-    private async Task RunElapsedTimerAsync(CancellationToken ct)
-    {
-        try
-        {
-            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
-            while (await timer.WaitForNextTickAsync(ct))
-            {
-                _summaryProjector.UpdateElapsed();
-                UpdateRunStatus();
-            }
-        }
-        catch (OperationCanceledException) { }
     }
 
     private void LoadProjects()
@@ -1898,9 +1845,7 @@ public class MainViewModel : ViewModelBase, IDisposable
 
     public void Dispose()
     {
-        _cts?.Cancel();
-        _cts?.Dispose();
-        _cts = null;
+        _runCoordinator.Dispose();
         _runHistory.Flush();   // 退出前把防抖中的历史写完
     }
 }
