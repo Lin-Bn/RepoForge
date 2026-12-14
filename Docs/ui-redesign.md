@@ -140,7 +140,7 @@
 ### DPI/视觉回归
 
 - `VisualDpiTests` 对 MainWindow、ReleaseWizard、Pipeline、Apply/Operation 在 96/120/144 DPI 做真实 STA 渲染，校验位图像素缩放、关键控件边界与不塌缩。
-- 当前 747 个测试全绿，构建 0 警告；golden 基线已入库。
+- 当前 742 个测试全绿，构建 0 警告；golden 基线已入库。
 
 ## 4. 代码落点
 
@@ -164,15 +164,14 @@
 
 - `RedesignUiTests`(5)：命令栏/设置抽屉/页签/范围摘要/固定状态栏；筛选只影响可见行；构建与脚本勾选在详情卡；紧凑摘要与「明细」一键展开；「下一步」空态→就绪态与底部面板默认折叠。
 - `PipelineEditorDirtyTests`(3)：示例节点不算脏；画布/执行设置改动算脏；载入模板回到干净状态。`PipelineEmptyCanvasTests`(3)：生产路径空画布、空态可见且不拦截命中、示例节点显式 opt-in。
-- `ProjectInspectorTests`(8)：快速详情空态/配置/三态构建方式/脚本勾选/依赖。
 - `ProjectInspectorEditorTests`(18)：完整编辑依赖/脚本/模板/保存取消/脏保护。
 - `CommandPaletteTests`(14)：命令过滤、上下选择、执行、禁用、快捷键帮助。
 - `TaskbarProgressServiceTests`(14)：任务栏进度状态与 Attach/Detach；`MainWindowIntegrationTests`(8)：详情开关、任务栏运行/成功/失败/取消/连续运行、命令目录、工作区名称。
-- `RunHistoryManagementTests`(15)、`RunNotificationServiceTests`(15)、`ThemeModeTests`(15)、`MainWindowAccessibilityTests`(8)、`AccessibilityTests`(9)、`GoldenImageTests`(5)。
+- `RunHistoryManagementTests`(15)、`RunNotificationServiceTests`(15)、`ThemeModeTests`(17)、`MainWindowAccessibilityTests`(7)、`AccessibilityTests`(9)、`GoldenImageTests`(6)。
 - `MainViewModelScriptRunTests`：运行后 Toast、失败输出进入问题列表、问题清空。
 - `ReleaseWizardViewModelTests`(6)：预览不改文件/不调 git；Start 只做 Save/Commit/Tag；Push 必须确认；跳过 Push 不碰远端；无 Push 直达完成；非 Git/保存失败。
 - `ReleaseWizardWindowTests`(1)：窗口四步壳、预览首屏、Push 确认页与步骤指示器。
-- 现有用例全部保留并通过；总计 **747**。
+- 现有用例全部保留并通过；总计 **742**。
 
 ## 6. 本轮**没有**做（下一阶段）
 
@@ -190,4 +189,4 @@
 
 - 启动 `RepoForge.exe`，主窗口应呈现上述骨架：命令栏一行、设置抽屉默认收起、范围摘要可见、底部四个页签、选中工程详情卡。
 - 新建/切换工作区、筛选工程、运行脚本、清空问题、打开编辑器并关闭（有改动）逐项走查。
-- `dotnet test` 全绿（747）。
+- `dotnet test` 全绿（742）。

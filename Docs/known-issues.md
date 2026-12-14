@@ -1,6 +1,6 @@
 # 已知缺陷清单
 
-基线：**2026-12-14**，`develop` 分支，提交 `11dd479`（测试总数 747）。
+基线：**2026-12-14**，`develop` 分支，提交 `3d18f5e`（测试总数 742）。
 
 文中位置写成 `文件:行号`，代码改动后会漂移，请以符号名称为准。
 
@@ -78,10 +78,10 @@
 | S12 | 运行结束只有运行中任务栏，无成功/失败结果 | `MainViewModel.RunFinished/LastRunResult`；MainWindow 成功/失败/取消三态 + 2s 复位，连续运行令牌防旧回调 | 成功 Normal、失败 Error、取消 None；8 个主窗口集成测试 |
 | S13 | 无系统通知 | `RunNotificationService` + WinForms NotifyIcon sink，默认关闭；`NotifyOnRunComplete` 按工作区持久化；仅窗口非活动/最小化通知 | 设置抽屉开关；成功/失败/取消文案；托盘资源退出释放 |
 | S14 | 无深色/高对比度主题 | `Tokens.Light/Dark/HighContrast` 同键字典 + `ThemeService` 运行时切换；`AppSettings.ThemeMode`；关键对比度 ≥4.5:1 | 不重启切换、已有/新窗口生效；设置抽屉主题下拉 |
-| S15 | 无系统化可访问性 | 10 个非主窗口 + MainWindow/命令面板/帮助/Inspector 补 AutomationProperties、TabNavigation、FocusVisualStyle；主窗口 96 Name/81 Id | 扫描无未命名交互控件；焦点进入 Inspector/对话框并可返回 |
-| S16 | 无 golden 视觉回归 | 5 张基线（MainWindow Light/Dark、Inspector、RunHistory、CommandPalette），0.5% 像素差阈值 + 单像素上限；`REPOFORGE_UPDATE_GOLDEN` 更新 | 固定 96 DPI/数据/字体渲染；基线随仓库评审 |
+| S15 | 无系统化可访问性 | 10 个非主窗口 + MainWindow/命令面板/帮助/Inspector 补 AutomationProperties、TabNavigation、FocusVisualStyle；主窗口 96 Name/81 Id；打开 Inspector 真实 `Keyboard.Focus` 进入面板，关闭回工程列表 | 扫描无未命名交互控件；真实键盘焦点进入/返回测试 |
+| S16 | 无 golden 视觉回归 | 5 张基线（MainWindow Light/Dark、Inspector、RunHistory、CommandPalette），0.5% 像素差阈值 + 单像素上限；`REPOFORGE_UPDATE_GOLDEN` 更新 | 固定 96 DPI/`C:\RepoForgeGolden` 显示路径，不含用户名/%TEMP%；字体版本仍为机器相关已知代价 |
 
-回归：`PipelineEmptyCanvasTests`(3)、`SingleInstanceGuardTests`(7)、`BuildPlannerTests`(8)、`RunCoordinatorTests`(10)、`PluginLoadContextTests`(10)、`SingleInstanceActivationTests`(8)、`ProjectInspectorTests`(8)、`CommandPaletteTests`(14)、`TaskbarProgressServiceTests`(14)、`MainWindowIntegrationTests`(8)、`ProjectInspectorEditorTests`(18)、`RunHistoryManagementTests`(15)、`RunNotificationServiceTests`(15)、`ThemeModeTests`(15)、`MainWindowAccessibilityTests`(8)、`AccessibilityTests`(9)、`GoldenImageTests`(5)，以及更新后的 `BuildWavesTests` / `RobustnessTests` / `CoverageUiTests`。
+回归：`PipelineEmptyCanvasTests`(3)、`SingleInstanceGuardTests`(7)、`BuildPlannerTests`(8)、`RunCoordinatorTests`(10)、`PluginLoadContextTests`(10)、`SingleInstanceActivationTests`(8)、`CommandPaletteTests`(14)、`TaskbarProgressServiceTests`(14)、`MainWindowIntegrationTests`(8)、`ProjectInspectorEditorTests`(18)、`RunHistoryManagementTests`(15)、`RunNotificationServiceTests`(15)、`ThemeModeTests`(17)、`MainWindowAccessibilityTests`(7)、`AccessibilityTests`(9)、`GoldenImageTests`(6)，以及更新后的 `BuildWavesTests` / `RobustnessTests` / `CoverageUiTests`。
 
 ---
 
@@ -153,8 +153,8 @@
 
 ## 验证状态
 
-- **基线**：`develop` 分支，提交 `11dd479`（2026-12-14；后续文档提交以 HEAD 为准）。
-- **构建与测试**：本清单编写后由主代理运行确认：`dotnet build` 0 警告 0 错误，`dotnet test` **747 通过 / 0 失败**（2026-12-14）。静态统计与之吻合（75 个测试文件，714 个 `[TestMethod]` + 34 个 `[DataRow]`，其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`，故用例数 = (714 − 1) + 34 = 747）。
+- **基线**：`develop` 分支，提交 `3d18f5e`（2026-12-14；后续文档提交以 HEAD 为准）。
+- **构建与测试**：本清单编写后由主代理运行确认：`dotnet build` 0 警告 0 错误，`dotnet test` **742 通过 / 0 失败**（2026-12-14）。静态统计与之吻合（74 个测试文件，709 个 `[TestMethod]` + 34 个 `[DataRow]`，其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`，故用例数 = (709 − 1) + 34 = 742）。
 - **核实方式**：P0/P1/P2 与两节设计隐患的每一条都通过阅读上述 `文件:行号` 处的源码确认；没有一条来自运行期观察或日志。P2-9/P2-10/P2-11 已在本轮修复并补回归。
 - **明确标注「待复核」的项**：
   1. 外部插件的自定义 `NodeConfig` 子类在反序列化时的具体异常类型与消息（D1）。

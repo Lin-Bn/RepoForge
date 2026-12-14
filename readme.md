@@ -3,7 +3,7 @@
 RepoForge 是一个 Windows 桌面工具（.NET 10 / WPF），把「多个工程批量编译 + Git 同步 + 版本号写入 + 构建后脚本」编排成一条可重复执行的流水线。
 
 `net10.0-windows` · WPF · MSTest ｜ 版本 0.2.1（RepoForge/RepoForge.csproj:5、:10）
-现状：构建 0 警告、747 个测试通过（2026-12-14，develop 分支，提交 11dd479）
+现状：构建 0 警告、742 个测试通过（2026-12-14，develop 分支，提交 3d18f5e）
 
 > 定位：个人 / 小团队自用工具，**不是生产级产品**。设计取舍与已知缺陷见 `Docs/known-issues.md`。
 
@@ -47,7 +47,7 @@ dotnet test  RepoForge.slnx
 - **单实例保护**：同一 Windows 登录会话只允许一个 RepoForge；第二实例通过命名管道激活/前置第一实例后退出，避免两个窗口同时写同一工作区（RepoForge\Services\SingleInstanceGuard.cs、SingleInstanceActivation*.cs）。
 - **构建规划独立**：`BuildPlanner` 负责勾选分类、依赖排序与波次，`MainViewModel` 只保留确认、建节点、执行与收尾（RepoForge\Services\BuildPlanner.cs）。
 - **统一运行生命周期**：`RunCoordinator` 持有 CTS、状态条、计时器与运行标志，Build/Template/Git 三条路径共用（RepoForge\Services\RunCoordinator.cs）。
-- **内联工程详情**：主窗口「详情」在右侧打开 Inspector，直接改配置/构建方式/脚本勾选，不再必须打开模态工程管理器；完整模板编辑仍可进工程管理器。
+- **内联工程详情**：主窗口「详情」在右侧打开完整编辑器，支持依赖、脚本、模板、配置与保存/取消/脏保护；工程管理器保留为高级入口。
 - **命令面板与快捷键**：Ctrl+K 搜索并执行主窗口命令；F1 打开快捷键帮助。
 - **任务栏进度**：运行中显示不确定进度，结束后短暂显示成功/失败/取消状态再清除（RepoForge\Services\TaskbarProgressService.cs）。
 - **运行结果**：任务栏成功/失败/取消三态；可选系统托盘通知（默认关闭，仅窗口非活动/最小化时）。
@@ -88,7 +88,7 @@ RepoForge/                 主程序（WPF，net10.0-windows）
   Services/                无 UI 依赖的服务：MSBuild、Git、脚本、版本、配置与历史读写
   ViewModels/              MVVM 视图模型（主窗口、项目管理、版本管理、画布、属性面板）
   Views/                   XAML 窗口与控件
-RepoForge.Tests/           MSTest 测试（75 个文件，747 个用例；含真实窗口、真实进程、真实 git、旧数据迁移、主界面重设计、DPI 与 golden 视觉回归的用例）
+RepoForge.Tests/           MSTest 测试（74 个文件，742 个用例；含真实窗口、真实进程、真实 git、旧数据迁移、主界面重设计、DPI 与 golden 视觉回归的用例）
 CI/                        目标仓库的 CI 目录样例（projects.json / version.h.j2），不是本程序的配置
 Docs/                      架构与缺陷文档
 plan/                      历史设计笔记（背景资料，不代表当前实现）
