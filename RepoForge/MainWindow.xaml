@@ -13,7 +13,9 @@
         Title="{Binding WindowTitle}"
         Icon="pack://application:,,,/RepoForge;component/Assets/AppIcon.ico"
         Height="750" Width="1200" MinHeight="400" MinWidth="600"
-        Style="{DynamicResource AppWindowStyle}">
+        Style="{DynamicResource AppWindowStyle}"
+        KeyboardNavigation.TabNavigation="Cycle"
+        FocusManager.FocusedElement="{Binding ElementName=ProjectListView}">
 
     <Window.Resources>
         <ResourceDictionary>
@@ -24,6 +26,7 @@
         <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
         <vm:StageExecutionModeConverter x:Key="ExecModeConverter"/>
         <vm:ParallelBoundedVisibilityConverter x:Key="ParallelBoundedVisibility"/>
+        <vm:ThemeModeDisplayConverter x:Key="ThemeModeText"/>
         </ResourceDictionary>
     </Window.Resources>
 
@@ -45,6 +48,8 @@
                     <ComboBox ItemsSource="{Binding Workspaces}"
                               SelectedItem="{Binding CurrentWorkspace}"
                               Width="230" VerticalAlignment="Center"
+                              AutomationProperties.Name="工作区选择"
+                              AutomationProperties.AutomationId="MainWorkspaceComboBox"
                               ToolTip="切换工作区（运行中不可切换）">
                         <ComboBox.ItemTemplate>
                             <DataTemplate>
@@ -52,18 +57,32 @@
                             </DataTemplate>
                         </ComboBox.ItemTemplate>
                     </ComboBox>
-                    <Menu Background="Transparent" Padding="0" VerticalAlignment="Center">
-                        <MenuItem Padding="8,2" Height="30" ToolTip="新建 / 重命名 / 打开目录 / 删除工作区">
+                    <Menu Background="Transparent" Padding="0" VerticalAlignment="Center"
+                          AutomationProperties.Name="工作区菜单">
+                        <MenuItem Padding="8,2" Height="30"
+                                  AutomationProperties.Name="工作区菜单"
+                                  AutomationProperties.AutomationId="MainWorkspaceMenu"
+                                  ToolTip="新建 / 重命名 / 打开目录 / 删除工作区">
                             <MenuItem.Header>
                                 <TextBlock Text="&#xE712;" FontFamily="{StaticResource IconFontFamily}"
                                            FontSize="12" VerticalAlignment="Center"/>
                             </MenuItem.Header>
-                            <MenuItem Header="新建工作区…" Command="{Binding NewWorkspaceCommand}"/>
-                            <MenuItem Header="重命名当前工作区…" Command="{Binding RenameWorkspaceCommand}"/>
-                            <MenuItem Header="在资源管理器中打开" Command="{Binding OpenWorkspaceFolderCommand}"/>
-                            <MenuItem Header="重新扫描工作区" Command="{Binding RefreshWorkspacesCommand}"/>
+                            <MenuItem Header="新建工作区…" Command="{Binding NewWorkspaceCommand}"
+                                      AutomationProperties.Name="新建工作区"
+                                      AutomationProperties.AutomationId="MainNewWorkspaceMenuItem"/>
+                            <MenuItem Header="重命名当前工作区…" Command="{Binding RenameWorkspaceCommand}"
+                                      AutomationProperties.Name="重命名当前工作区"
+                                      AutomationProperties.AutomationId="MainRenameWorkspaceMenuItem"/>
+                            <MenuItem Header="在资源管理器中打开" Command="{Binding OpenWorkspaceFolderCommand}"
+                                      AutomationProperties.Name="在资源管理器中打开工作区"
+                                      AutomationProperties.AutomationId="MainOpenWorkspaceFolderMenuItem"/>
+                            <MenuItem Header="重新扫描工作区" Command="{Binding RefreshWorkspacesCommand}"
+                                      AutomationProperties.Name="重新扫描工作区"
+                                      AutomationProperties.AutomationId="MainRefreshWorkspacesMenuItem"/>
                             <Separator/>
-                            <MenuItem Header="删除当前工作区…" Command="{Binding DeleteWorkspaceCommand}"/>
+                            <MenuItem Header="删除当前工作区…" Command="{Binding DeleteWorkspaceCommand}"
+                                      AutomationProperties.Name="删除当前工作区"
+                                      AutomationProperties.AutomationId="MainDeleteWorkspaceMenuItem"/>
                         </MenuItem>
                     </Menu>
                 </StackPanel>
@@ -73,22 +92,36 @@
                                              Height="30"
                                              Style="{StaticResource PrimaryIconTextButtonStyle}"
                                              Icon="&#xE768;" Content="运行"
+                                             AutomationProperties.Name="运行所选工程"
+                                             AutomationProperties.AutomationId="MainRunButton"
                                              ToolTip="构建并执行所选工程的收尾脚本"/>
-                    <Menu Background="Transparent" Padding="0" VerticalAlignment="Center">
-                        <MenuItem Height="30" Padding="6,0" ToolTip="更多运行方式">
+                    <Menu Background="Transparent" Padding="0" VerticalAlignment="Center"
+                          AutomationProperties.Name="更多运行方式菜单">
+                        <MenuItem Height="30" Padding="6,0"
+                                  AutomationProperties.Name="更多运行方式"
+                                  AutomationProperties.AutomationId="MainRunMenu"
+                                  ToolTip="更多运行方式">
                             <MenuItem.Header>
                                 <TextBlock Text="&#xE70D;" FontFamily="{StaticResource IconFontFamily}"
                                            FontSize="10" VerticalAlignment="Center"/>
                             </MenuItem.Header>
-                            <MenuItem Header="运行模板…" Command="{Binding RunTemplateCommand}"/>
+                            <MenuItem Header="运行模板…" Command="{Binding RunTemplateCommand}"
+                                      AutomationProperties.Name="运行模板"
+                                      AutomationProperties.AutomationId="MainRunTemplateMenuItem"/>
                             <Separator/>
-                            <MenuItem Header="Git Pull" Command="{Binding GitPullCommand}"/>
-                            <MenuItem Header="Git Fetch" Command="{Binding GitFetchCommand}"/>
+                            <MenuItem Header="Git Pull" Command="{Binding GitPullCommand}"
+                                      AutomationProperties.Name="Git Pull"
+                                      AutomationProperties.AutomationId="MainGitPullMenuItem"/>
+                            <MenuItem Header="Git Fetch" Command="{Binding GitFetchCommand}"
+                                      AutomationProperties.Name="Git Fetch"
+                                      AutomationProperties.AutomationId="MainGitFetchMenuItem"/>
                         </MenuItem>
                     </Menu>
                     <Button Command="{Binding CancelBuildCommand}" Margin="2,0,8,0"
                             Height="30"
                             Style="{StaticResource SecondaryButtonStyle}"
+                            AutomationProperties.Name="停止当前运行"
+                            AutomationProperties.AutomationId="MainStopButton"
                             ToolTip="取消当前运行">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Grid Width="14" Margin="0,0,5,0">
@@ -102,6 +135,8 @@
                     <Button x:Name="SyncButton" Height="30" Padding="8,0" Margin="0,0,4,0"
                             Style="{StaticResource SecondaryButtonStyle}"
                             Click="OnSyncClick"
+                            AutomationProperties.Name="同步 Git"
+                            AutomationProperties.AutomationId="MainSyncButton"
                             ToolTip="Git Pull / Fetch">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Viewbox x:Name="SyncIcon" Width="14" Height="14" VerticalAlignment="Center" Margin="0,0,5,0">
@@ -126,14 +161,19 @@
                         </StackPanel>
                         <Button.ContextMenu>
                             <ContextMenu x:Name="SyncContextMenu" Placement="Bottom"
+                                         AutomationProperties.Name="同步操作菜单"
                                          DataContext="{Binding PlacementTarget.DataContext,
                                                        RelativeSource={RelativeSource Self}}">
-                                <MenuItem Header="Git Pull（更新工作区）" Command="{Binding GitPullCommand}"/>
-                                <MenuItem Header="Git Fetch（只取远端）" Command="{Binding GitFetchCommand}"/>
+                                <MenuItem Header="Git Pull（更新工作区）" Command="{Binding GitPullCommand}"
+                                          AutomationProperties.Name="Git Pull（更新工作区）"/>
+                                <MenuItem Header="Git Fetch（只取远端）" Command="{Binding GitFetchCommand}"
+                                          AutomationProperties.Name="Git Fetch（只取远端）"/>
                             </ContextMenu>
                         </Button.ContextMenu>
                     </Button>
                     <ToggleButton x:Name="SettingsToggle" Padding="8,4" Margin="4,0" Height="30"
+                                  AutomationProperties.Name="设置抽屉"
+                                  AutomationProperties.AutomationId="MainSettingsToggle"
                                   ToolTip="构建/Git 执行模式、并发、超时与全局配置">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFontFamily}"
@@ -142,22 +182,44 @@
                             <TextBlock x:Name="SettingsText" Text="设置" VerticalAlignment="Center"/>
                         </StackPanel>
                     </ToggleButton>
-                    <Menu Background="Transparent" Padding="0" VerticalAlignment="Center">
-                        <MenuItem Padding="8,0" Height="30" Tag="MenuRight" ToolTip="更多">
+                    <Menu Background="Transparent" Padding="0" VerticalAlignment="Center"
+                          AutomationProperties.Name="更多菜单">
+                        <MenuItem Padding="8,0" Height="30" Tag="MenuRight"
+                                  AutomationProperties.Name="更多"
+                                  AutomationProperties.AutomationId="MainMoreMenu"
+                                  ToolTip="更多">
                             <MenuItem.Header>
                                 <TextBlock Text="&#xE712;" FontFamily="{StaticResource IconFontFamily}"
                                            FontSize="12" VerticalAlignment="Center"/>
                             </MenuItem.Header>
-                            <MenuItem Header="管理工程…" Command="{Binding OpenProjectManagerCommand}"/>
-                            <MenuItem Header="流水线编辑器…" Command="{Binding OpenPipelineEditorCommand}"/>
-                            <MenuItem Header="运行历史…" Command="{Binding OpenRunHistoryCommand}"/>
-                            <MenuItem Header="命令面板…" InputGestureText="Ctrl+K" Click="OnOpenCommandPalette"/>
-                            <MenuItem Header="快捷键帮助…" InputGestureText="F1" Click="OnOpenShortcutHelp"/>
+                            <MenuItem Header="管理工程…" Command="{Binding OpenProjectManagerCommand}"
+                                      AutomationProperties.Name="打开工程管理器"
+                                      AutomationProperties.AutomationId="MainOpenProjectManagerMenuItem"/>
+                            <MenuItem Header="流水线编辑器…" Command="{Binding OpenPipelineEditorCommand}"
+                                      AutomationProperties.Name="打开流水线编辑器"
+                                      AutomationProperties.AutomationId="MainOpenPipelineEditorMenuItem"/>
+                            <MenuItem Header="运行历史…" Command="{Binding OpenRunHistoryCommand}"
+                                      AutomationProperties.Name="打开运行历史"
+                                      AutomationProperties.AutomationId="MainOpenRunHistoryMenuItem"/>
+                            <MenuItem x:Name="CommandPaletteMenuItem" Header="命令面板…" InputGestureText="Ctrl+K"
+                                      Click="OnOpenCommandPalette"
+                                      AutomationProperties.Name="打开命令面板"
+                                      AutomationProperties.AutomationId="MainOpenCommandPaletteMenuItem"/>
+                            <MenuItem x:Name="ShortcutHelpMenuItem" Header="快捷键帮助…" InputGestureText="F1"
+                                      Click="OnOpenShortcutHelp"
+                                      AutomationProperties.Name="打开快捷键帮助"
+                                      AutomationProperties.AutomationId="MainOpenShortcutHelpMenuItem"/>
                             <Separator/>
-                            <MenuItem Header="保存日志…" Command="{Binding SaveOutputCommand}"/>
-                            <MenuItem Header="清空输出" Command="{Binding ClearOutputCommand}"/>
+                            <MenuItem Header="保存日志…" Command="{Binding SaveOutputCommand}"
+                                      AutomationProperties.Name="保存日志"
+                                      AutomationProperties.AutomationId="MainSaveOutputMenuItem"/>
+                            <MenuItem Header="清空输出" Command="{Binding ClearOutputCommand}"
+                                      AutomationProperties.Name="清空输出"
+                                      AutomationProperties.AutomationId="MainClearOutputMenuItem"/>
                             <Separator/>
-                            <MenuItem Header="关于 RepoForge" Command="{Binding OpenAboutCommand}"/>
+                            <MenuItem Header="关于 RepoForge" Command="{Binding OpenAboutCommand}"
+                                      AutomationProperties.Name="关于 RepoForge"
+                                      AutomationProperties.AutomationId="MainAboutMenuItem"/>
                         </MenuItem>
                     </Menu>
                 </StackPanel>
@@ -172,6 +234,8 @@
                 <TextBlock Text="构建模式" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource TextSecondaryBrush}"/>
                 <ComboBox ItemsSource="{Binding AvailableExecutionModes}" SelectedItem="{Binding BuildExecutionMode}"
                           Width="140" Margin="0,0,12,0" VerticalAlignment="Center"
+                          AutomationProperties.Name="构建执行模式"
+                          AutomationProperties.AutomationId="MainBuildModeComboBox"
                           ToolTip="Sequential / Parallel / ParallelBounded">
                     <ComboBox.ItemTemplate>
                         <DataTemplate><TextBlock Text="{Binding Converter={StaticResource ExecModeConverter}}"/></DataTemplate>
@@ -179,28 +243,55 @@
                 </ComboBox>
                 <TextBlock Text="并发" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="{DynamicResource TextSecondaryBrush}"/>
                 <TextBox Text="{Binding BuildMaxParallelism, UpdateSourceTrigger=PropertyChanged}"
-                         Width="52" Margin="0,0,14,0" TextAlignment="Center" Padding="3,2"/>
+                         Width="52" Margin="0,0,14,0" TextAlignment="Center" Padding="3,2"
+                         AutomationProperties.Name="构建并发数"
+                         AutomationProperties.AutomationId="MainBuildParallelismTextBox"/>
                 <TextBlock Text="Git 模式" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource TextSecondaryBrush}"/>
                 <ComboBox ItemsSource="{Binding AvailableExecutionModes}" SelectedItem="{Binding GitExecutionMode}"
-                          Width="140" Margin="0,0,12,0" VerticalAlignment="Center">
+                          Width="140" Margin="0,0,12,0" VerticalAlignment="Center"
+                          AutomationProperties.Name="Git 执行模式"
+                          AutomationProperties.AutomationId="MainGitModeComboBox">
                     <ComboBox.ItemTemplate>
                         <DataTemplate><TextBlock Text="{Binding Converter={StaticResource ExecModeConverter}}"/></DataTemplate>
                     </ComboBox.ItemTemplate>
                 </ComboBox>
                 <TextBlock Text="Git 并发" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="{DynamicResource TextSecondaryBrush}"/>
                 <TextBox Text="{Binding GitMaxParallelism, UpdateSourceTrigger=PropertyChanged}"
-                         Width="52" Margin="0,0,14,0" TextAlignment="Center" Padding="3,2"/>
+                         Width="52" Margin="0,0,14,0" TextAlignment="Center" Padding="3,2"
+                         AutomationProperties.Name="Git 并发数"
+                         AutomationProperties.AutomationId="MainGitParallelismTextBox"/>
                 <TextBlock Text="Git 超时(秒)" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="{DynamicResource TextSecondaryBrush}"/>
                 <TextBox Text="{Binding GitTimeoutSeconds, UpdateSourceTrigger=PropertyChanged}"
                          Width="64" Margin="0,0,14,0" TextAlignment="Center" Padding="3,2"
+                         AutomationProperties.Name="Git 超时秒数"
+                         AutomationProperties.AutomationId="MainGitTimeoutTextBox"
                          ToolTip="0 = 不超时"/>
                 <TextBlock Text="全局配置" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource TextSecondaryBrush}"/>
                 <ComboBox ItemsSource="{Binding GlobalConfigurations}" SelectedItem="{Binding GlobalConfiguration}"
-                          Width="140" Margin="0,0,14,0" VerticalAlignment="Center"/>
+                          Width="140" Margin="0,0,14,0" VerticalAlignment="Center"
+                          AutomationProperties.Name="全局构建配置"
+                          AutomationProperties.AutomationId="MainGlobalConfigComboBox"/>
+                <TextBlock Text="主题" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                <ComboBox ItemsSource="{Binding AvailableThemeModes}" SelectedItem="{Binding ThemeMode}"
+                          Width="110" Margin="0,0,14,0" VerticalAlignment="Center"
+                          AutomationProperties.Name="主题模式"
+                          AutomationProperties.AutomationId="MainThemeComboBox"
+                          ToolTip="切换浅色 / 深色 / 高对比度（立即生效）">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Converter={StaticResource ThemeModeText}}"/>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
                 <CheckBox Content="运行前确认" IsChecked="{Binding ConfirmBeforeRun}"
-                          VerticalAlignment="Center" ToolTip="打开后每次运行会先弹出确认表格"/>
+                          VerticalAlignment="Center"
+                          AutomationProperties.Name="运行前确认"
+                          AutomationProperties.AutomationId="MainConfirmBeforeRunCheckBox"
+                          ToolTip="打开后每次运行会先弹出确认表格"/>
                 <CheckBox Content="运行完成后系统通知" IsChecked="{Binding NotifyOnRunComplete}"
                           VerticalAlignment="Center" Margin="14,0,0,0"
+                          AutomationProperties.Name="运行完成后系统通知"
+                          AutomationProperties.AutomationId="MainNotifyOnRunCompleteCheckBox"
                           ToolTip="窗口不在前台或已最小化时，运行结束弹出系统托盘通知；默认关闭"/>
             </WrapPanel>
         </Border>
@@ -211,12 +302,16 @@
                 BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="10,1">
             <DockPanel>
                 <Button DockPanel.Dock="Right" Command="{Binding DismissToastCommand}"
-                        Content="&#xE711;" FontFamily="{StaticResource IconFontFamily}"
-                        Padding="4,0" Margin="6,0,0,0" ToolTip="关闭提示"
-                        Visibility="{Binding IsToastVisible, Converter={StaticResource BoolToVisibility}}"/>
+                         Content="&#xE711;" FontFamily="{StaticResource IconFontFamily}"
+                         Padding="4,0" Margin="6,0,0,0" ToolTip="关闭提示"
+                         AutomationProperties.Name="关闭提示消息"
+                         AutomationProperties.AutomationId="MainDismissToastButton"
+                         Visibility="{Binding IsToastVisible, Converter={StaticResource BoolToVisibility}}"/>
                 <Button DockPanel.Dock="Right" Command="{Binding CancelBuildCommand}" Content="取消运行"
-                        Padding="8,0" Margin="6,0,0,0"
-                        Visibility="{Binding IsRunStatusVisible, Converter={StaticResource BoolToVisibility}}"/>
+                         Padding="8,0" Margin="6,0,0,0"
+                         AutomationProperties.Name="取消运行"
+                         AutomationProperties.AutomationId="MainStatusCancelButton"
+                         Visibility="{Binding IsRunStatusVisible, Converter={StaticResource BoolToVisibility}}"/>
                 <Grid>
                     <TextBlock Text="{Binding FilteredProjectsSummary, StringFormat=就绪 · {0}}"
                                Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" VerticalAlignment="Center">
@@ -267,24 +362,46 @@
                                            Foreground="{DynamicResource AccentBrush}"/>
                             </Border>
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                <Menu Background="Transparent" Padding="0">
-                                    <MenuItem Header="选择" Padding="5,1" ToolTip="全选 / 全不选 / 反选">
-                                        <MenuItem Header="全选" Command="{Binding SelectAllCommand}"/>
-                                        <MenuItem Header="全不选" Command="{Binding DeselectAllCommand}"/>
-                                        <MenuItem Header="反选" Command="{Binding InvertSelectionCommand}"/>
+                                <Menu Background="Transparent" Padding="0"
+                                      AutomationProperties.Name="工程选择菜单">
+                                    <MenuItem Header="选择" Padding="5,1"
+                                              AutomationProperties.Name="选择"
+                                              AutomationProperties.AutomationId="MainSelectMenu"
+                                              ToolTip="全选 / 全不选 / 反选">
+                                        <MenuItem Header="全选" Command="{Binding SelectAllCommand}"
+                                                  AutomationProperties.Name="全选工程"
+                                                  AutomationProperties.AutomationId="MainSelectAllMenuItem"/>
+                                        <MenuItem Header="全不选" Command="{Binding DeselectAllCommand}"
+                                                  AutomationProperties.Name="全不选工程"
+                                                  AutomationProperties.AutomationId="MainDeselectAllMenuItem"/>
+                                        <MenuItem Header="反选" Command="{Binding InvertSelectionCommand}"
+                                                  AutomationProperties.Name="反选工程"
+                                                  AutomationProperties.AutomationId="MainInvertSelectionMenuItem"/>
                                     </MenuItem>
                                 </Menu>
-                                <Menu Background="Transparent" Padding="0">
-                                    <MenuItem Header="批量" Padding="5,1" ToolTip="批量设置构建方式">
-                                        <MenuItem Header="全部增量构建" Command="{Binding SetAllBuildCommand}"/>
-                                        <MenuItem Header="全部重新构建" Command="{Binding SetAllRebuildCommand}"/>
+                                <Menu Background="Transparent" Padding="0"
+                                      AutomationProperties.Name="批量构建菜单">
+                                    <MenuItem Header="批量" Padding="5,1"
+                                              AutomationProperties.Name="批量"
+                                              AutomationProperties.AutomationId="MainBatchMenu"
+                                              ToolTip="批量设置构建方式">
+                                        <MenuItem Header="全部增量构建" Command="{Binding SetAllBuildCommand}"
+                                                  AutomationProperties.Name="全部增量构建"
+                                                  AutomationProperties.AutomationId="MainSetAllBuildMenuItem"/>
+                                        <MenuItem Header="全部重新构建" Command="{Binding SetAllRebuildCommand}"
+                                                  AutomationProperties.Name="全部重新构建"
+                                                  AutomationProperties.AutomationId="MainSetAllRebuildMenuItem"/>
                                     </MenuItem>
                                 </Menu>
                                 <ToggleButton Content="明细" IsChecked="{Binding ExpandProjectDetails}"
                                               Padding="5,1" FontSize="10" Margin="4,0,0,0"
+                                              AutomationProperties.Name="展开工程明细"
+                                              AutomationProperties.AutomationId="MainExpandDetailsToggle"
                                               ToolTip="展开每一行的构建方式与脚本勾选；关闭则只看摘要"/>
                                 <ToggleButton Content="详情" IsChecked="{Binding IsProjectInspectorOpen}"
                                               Padding="5,1" FontSize="10" Margin="4,0,0,0"
+                                              AutomationProperties.Name="打开工程详情"
+                                              AutomationProperties.AutomationId="MainInspectorToggle"
                                               ToolTip="在右侧打开所选工程详情（不阻塞主窗口）"/>
                             </StackPanel>
                         </DockPanel>
@@ -294,6 +411,8 @@
                             <TextBox x:Name="ProjectSearchBox"
                                      Text="{Binding ProjectFilter, UpdateSourceTrigger=PropertyChanged}"
                                      Padding="22,3,22,3" FontSize="11"
+                                     AutomationProperties.Name="搜索工程"
+                                     AutomationProperties.AutomationId="MainProjectSearchBox"
                                      ToolTip="按名称或路径筛选左侧工程；不改变批量操作范围"/>
                             <TextBlock Text="&#xE721;" FontFamily="{StaticResource IconFontFamily}"
                                        FontSize="11" Margin="6,0,0,0" VerticalAlignment="Center"
@@ -320,7 +439,9 @@
                                     Command="{Binding ClearProjectFilterCommand}"
                                     HorizontalAlignment="Right" VerticalAlignment="Center"
                                     Margin="0,0,2,0" Padding="4,0" FontSize="10"
-                                    Background="Transparent" BorderThickness="0" ToolTip="清除筛选">
+                                    Background="Transparent" BorderThickness="0" ToolTip="清除筛选"
+                                    AutomationProperties.Name="清除工程筛选"
+                                    AutomationProperties.AutomationId="MainClearProjectFilterButton">
                                 <Button.Style>
                                     <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
                                         <Setter Property="Visibility" Value="Visible"/>
@@ -338,12 +459,15 @@
                         </Grid>
                     </StackPanel>
                 </Border>
-                <ListView ItemsSource="{Binding ProjectsView}"
+                <ListView x:Name="ProjectListView"
+                          ItemsSource="{Binding ProjectsView}"
                           SelectedItem="{Binding SelectedProject}"
                           SelectionMode="Single"
                           BorderThickness="0,0,1,0"
                           BorderBrush="{DynamicResource BorderBrush}"
                           ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                          AutomationProperties.Name="工程列表"
+                          AutomationProperties.AutomationId="MainProjectListView"
                           MouseDoubleClick="OnProjectDoubleClick">
                     <ListView.ItemContainerStyle>
                         <Style TargetType="ListViewItem" BasedOn="{StaticResource AppListViewItemStyle}">
@@ -370,6 +494,8 @@
                                 <!-- Row 0: [☑] [●] Project Name  [⬇] — all on the same line -->
                                 <CheckBox Grid.Row="0" Grid.Column="0"
                                           IsChecked="{Binding IsSelected}"
+                                          AutomationProperties.Name="选择工程"
+                                          AutomationProperties.AutomationId="{Binding Name, StringFormat=MainProjectSelect_{0}}"
                                           VerticalAlignment="Center"
                                           Margin="0,0,6,0"/>
                                 <Ellipse Grid.Row="0" Grid.Column="1"
@@ -458,6 +584,8 @@
                                               ItemsSource="{Binding AvailableConfigurations}"
                                               SelectedItem="{Binding SelectedConfiguration}"
                                               FontSize="10"
+                                              AutomationProperties.Name="工程构建配置"
+                                              AutomationProperties.AutomationId="{Binding Name, StringFormat=MainProjectConfig_{0}}"
                                               Padding="3,1">
                                         <ComboBox.Style>
                                             <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
@@ -471,6 +599,8 @@
                                     </ComboBox>
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <RadioButton IsChecked="{Binding DoBuild}"
+                                                     AutomationProperties.Name="构建方式：构建"
+                                                     AutomationProperties.AutomationId="{Binding Name, StringFormat=MainProjectBuild_{0}}"
                                                      HorizontalAlignment="Left"
                                                      FontSize="10"
                                                      VerticalAlignment="Center"
@@ -488,6 +618,8 @@
                                             <TextBlock Text="构建" FontSize="10"/>
                                         </RadioButton>
                                         <RadioButton IsChecked="{Binding DoRebuild}"
+                                                     AutomationProperties.Name="构建方式：重新构建"
+                                                     AutomationProperties.AutomationId="{Binding Name, StringFormat=MainProjectRebuild_{0}}"
                                                      HorizontalAlignment="Left"
                                                      FontSize="10"
                                                      VerticalAlignment="Center"
@@ -505,6 +637,8 @@
                                             <TextBlock Text="重新构建" FontSize="10"/>
                                         </RadioButton>
                                         <RadioButton IsChecked="{Binding IsSkipped}"
+                                                     AutomationProperties.Name="构建方式：跳过"
+                                                     AutomationProperties.AutomationId="{Binding Name, StringFormat=MainProjectSkip_{0}}"
                                                      HorizontalAlignment="Left"
                                                      FontSize="10"
                                                      VerticalAlignment="Center"
@@ -575,6 +709,7 @@
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
                                                 <CheckBox IsChecked="{Binding RunAfterBuild}"
+                                                          AutomationProperties.Name="构建后运行脚本"
                                                           HorizontalAlignment="Left"
                                                           Margin="0,1">
                                                     <TextBlock Text="{Binding Name}"
@@ -626,10 +761,14 @@
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button Content="{Binding NextActionPrimaryText}"
                                 Command="{Binding NextActionPrimaryCommand}"
-                                Style="{StaticResource PrimaryButtonStyle}"/>
+                                Style="{StaticResource PrimaryButtonStyle}"
+                                AutomationProperties.Name="下一步主操作"
+                                AutomationProperties.AutomationId="MainNextActionPrimaryButton"/>
                         <Button Content="{Binding NextActionSecondaryText}"
                                 Command="{Binding NextActionSecondaryCommand}"
                                 Style="{StaticResource SecondaryButtonStyle}"
+                                AutomationProperties.Name="下一步次要操作"
+                                AutomationProperties.AutomationId="MainNextActionSecondaryButton"
                                 Margin="8,0,0,0"/>
                     </StackPanel>
                 </Grid>
@@ -652,7 +791,9 @@
                             <TextBlock Text="配置" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,4,0"/>
                             <ComboBox ItemsSource="{Binding AvailableConfigurations}"
                                       SelectedItem="{Binding SelectedConfiguration}"
-                                      Width="180" FontSize="11" Padding="3,1"/>
+                                      Width="180" FontSize="11" Padding="3,1"
+                                      AutomationProperties.Name="所选工程构建配置"
+                                      AutomationProperties.AutomationId="MainSelectedProjectConfigComboBox"/>
                             <TextBlock Text="{Binding Scripts.Count, StringFormat=脚本 {0} 个}"
                                        VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" Margin="14,0,0,0"/>
                             <TextBlock Text="{Binding DependencyNames.Count, StringFormat=依赖 {0} 个}"
@@ -673,8 +814,12 @@
                                 </StackPanel.Style>
                                 <TextBlock Text="构建" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,4,0"/>
                                 <CheckBox Content="增量" IsChecked="{Binding DoBuild}" VerticalAlignment="Center" Margin="0,0,10,0"
+                                          AutomationProperties.Name="参与增量构建"
+                                          AutomationProperties.AutomationId="MainSelectedIncrementalBuildCheckBox"
                                           ToolTip="参与构建（增量）"/>
                                 <CheckBox Content="重新构建" IsChecked="{Binding DoRebuild}" VerticalAlignment="Center" Margin="0,0,16,0"
+                                          AutomationProperties.Name="重新构建所选工程"
+                                          AutomationProperties.AutomationId="MainSelectedRebuildCheckBox"
                                           ToolTip="参与构建并先执行 Rebuild"/>
                             </StackPanel>
                             <TextBlock Text="脚本" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,4,0">
@@ -695,6 +840,7 @@
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <CheckBox IsChecked="{Binding RunAfterBuild}" Margin="0,0,10,0"
+                                                  AutomationProperties.Name="构建后运行所选脚本"
                                                   ToolTip="{Binding ScriptPath}">
                                             <TextBlock Text="{Binding Name}" FontSize="11"/>
                                         </CheckBox>
@@ -706,7 +852,9 @@
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button Command="{Binding DataContext.OpenProjectDetailCommand,
                                           RelativeSource={RelativeSource AncestorType=Window}}"
-                                Content="打开详情" Padding="10,4"/>
+                                Content="打开详情" Padding="10,4"
+                                AutomationProperties.Name="打开工程详情"
+                                AutomationProperties.AutomationId="MainOpenProjectDetailButton"/>
                     </StackPanel>
                 </Grid>
             </Border>            <!-- Horizontal splitter -->
@@ -726,7 +874,10 @@
                                   IsChecked="{Binding IsBottomPanelExpanded}"
                                   HorizontalAlignment="Left" VerticalAlignment="Center"
                                   Padding="6,2" FontSize="11" Background="Transparent"
-                                  BorderThickness="0" ToolTip="展开/收起日志、问题与汇总">
+                                  BorderThickness="0"
+                                  AutomationProperties.Name="展开或收起日志面板"
+                                  AutomationProperties.AutomationId="MainBottomPanelToggle"
+                                  ToolTip="展开/收起日志、问题与汇总">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock x:Name="BottomArrow" Text="&#xE76C;"
                                        FontFamily="{StaticResource IconFontFamily}"
@@ -743,15 +894,19 @@
 
             <!-- Output Tabs -->
             <TabControl x:Name="MainTabControl" Grid.Row="4" SelectedIndex="2"
-                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
-<TabItem>
+                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                        AutomationProperties.Name="输出与汇总页签"
+                        AutomationProperties.AutomationId="MainBottomTabs">
+<TabItem AutomationProperties.Name="问题页签" AutomationProperties.AutomationId="MainProblemsTab">
                     <TabItem.Header><TextBlock Text="问题"/></TabItem.Header>
                     <DockPanel>
                         <Border DockPanel.Dock="Top" Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}"
                                 BorderThickness="0,0,0,1" Padding="8,4">
                             <DockPanel>
                                 <Button DockPanel.Dock="Right" Command="{Binding ClearProblemsCommand}"
-                                        Content="清空" Padding="6,1" FontSize="11"/>
+                                        Content="清空" Padding="6,1" FontSize="11"
+                                        AutomationProperties.Name="清空问题列表"
+                                        AutomationProperties.AutomationId="MainClearProblemsButton"/>
                                 <TextBlock Text="{Binding ProblemCount, StringFormat=问题 ({0})}"
                                            FontWeight="SemiBold" VerticalAlignment="Center"/>
                             </DockPanel>
@@ -784,7 +939,7 @@
                     </DockPanel>
                 </TabItem>
 
-                <TabItem>
+                <TabItem AutomationProperties.Name="汇总页签" AutomationProperties.AutomationId="MainSummaryTab">
                     <TabItem.Header><TextBlock Text="汇总"/></TabItem.Header>                <TreeView x:Name="SummaryTreeView"
                           ItemsSource="{Binding SummaryEntries}"
                           BorderThickness="0"
@@ -867,7 +1022,7 @@
                 <!-- ── Build Output ──────────────────────────────────── -->
 
                 <!-- ── Build Output ──────────────────────────────────── -->
-                <TabItem>
+                <TabItem AutomationProperties.Name="构建输出页签" AutomationProperties.AutomationId="MainBuildOutputTab">
                     <TabItem.Header>
                         <TextBlock Text="构建输出"/>
                     </TabItem.Header>
@@ -885,6 +1040,8 @@
                                            Foreground="{DynamicResource BorderBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                 <TextBox x:Name="SearchBox"
                                          Width="220"
+                                         AutomationProperties.Name="搜索输出"
+                                         AutomationProperties.AutomationId="MainSearchBox"
                                          Background="{DynamicResource ConsoleSurfaceBrush}"
                                          Foreground="{DynamicResource ConsoleTextBrush}"
                                          BorderBrush="{DynamicResource TextSecondaryBrush}"
@@ -900,12 +1057,18 @@
                                            Margin="8,0,4,0"
                                            MinWidth="55"/>
                                 <Button x:Name="SearchPrevButton" Content="↑" Padding="5,2" Margin="2,0"
+                                        AutomationProperties.Name="上一个搜索结果"
+                                        AutomationProperties.AutomationId="MainSearchPrevButton"
                                         ToolTip="Previous (Shift+Enter)"/>
                                 <Button x:Name="SearchNextButton" Content="↓" Padding="5,2" Margin="2,0"
+                                        AutomationProperties.Name="下一个搜索结果"
+                                        AutomationProperties.AutomationId="MainSearchNextButton"
                                         ToolTip="Next (Enter)"/>
                                 <Button x:Name="SearchCloseButton" Content="&#xE711;"
                                         FontFamily="{StaticResource IconFontFamily}"
                                         Padding="5,2" Margin="8,0,0,0"
+                                        AutomationProperties.Name="关闭输出搜索"
+                                        AutomationProperties.AutomationId="MainSearchCloseButton"
                                         ToolTip="Close (Esc)"/>
                             </StackPanel>
                         </Border>
@@ -940,7 +1103,7 @@
                 </TabItem>
 
                 <!-- ── Version / Tag ──────────────────────────────────── -->
-                <TabItem>
+                <TabItem AutomationProperties.Name="发布与版本页签" AutomationProperties.AutomationId="MainVersionTab">
                     <TabItem.Header>
                         <TextBlock Text="发布 / 版本"/>
                     </TabItem.Header>
@@ -1032,6 +1195,7 @@
                                             <DataTemplate>
                                                 <StackPanel Orientation="Horizontal" Margin="0,2">
                                                     <CheckBox IsChecked="{Binding IsChecked}"
+                                                              AutomationProperties.Name="选择该仓库"
                                                               VerticalAlignment="Center"
                                                               Margin="0,0,5,0"/>
                                                     <TextBlock Text="{Binding Info.RepoName}"
@@ -1055,17 +1219,23 @@
                                                 </Grid.ColumnDefinitions>
                                                 <TextBox Grid.Column="0"
                                                          Text="{Binding SelectedRepo.Info.Major, UpdateSourceTrigger=PropertyChanged}"
-                                                         TextAlignment="Center" Padding="4,3"/>
+                                                         TextAlignment="Center" Padding="4,3"
+                                                         AutomationProperties.Name="主版本号"
+                                                         AutomationProperties.AutomationId="MainVersionMajorTextBox"/>
                                                 <TextBlock Grid.Column="1" Text="." VerticalAlignment="Center"
                                                            HorizontalAlignment="Center" FontSize="14"/>
                                                 <TextBox Grid.Column="2"
                                                          Text="{Binding SelectedRepo.Info.Minor, UpdateSourceTrigger=PropertyChanged}"
-                                                         TextAlignment="Center" Padding="4,3"/>
+                                                         TextAlignment="Center" Padding="4,3"
+                                                         AutomationProperties.Name="次版本号"
+                                                         AutomationProperties.AutomationId="MainVersionMinorTextBox"/>
                                                 <TextBlock Grid.Column="3" Text="." VerticalAlignment="Center"
                                                            HorizontalAlignment="Center" FontSize="14"/>
                                                 <TextBox Grid.Column="4"
                                                          Text="{Binding SelectedRepo.Info.Patch, UpdateSourceTrigger=PropertyChanged}"
-                                                         TextAlignment="Center" Padding="4,3"/>
+                                                         TextAlignment="Center" Padding="4,3"
+                                                         AutomationProperties.Name="修订号"
+                                                         AutomationProperties.AutomationId="MainVersionPatchTextBox"/>
                                             </Grid>
                                             <TextBlock Margin="0,8,0,0" FontSize="13" FontWeight="SemiBold">
                                                 <Run Text="Tag：" Foreground="{DynamicResource TextSecondaryBrush}"/>
@@ -1091,6 +1261,8 @@
                                                     Content="应用到所有所选"
                                                     HorizontalAlignment="Stretch" Padding="6,4"
                                                     Margin="0,6,0,0"
+                                                    AutomationProperties.Name="应用版本到所有所选仓库"
+                                                    AutomationProperties.AutomationId="MainApplyVersionToCheckedButton"
                                                     ToolTip="把当前版本号应用到所有勾选仓库"/>
                                             <Separator Margin="0,10"/>
                                             <!-- Non-git notice -->
@@ -1116,21 +1288,29 @@
                                                     Content="保存版本文件"
                                                     HorizontalAlignment="Stretch" Padding="6,4"
                                                     Margin="0,2"
+                                                    AutomationProperties.Name="保存版本文件"
+                                                    AutomationProperties.AutomationId="MainSaveVersionButton"
                                                     ToolTip="把版本号写入版本文件"/>
                                             <Button Command="{Binding CommitVersionCommand}"
                                                     Content="提交"
                                                     HorizontalAlignment="Stretch" Padding="6,4"
                                                     Margin="0,2"
+                                                    AutomationProperties.Name="提交版本文件"
+                                                    AutomationProperties.AutomationId="MainCommitVersionButton"
                                                     ToolTip="暂存并提交版本文件"/>
                                             <Button Command="{Binding CreateTagCommand}"
                                                     Content="创建 Tag"
                                                     HorizontalAlignment="Stretch" Padding="6,4"
                                                     Margin="0,2"
+                                                    AutomationProperties.Name="创建 Tag"
+                                                    AutomationProperties.AutomationId="MainCreateTagButton"
                                                     ToolTip="使用当前版本号创建 annotated git tag"/>
                                             <Button Command="{Binding PushTagCommand}"
                                                     Content="推送 Tag"
                                                     HorizontalAlignment="Stretch" Padding="6,4"
                                                     Margin="0,2"
+                                                    AutomationProperties.Name="推送 Tag"
+                                                    AutomationProperties.AutomationId="MainPushTagButton"
                                                     ToolTip="把 Tag 推送到 origin"/>
                                         </StackPanel>
                                     </ScrollViewer>
@@ -1146,20 +1326,28 @@
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
                                         <TextBlock Text="操作：" VerticalAlignment="Center" Margin="0,0,8,0"
                                                    Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                        <CheckBox Content="保存"       IsChecked="{Binding DoSave}"   VerticalAlignment="Center" Margin="0,0,10,0"/>
-                                        <CheckBox Content="提交"       IsChecked="{Binding DoCommit}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                                        <CheckBox Content="创建 Tag"   IsChecked="{Binding DoTag}"    VerticalAlignment="Center" Margin="0,0,10,0"/>
-                                        <CheckBox Content="推送"       IsChecked="{Binding DoPush}"   VerticalAlignment="Center"/>
+                                        <CheckBox Content="保存"       IsChecked="{Binding DoSave}"   VerticalAlignment="Center" Margin="0,0,10,0"
+                                                  AutomationProperties.Name="发布操作：保存"/>
+                                        <CheckBox Content="提交"       IsChecked="{Binding DoCommit}" VerticalAlignment="Center" Margin="0,0,10,0"
+                                                  AutomationProperties.Name="发布操作：提交"/>
+                                        <CheckBox Content="创建 Tag"   IsChecked="{Binding DoTag}"    VerticalAlignment="Center" Margin="0,0,10,0"
+                                                  AutomationProperties.Name="发布操作：创建 Tag"/>
+                                        <CheckBox Content="推送"       IsChecked="{Binding DoPush}"   VerticalAlignment="Center"
+                                                  AutomationProperties.Name="发布操作：推送"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                         <controls:IconTextButton Click="OnOpenReleaseWizard"
                                                                  Style="{StaticResource PrimaryIconTextButtonStyle}"
                                                                  Icon="&#xE8A7;" Content="发布向导…"
                                                                  Padding="10,5" Margin="0,0,8,0"
+                                                                 AutomationProperties.Name="打开发布向导"
+                                                                 AutomationProperties.AutomationId="MainOpenReleaseWizardButton"
                                                                  ToolTip="打开发布向导：预览 → 保存/提交/Tag → 单独确认 Push"/>
                                         <Button Command="{Binding ApplySelectedCommand}"
                                                 Style="{StaticResource SecondaryButtonStyle}"
                                                 Padding="10,5" Margin="0,0,8,0"
+                                                AutomationProperties.Name="直接应用发布操作"
+                                                AutomationProperties.AutomationId="MainApplySelectedButton"
                                                 ToolTip="跳过向导，直接按当前勾选执行保存/提交/Tag/Push">
                                             <StackPanel Orientation="Horizontal">
                                                 <TextBlock Text="直接应用"/>
@@ -1168,6 +1356,8 @@
                                         <Button Command="{Binding CancelCommand}"
                                                 Style="{StaticResource SecondaryButtonStyle}"
                                                 Padding="10,5"
+                                                AutomationProperties.Name="取消发布操作"
+                                                AutomationProperties.AutomationId="MainCancelReleaseButton"
                                                 ToolTip="取消当前运行">
                                             <StackPanel Orientation="Horizontal">
                                                 <TextBlock Text="&#xE71A;" FontFamily="{StaticResource IconFontFamily}"
@@ -1197,6 +1387,8 @@
                     <Button Content="&#xE711;" FontFamily="{StaticResource IconFontFamily}"
                             HorizontalAlignment="Right" VerticalAlignment="Top"
                             Margin="0,6,8,0" Padding="4,0"
+                            AutomationProperties.Name="关闭工程详情"
+                            AutomationProperties.AutomationId="MainCloseInspectorButton"
                             Command="{Binding DataContext.CloseProjectInspectorCommand,
                                 RelativeSource={RelativeSource AncestorType=Window}}"
                             ToolTip="关闭工程详情"/>

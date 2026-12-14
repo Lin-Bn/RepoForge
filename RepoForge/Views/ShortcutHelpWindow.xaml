@@ -10,6 +10,9 @@
         Icon="pack://application:,,,/RepoForge;component/Assets/AppIcon.ico"
         ResizeMode="NoResize"
         Style="{DynamicResource AppWindowStyle}"
+        KeyboardNavigation.TabNavigation="Cycle"
+        AutomationProperties.Name="快捷键帮助"
+        AutomationProperties.AutomationId="ShortcutHelpWindow"
         PreviewKeyDown="OnPreviewKeyDown">
 
     <Window.Resources>
@@ -36,7 +39,9 @@
                 <TextBlock Text="Esc 关闭" Style="{StaticResource AppMutedText}"
                            VerticalAlignment="Center" Margin="0,0,12,0"/>
                 <Button Content="关闭" Width="88" Height="28"
-                        Click="OnCloseClick" IsCancel="True"/>
+                        Click="OnCloseClick" IsCancel="True"
+                        AutomationProperties.Name="关闭快捷键帮助"
+                        AutomationProperties.AutomationId="ShortcutHelpCloseButton"/>
             </StackPanel>
         </Border>
 

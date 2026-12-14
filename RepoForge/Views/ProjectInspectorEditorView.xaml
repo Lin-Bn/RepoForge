@@ -11,7 +11,12 @@
              Background="{DynamicResource SurfaceBrush}"
              Foreground="{DynamicResource TextPrimaryBrush}"
              FontFamily="{DynamicResource AppFontFamily}"
-             FontSize="13">
+             FontSize="13"
+             KeyboardNavigation.TabNavigation="Cycle"
+             FocusManager.IsFocusScope="True"
+             FocusManager.FocusedElement="{x:Reference DependenciesTab}"
+             AutomationProperties.Name="工程编辑面板"
+             AutomationProperties.AutomationId="ProjectInspectorEditorView">
 
     <!--
         右侧内联 Inspector 的完整编辑视图：DataContext = ProjectInspectorViewModel。
@@ -156,7 +161,7 @@
                         AutomationProperties.Name="工程编辑分区">
 
                 <!-- 依赖 -->
-                <TabItem Header="依赖" AutomationProperties.Name="依赖">
+                <TabItem x:Name="DependenciesTab" Header="依赖" AutomationProperties.Name="依赖">
                     <Grid Margin="10,10,10,10">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>

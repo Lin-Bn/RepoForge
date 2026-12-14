@@ -11,7 +11,12 @@
              Background="{DynamicResource SurfaceBrush}"
              Foreground="{DynamicResource TextPrimaryBrush}"
              FontFamily="{DynamicResource AppFontFamily}"
-             FontSize="13">
+             FontSize="13"
+             KeyboardNavigation.TabNavigation="Cycle"
+             FocusManager.IsFocusScope="True"
+             FocusManager.FocusedElement="{x:Reference ConfigurationComboBox}"
+             AutomationProperties.Name="工程详情面板"
+             AutomationProperties.AutomationId="ProjectInspectorView">
 
     <!--
         可复用「工程详情」内联 Inspector：DataContext = ProjectItem（允许 null）。
@@ -131,6 +136,8 @@
                 </Grid.ColumnDefinitions>
 
                 <Button x:Name="EditProjectButton"
+                        AutomationProperties.Name="打开完整工程管理器"
+                        AutomationProperties.AutomationId="InspectorEditProjectButton"
                         Content="编辑完整工程…"
                         HorizontalAlignment="Left"
                         Padding="10,4"
@@ -141,6 +148,8 @@
                         CommandParameter="{Binding}"/>
 
                 <Button x:Name="CloseButton"
+                        AutomationProperties.Name="关闭工程详情面板"
+                        AutomationProperties.AutomationId="InspectorCloseButton"
                         Grid.Column="1"
                         Content="关闭"
                         Margin="6,0,0,0"
@@ -167,6 +176,8 @@
                                            Margin="0,0,8,0"
                                            Foreground="{DynamicResource TextSecondaryBrush}"/>
                                 <ComboBox x:Name="ConfigurationComboBox"
+                                          AutomationProperties.Name="工程构建配置"
+                                          AutomationProperties.AutomationId="InspectorConfigurationComboBox"
                                           ItemsSource="{Binding AvailableConfigurations}"
                                           SelectedItem="{Binding SelectedConfiguration}"
                                           MinWidth="150"
@@ -190,16 +201,22 @@
                                            Margin="0,0,8,0"
                                            Foreground="{DynamicResource TextSecondaryBrush}"/>
                                 <RadioButton x:Name="BuildRadioButton"
+                                             AutomationProperties.Name="构建方式：构建"
+                                             AutomationProperties.AutomationId="InspectorBuildRadioButton"
                                              Content="构建"
                                              GroupName="ProjectBuildMode"
                                              Margin="0,0,10,0"
                                              IsChecked="{Binding DoBuild}"/>
                                 <RadioButton x:Name="RebuildRadioButton"
+                                             AutomationProperties.Name="构建方式：重新构建"
+                                             AutomationProperties.AutomationId="InspectorRebuildRadioButton"
                                              Content="重新构建"
                                              GroupName="ProjectBuildMode"
                                              Margin="0,0,10,0"
                                              IsChecked="{Binding DoRebuild}"/>
                                 <RadioButton x:Name="SkipRadioButton"
+                                             AutomationProperties.Name="构建方式：跳过"
+                                             AutomationProperties.AutomationId="InspectorSkipRadioButton"
                                              Content="跳过"
                                              GroupName="ProjectBuildMode"
                                              IsChecked="{Binding IsSkipped}"/>
@@ -245,6 +262,7 @@
                                     <DataTemplate>
                                         <StackPanel Margin="0,2,0,2">
                                             <CheckBox IsChecked="{Binding RunAfterBuild}"
+                                                      AutomationProperties.Name="构建后运行脚本"
                                                       HorizontalAlignment="Left"
                                                       VerticalAlignment="Top"
                                                       ToolTip="构建成功后自动运行">

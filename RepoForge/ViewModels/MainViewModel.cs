@@ -16,6 +16,7 @@ using RepoForge.Services;
 using RepoForge.Views;
 using RepoForge.Views.Pipeline;
 using RepoForge.ViewModels.Pipeline;
+using ThemeMode = RepoForge.Models.ThemeMode;
 
 namespace RepoForge.ViewModels;
 
@@ -44,6 +45,7 @@ public sealed record RunFinishedResult(
 public class MainViewModel : ViewModelBase, IDisposable
 {
     private readonly WorkspaceService _workspaceService;
+    private readonly IThemeService _themeService;
     private ProjectConfigService _configService = null!;
     private RunHistoryService _runHistory = null!;
     private WorkspaceInfo? _currentWorkspace;
@@ -72,6 +74,7 @@ public class MainViewModel : ViewModelBase, IDisposable
     private bool _notifyOnRunComplete;
     private bool _expandProjectDetails;
     private bool _expandBottomPanel;
+    private ThemeMode _themeMode = ThemeMode.Light;
     private bool _lastRunCompleted;
     private bool _lastRunCancelled;
     private int _lastRunSucceededCount;
@@ -211,6 +214,26 @@ public class MainViewModel : ViewModelBase, IDisposable
     {
         get => _expandProjectDetails;
         set { if (SetField(ref _expandProjectDetails, value)) SaveSettings(); }
+    }
+
+    /// <summary>可绑定到主题菜单的三档主题（浅色 / 深色 / 高对比度）。</summary>
+    public IReadOnlyList<ThemeMode> AvailableThemeModes => ThemeModes.All;
+
+    /// <summary>
+    /// 运行时主题。setter 立即持久化并调用 <see cref="IThemeService"/> 切换（不重启）；
+    /// 未知枚举值按浅色处理，保证旧配置/手改 JSON 不会把界面留在不可用状态。
+    /// </summary>
+    public ThemeMode ThemeMode
+    {
+        get => _themeMode;
+        set
+        {
+            var normalized = ThemeModes.Normalize(value);
+            if (!SetField(ref _themeMode, normalized)) return;
+            SaveSettings();
+            if (!_themeService.Apply(normalized) && !string.IsNullOrWhiteSpace(_themeService.LastError))
+                AppendOutput($"[WARN] 主题切换失败：{_themeService.LastError}");
+        }
     }
 
     public string GlobalConfiguration
@@ -509,9 +532,10 @@ public class MainViewModel : ViewModelBase, IDisposable
     public MainViewModel() : this(new WorkspaceService()) { }
 
     /// <summary>可注入工作区服务（测试用：根目录指向临时目录）。</summary>
-    internal MainViewModel(WorkspaceService workspaceService)
+    internal MainViewModel(WorkspaceService workspaceService, IThemeService? themeService = null)
     {
         _workspaceService = workspaceService;
+        _themeService = themeService ?? new ThemeService();
 
         // 工作区先于一切数据访问解析：首次运行会把旧版（程序目录）配置迁移到默认工作区
         var startupWorkspace = _workspaceService.ResolveStartupWorkspace();
@@ -543,6 +567,10 @@ public class MainViewModel : ViewModelBase, IDisposable
         _suppressSettingsSave = true;
         ApplySettingsFrom(_configService.LoadSettings(), notify: false);
         _suppressSettingsSave = false;
+
+        // 启动时应用已保存主题：此处 MainWindow 尚未创建，Loaded 类处理器会在首帧渲染前
+        // 把主题套到主窗口上；换工作区时 ApplySettingsFrom 会重新应用该工作区的主题。
+        _themeService.Apply(_themeMode);
 
         OpenProjectManagerCommand = new RelayCommand(OpenProjectManager, () => !IsAnyOperationRunning);
         BuildCommand    = new AsyncRelayCommand(() => BuildAsync(), () => !IsAnyOperationRunning && Projects.Count > 0);
@@ -768,6 +796,7 @@ public class MainViewModel : ViewModelBase, IDisposable
         _notifyOnRunComplete = settings.NotifyOnRunComplete;
         _expandProjectDetails = settings.ExpandProjectDetails;
         _expandBottomPanel = settings.ExpandBottomPanel;
+        _themeMode = ThemeModes.Normalize(settings.ThemeMode);
         // 历史设置里可能存了 null（旧版本的 Clear() 回写缺陷造成）—— 必须兜底，否则整个下拉会失去选中项
         _globalConfiguration = string.IsNullOrWhiteSpace(settings.GlobalConfiguration)
             ? "Debug"
@@ -783,7 +812,11 @@ public class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(NotifyOnRunComplete));
         OnPropertyChanged(nameof(ExpandProjectDetails));
         OnPropertyChanged(nameof(IsBottomPanelExpanded));
+        OnPropertyChanged(nameof(ThemeMode));
         OnPropertyChanged(nameof(GlobalConfiguration));
+
+        // 工作区切换时 settings.json 里的主题可能不同：立即应用，而不是等下次重启。
+        _themeService.Apply(_themeMode);
     }
 
     /// <summary>切换工作区；运行中被拒绝并返回 <c>false</c>（调用方据此回退 UI 选中项）。</summary>
@@ -1850,7 +1883,8 @@ public class MainViewModel : ViewModelBase, IDisposable
             ConfirmBeforeRun      = _confirmBeforeRun,
             NotifyOnRunComplete   = _notifyOnRunComplete,
             ExpandProjectDetails  = _expandProjectDetails,
-            ExpandBottomPanel     = _expandBottomPanel
+            ExpandBottomPanel     = _expandBottomPanel,
+            ThemeMode             = _themeMode
         });
         if (!saved) WarnPersistFailure();
     }

@@ -1,0 +1,49 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!--
+        深色主题：与 Tokens.Light.xaml 完全相同的键集合，仅替换颜色值。
+        深色下所有在深底上承载文字的强调/语义色都按 WCAG AA（≥4.5:1）挑选。
+    -->
+    <SolidColorBrush x:Key="AppBackgroundBrush" Color="#0F172A"/>
+    <SolidColorBrush x:Key="SurfaceBrush" Color="#1E293B"/>
+    <SolidColorBrush x:Key="SurfaceAltBrush" Color="#334155"/>
+    <SolidColorBrush x:Key="BorderBrush" Color="#334155"/>
+    <SolidColorBrush x:Key="InputBorderBrush" Color="#64748B"/>
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F1F5F9"/>
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#A8B7CA"/>
+    <SolidColorBrush x:Key="AccentBrush" Color="#38BDF8"/>
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="#7DD3FC"/>
+    <SolidColorBrush x:Key="AccentSoftBrush" Color="#1E3A5F"/>
+    <SolidColorBrush x:Key="AccentBorderBrush" Color="#38BDF8"/>
+    <SolidColorBrush x:Key="OnAccentBrush" Color="#0B1220"/>
+    <SolidColorBrush x:Key="SuccessBrush" Color="#4ADE80"/>
+    <SolidColorBrush x:Key="WarningBrush" Color="#FBBF24"/>
+    <SolidColorBrush x:Key="ErrorBrush" Color="#F87171"/>
+    <SolidColorBrush x:Key="SuccessSoftBrush" Color="#14532D"/>
+    <SolidColorBrush x:Key="WarningSoftBrush" Color="#451A03"/>
+    <SolidColorBrush x:Key="ErrorSoftBrush" Color="#450A0A"/>
+    <SolidColorBrush x:Key="DangerBrush" Color="#FCA5A5"/>
+    <SolidColorBrush x:Key="ConsoleBackgroundBrush" Color="#0B0B0B"/>
+    <SolidColorBrush x:Key="ConsoleSurfaceBrush" Color="#27272A"/>
+    <SolidColorBrush x:Key="ConsoleTextBrush" Color="#E5E5E5"/>
+    <SolidColorBrush x:Key="InfoBrush" Color="#60A5FA"/>
+    <SolidColorBrush x:Key="InfoDeepBrush" Color="#93C5FD"/>
+    <SolidColorBrush x:Key="InfoSoftBrush" Color="#172554"/>
+    <SolidColorBrush x:Key="SelectionFillBrush" Color="#3338BDF8"/>
+    <SolidColorBrush x:Key="VersionPurpleBrush" Color="#C084FC"/>
+    <SolidColorBrush x:Key="VersionPurpleDeepBrush" Color="#A78BFA"/>
+    <SolidColorBrush x:Key="VersionPurpleSoftBrush" Color="#3B0764"/>
+    <SolidColorBrush x:Key="CloseHoverBrush" Color="#B91C1C"/>
+    <SolidColorBrush x:Key="CloseHoverForegroundBrush" Color="#FFFFFF"/>
+
+    <Color x:Key="InfoColor">#60A5FA</Color>
+
+    <FontFamily x:Key="AppFontFamily">Segoe UI Variable Text, Segoe UI</FontFamily>
+    <FontFamily x:Key="IconFontFamily">Segoe MDL2 Assets</FontFamily>
+    <FontFamily x:Key="MonospaceFontFamily">Consolas</FontFamily>
+
+    <CornerRadius x:Key="CardCornerRadius">10</CornerRadius>
+    <CornerRadius x:Key="ControlCornerRadius">8</CornerRadius>
+
+</ResourceDictionary>

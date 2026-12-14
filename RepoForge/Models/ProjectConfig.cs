@@ -2,6 +2,21 @@ using RepoForge.Pipeline;
 
 namespace RepoForge.Models;
 
+/// <summary>
+/// 运行时主题。持久化在 <see cref="AppSettings.ThemeMode"/>，默认 <see cref="ThemeMode.Light"/>。
+/// <para>
+/// 高对比度使用 RepoForge 自带的高对比色板（黑底 / 白字 / 黄色强调），而不是系统
+/// <c>SystemColors</c>：系统高对比色板随 Windows 版本与用户主题变化，无法稳定做 WCAG
+/// 对比度回归；自带色板可测试、跨机器一致。
+/// </para>
+/// </summary>
+public enum ThemeMode
+{
+    Light,
+    Dark,
+    HighContrast
+}
+
 public class ProjectConfig
 {
     public List<ProjectEntry> Projects { get; set; } = [];
@@ -48,6 +63,11 @@ public class AppSettings
 
     /// <summary>底部日志/问题面板是否展开；默认折叠，失败时自动展开。</summary>
     public bool ExpandBottomPanel { get; set; }
+
+    /// <summary>
+    /// 运行时主题：浅色 / 深色 / 高对比度。默认浅色；未知值（旧版/手改 JSON）按浅色处理。
+    /// </summary>
+    public ThemeMode ThemeMode { get; set; } = ThemeMode.Light;
 }
 
 public class ProjectEntry
