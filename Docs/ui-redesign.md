@@ -125,7 +125,7 @@
 - 图标+文字按钮统一用 `Controls/IconTextButton` + `IconTextButtonStyle` / `PrimaryIconTextButtonStyle`，窗口不再手拼图标 StackPanel。
 - 语义色、字号、卡片/警告卡/控制台、分隔条、标题栏按钮集中在 `Themes/Tokens.xaml` 与 `Themes/Controls.xaml`；视图只引用资源。
 - 仍有个别域特定颜色/样式留在视图，作为后续迁移项；新增控件必须先落到 Tokens/Controls，再在视图使用。
-- 守卫：`ThemeContractTests` 已禁止视图出现颜色字面量/`ControlTemplate`，要求局部基础控件 `Style` 必须 `BasedOn` 全局样式，并要求所有窗口使用 `AppWindowStyle`。
+- 守卫：`ThemeContractTests` 已禁止视图出现颜色/字体字面量/`ControlTemplate`，要求局部基础控件 `Style` 必须 `BasedOn` 全局样式，并要求所有窗口使用 `AppWindowStyle`。
 - Pipeline 工具栏图标按钮统一迁移到公共 `IconTextButton`（含 `IconBrush`），颜色守卫覆盖 3–8 位十六进制字面量。
 - CheckBox 模板改为两列 Grid，方框与文本都显式垂直居中；`UnifiedThemeTests` 校验中心误差 ≤1.5px。
 
