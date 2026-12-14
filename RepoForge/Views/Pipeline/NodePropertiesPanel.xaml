@@ -37,7 +37,7 @@
                     <TextBlock Text="Node Properties" FontWeight="Bold" FontSize="13" Margin="0,0,0,10"/>
 
                     <!-- Name (common to ALL types) -->
-                    <TextBlock Text="Name" FontSize="11" Foreground="#555" Margin="0,0,0,2"/>
+                    <TextBlock Text="Name" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,2"/>
                     <TextBox Text="{Binding SelectedNode.DisplayName, UpdateSourceTrigger=PropertyChanged}"
                              Margin="0,0,0,8" Padding="4,3"/>
 
@@ -55,7 +55,7 @@
                                                 <StackPanel Margin="0,0,0,8"
                                                             Visibility="{Binding IsVisible, Converter={StaticResource BoolToVis}}">
                                                     <TextBlock Text="{Binding DisplayName}"
-                                                               FontSize="11" Foreground="#555"
+                                                               FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
                                                                Margin="0,0,0,2"
                                                                ToolTip="{Binding Description}"/>
 

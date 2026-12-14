@@ -142,8 +142,8 @@ public class UnifiedThemeTests
                 var vm = (PipelineWindowViewModel)window.DataContext;
                 var run = Descendants(window).OfType<Button>()
                     .Single(b => ReferenceEquals(b.Command, vm.ExecuteCommand));
-                Assert.AreSame((Style)window.FindResource("PrimaryButtonStyle"), run.Style,
-                    "“Run Pipeline”应是主操作按钮。");
+                Assert.AreSame((Style)window.FindResource("PrimaryIconTextButtonStyle"), run.Style,
+                    "“Run Pipeline”应使用公共 IconTextButton 主按钮样式。");
             }
             finally { window.Close(); }
         });

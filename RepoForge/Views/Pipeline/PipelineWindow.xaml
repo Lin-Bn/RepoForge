@@ -6,6 +6,7 @@
         xmlns:pipeline="clr-namespace:RepoForge.Models.Pipeline"
         xmlns:rootvm="clr-namespace:RepoForge.ViewModels"
         xmlns:vm="clr-namespace:RepoForge.ViewModels.Pipeline"
+        xmlns:controls="clr-namespace:RepoForge.Controls"
         Title="Pipeline Editor"
         Width="1100" Height="700"
         MinWidth="800" MinHeight="500"
@@ -29,47 +30,33 @@
                 BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1"
                 Padding="8,6">
         <StackPanel Orientation="Horizontal">
-            <Button Command="{Binding ExecuteCommand}" Style="{StaticResource PrimaryButtonStyle}"
-                    Padding="10,5" Margin="0,0,4,0">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="&#xE768;" FontFamily="{StaticResource IconFontFamily}"
-                               FontSize="11" Margin="0,0,5,0" Foreground="White"/>
-                    <TextBlock Text="运行流水线"/>
-                </StackPanel>
-            </Button>
-            <Button Command="{Binding RunSelectedCommand}" Padding="8,3"
-                    ToolTip="只运行画布上选中的节点及其下游（便于调试单条链路）">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="&#xE768;" FontFamily="{StaticResource IconFontFamily}"
-                               FontSize="11" Margin="0,0,5,0" Foreground="{DynamicResource AccentBrush}"/>
-                    <TextBlock Text="仅所选"/>
-                </StackPanel>
-            </Button>
-            <Button Command="{Binding StopCommand}" IsEnabled="{Binding IsExecuting}" Padding="8,3"
-                    ToolTip="取消当前运行（取消不算成功）">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="&#xE71A;" FontFamily="{StaticResource IconFontFamily}"
-                               FontSize="11" Margin="0,0,5,0" Foreground="{DynamicResource DangerBrush}"/>
-                    <TextBlock Text="停止"/>
-                </StackPanel>
-            </Button>
+            <controls:IconTextButton Command="{Binding ExecuteCommand}"
+                                     Style="{StaticResource PrimaryIconTextButtonStyle}"
+                                     Icon="&#xE768;" Content="运行流水线"
+                                     Height="28" Padding="10,4" Margin="0,0,4,0"/>
+            <controls:IconTextButton Command="{Binding RunSelectedCommand}"
+                                     Style="{StaticResource IconTextButtonStyle}"
+                                     Icon="&#xE768;" IconBrush="{DynamicResource AccentBrush}"
+                                     Content="仅所选" Height="28" Padding="10,4" Margin="0,0,4,0"
+                                     ToolTip="只运行画布上选中的节点及其下游（便于调试单条链路）"/>
+            <controls:IconTextButton Command="{Binding StopCommand}"
+                                     Style="{StaticResource IconTextButtonStyle}"
+                                     Icon="&#xE71A;" IconBrush="{DynamicResource DangerBrush}"
+                                     Content="停止" Height="28" Padding="10,4" Margin="0,0,4,0"
+                                     IsEnabled="{Binding IsExecuting}"
+                                     ToolTip="取消当前运行（取消不算成功）"/>
             <Separator/>
-            <Button Command="{Binding SaveCommand}" Padding="8,3" Margin="0,0,4,0">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="&#xE74E;" FontFamily="{StaticResource IconFontFamily}"
-                               FontSize="11" Margin="0,0,5,0"/>
-                    <TextBlock Text="保存"/>
-                </StackPanel>
-            </Button>
-            <Button Command="{Binding LoadCommand}" Padding="8,3" Margin="0,0,12,0">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="&#xE8E5;" FontFamily="{StaticResource IconFontFamily}"
-                               FontSize="11" Margin="0,0,5,0"/>
-                    <TextBlock Text="载入"/>
-                </StackPanel>
-            </Button>
+            <controls:IconTextButton Command="{Binding SaveCommand}"
+                                     Style="{StaticResource IconTextButtonStyle}"
+                                     Icon="&#xE74E;" Content="保存"
+                                     Height="28" Padding="10,4" Margin="0,0,4,0"/>
+            <controls:IconTextButton Command="{Binding LoadCommand}"
+                                     Style="{StaticResource IconTextButtonStyle}"
+                                     Icon="&#xE8E5;" Content="载入"
+                                     Height="28" Padding="10,4" Margin="0,0,12,0"/>
             <Separator/>
-            <TextBlock Text="模式:" VerticalAlignment="Center" Margin="4,0,4,0" Foreground="#555"/>
+            <TextBlock Text="模式:" Style="{StaticResource AppMutedText}"
+                       VerticalAlignment="Center" Margin="4,0,4,0"/>
             <ComboBox ItemsSource="{Binding Canvas.AvailableExecutionModes}"
                       SelectedItem="{Binding Canvas.ExecutionMode}"
                       Width="160" VerticalAlignment="Center"
@@ -83,7 +70,7 @@
             <StackPanel Orientation="Horizontal"
                         Visibility="{Binding Canvas.ExecutionMode, Converter={StaticResource ParallelBoundedVisibility}}"
                         VerticalAlignment="Center" Margin="4,0,0,0">
-                <TextBlock Text="×" VerticalAlignment="Center" Margin="0,0,3,0" Foreground="#555"/>
+                <TextBlock Text="×" VerticalAlignment="Center" Margin="0,0,3,0" Foreground="{DynamicResource TextSecondaryBrush}"/>
                 <TextBox Text="{Binding Canvas.MaxParallelism, UpdateSourceTrigger=PropertyChanged}"
                          Width="36" VerticalAlignment="Center" TextAlignment="Center" Padding="3,2"
                          ToolTip="Parallel (limited) 的最大并发数"/>
@@ -93,15 +80,12 @@
                       VerticalAlignment="Center" Margin="8,0,0,0"
                       ToolTip="某节点失败后是否继续执行同层其余节点（无界 Parallel 下只能拦住尚未启动的节点）"/>
             <Separator/>
-            <Button Command="{Binding ClearOutputCommand}" Padding="8,3" Margin="8,0,0,0">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="&#xE74D;" FontFamily="{StaticResource IconFontFamily}"
-                               FontSize="11" Margin="0,0,5,0"/>
-                    <TextBlock Text="清空日志"/>
-                </StackPanel>
-            </Button>
+            <controls:IconTextButton Command="{Binding ClearOutputCommand}"
+                                     Style="{StaticResource IconTextButtonStyle}"
+                                     Icon="&#xE74D;" Content="清空日志"
+                                     Height="28" Padding="10,4" Margin="8,0,0,0"/>
             <Separator/>
-            <TextBlock Text="{Binding StatusText}" Foreground="#555" VerticalAlignment="Center"
+            <TextBlock Text="{Binding StatusText}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"
                        Margin="8,0,0,0" FontSize="12"/>
         </StackPanel>
         </Border>
@@ -121,10 +105,10 @@
 
             <!-- Left: Toolbox -->
             <Border Grid.Column="0" Grid.Row="0" Background="{DynamicResource SurfaceAltBrush}"
-                    BorderBrush="#DDD" BorderThickness="0,0,1,0">
+                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0">
                 <StackPanel Margin="8,10">
                     <TextBlock Text="节点类型" FontWeight="Bold" FontSize="13"
-                               Margin="0,0,0,10" Foreground="#333"/>
+                               Margin="0,0,0,10" Foreground="{DynamicResource TextPrimaryBrush}"/>
 
                     <ItemsControl ItemsSource="{Binding Canvas.ToolboxItems}">
                         <ItemsControl.ItemTemplate>
@@ -135,7 +119,7 @@
                                         Tag="{Binding Kind}"
                                         PreviewMouseLeftButtonDown="OnToolboxItemMouseDown">
                                     <TextBlock Text="{Binding Label}" FontSize="12" FontWeight="SemiBold"
-                                               Foreground="#333"/>
+                                               Foreground="{DynamicResource TextPrimaryBrush}"/>
                                 </Border>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
@@ -143,7 +127,7 @@
 
                     <Separator Margin="0,8"/>
 
-                    <TextBlock FontSize="10" Foreground="#888" TextWrapping="Wrap"
+                    <TextBlock FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"
                                Text="Click toolbox item, drag to canvas, or right-click empty area.&#10;Output port → Input port to connect.&#10;Select + Del = delete node. Ctrl+Click edge = delete it.&#10;Scroll = zoom. Space+Drag = pan."/>
                 </StackPanel>
             </Border>
@@ -157,7 +141,7 @@
 
             <!-- Right: Properties -->
             <Border Grid.Column="2" Grid.Row="0" Background="{DynamicResource SurfaceAltBrush}"
-                    BorderBrush="#DDD" BorderThickness="1,0,0,0">
+                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0">
                 <local:NodePropertiesPanel DataContext="{Binding Canvas}"/>
             </Border>
 
@@ -169,7 +153,7 @@
 
             <!-- Bottom: Output log + Summary tree -->
             <TabControl Grid.Column="0" Grid.Row="2" Grid.ColumnSpan="3"
-                        BorderBrush="#DDD" BorderThickness="0,1,0,0">
+                        BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0">
                 <TabItem Header="输出">
                     <ListView ItemsSource="{Binding OutputLines}"
                               Background="{DynamicResource ConsoleBackgroundBrush}" BorderThickness="0"

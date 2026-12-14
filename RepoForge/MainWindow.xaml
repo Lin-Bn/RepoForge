@@ -168,7 +168,7 @@
                 BorderThickness="0,0,0,1" Padding="10,8"
                 Visibility="{Binding IsChecked, ElementName=SettingsToggle, Converter={StaticResource BoolToVisibility}}">
             <WrapPanel VerticalAlignment="Center">
-                <TextBlock Text="构建模式" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="#555"/>
+                <TextBlock Text="构建模式" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource TextSecondaryBrush}"/>
                 <ComboBox ItemsSource="{Binding AvailableExecutionModes}" SelectedItem="{Binding BuildExecutionMode}"
                           Width="140" Margin="0,0,12,0" VerticalAlignment="Center"
                           ToolTip="Sequential / Parallel / ParallelBounded">
@@ -176,24 +176,24 @@
                         <DataTemplate><TextBlock Text="{Binding Converter={StaticResource ExecModeConverter}}"/></DataTemplate>
                     </ComboBox.ItemTemplate>
                 </ComboBox>
-                <TextBlock Text="并发" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="#555"/>
+                <TextBlock Text="并发" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="{DynamicResource TextSecondaryBrush}"/>
                 <TextBox Text="{Binding BuildMaxParallelism, UpdateSourceTrigger=PropertyChanged}"
                          Width="52" Margin="0,0,14,0" TextAlignment="Center" Padding="3,2"/>
-                <TextBlock Text="Git 模式" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="#555"/>
+                <TextBlock Text="Git 模式" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource TextSecondaryBrush}"/>
                 <ComboBox ItemsSource="{Binding AvailableExecutionModes}" SelectedItem="{Binding GitExecutionMode}"
                           Width="140" Margin="0,0,12,0" VerticalAlignment="Center">
                     <ComboBox.ItemTemplate>
                         <DataTemplate><TextBlock Text="{Binding Converter={StaticResource ExecModeConverter}}"/></DataTemplate>
                     </ComboBox.ItemTemplate>
                 </ComboBox>
-                <TextBlock Text="Git 并发" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="#555"/>
+                <TextBlock Text="Git 并发" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="{DynamicResource TextSecondaryBrush}"/>
                 <TextBox Text="{Binding GitMaxParallelism, UpdateSourceTrigger=PropertyChanged}"
                          Width="52" Margin="0,0,14,0" TextAlignment="Center" Padding="3,2"/>
-                <TextBlock Text="Git 超时(秒)" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="#555"/>
+                <TextBlock Text="Git 超时(秒)" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="{DynamicResource TextSecondaryBrush}"/>
                 <TextBox Text="{Binding GitTimeoutSeconds, UpdateSourceTrigger=PropertyChanged}"
                          Width="64" Margin="0,0,14,0" TextAlignment="Center" Padding="3,2"
                          ToolTip="0 = 不超时"/>
-                <TextBlock Text="全局配置" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="#555"/>
+                <TextBlock Text="全局配置" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource TextSecondaryBrush}"/>
                 <ComboBox ItemsSource="{Binding GlobalConfigurations}" SelectedItem="{Binding GlobalConfiguration}"
                           Width="140" Margin="0,0,14,0" VerticalAlignment="Center"/>
                 <CheckBox Content="运行前确认" IsChecked="{Binding ConfirmBeforeRun}"

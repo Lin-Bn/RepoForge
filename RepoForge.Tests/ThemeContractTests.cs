@@ -32,7 +32,7 @@ public class ThemeContractTests
     [TestMethod]
     public void Views_DoNotDeclareColorLiteralsOrLocalControlTemplates()
     {
-        var colorLiteral = new Regex(@"#[0-9A-Fa-f]{6}");
+        var colorLiteral = new Regex(@"#[0-9A-Fa-f]{3,8}\b");
         var controlTemplate = new Regex(@"<ControlTemplate\b", RegexOptions.IgnoreCase);
         var localBaseStyle = new Regex(
             @"<Style\b[^>]*TargetType=""(Button|TextBox|ComboBox|CheckBox|ToggleButton|TabItem)""[^>]*>",

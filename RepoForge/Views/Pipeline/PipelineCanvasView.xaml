@@ -96,7 +96,7 @@
                 <!-- Input port -->
                 <Ellipse HorizontalAlignment="Left" VerticalAlignment="Center"
                          Margin="-8,0,0,0" Width="16" Height="16"
-                         Fill="#666" Stroke="White" StrokeThickness="2"
+                         Fill="{DynamicResource TextSecondaryBrush}" Stroke="White" StrokeThickness="2"
                          Cursor="Cross" Tag="port-in"
                          ToolTip="Input — drag from output here"/>
 

@@ -76,6 +76,7 @@
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                 <TextBlock x:Name="Glyph" Text="{TemplateBinding Icon}"
                            FontFamily="{StaticResource IconFontFamily}" FontSize="12"
+                           Foreground="{TemplateBinding IconBrush}"
                            VerticalAlignment="Center" Margin="0,0,6,0"/>
                 <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
             </StackPanel>
@@ -97,6 +98,7 @@
     <Style x:Key="IconTextButtonStyle" TargetType="{x:Type controls:IconTextButton}">
         <Setter Property="Background" Value="{StaticResource SurfaceBrush}"/>
         <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+        <Setter Property="IconBrush" Value="{StaticResource TextPrimaryBrush}"/>
         <Setter Property="FontSize" Value="12"/>
         <Setter Property="Padding" Value="12,5"/>
         <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
@@ -108,6 +110,7 @@
     <Style x:Key="PrimaryIconTextButtonStyle" TargetType="{x:Type controls:IconTextButton}">
         <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
         <Setter Property="Foreground" Value="White"/>
+        <Setter Property="IconBrush" Value="White"/>
         <Setter Property="FontSize" Value="12"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
         <Setter Property="Padding" Value="14,6"/>

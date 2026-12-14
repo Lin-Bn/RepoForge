@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 
 namespace RepoForge.Controls;
 
@@ -13,9 +14,19 @@ public class IconTextButton : Button
         nameof(Icon), typeof(string), typeof(IconTextButton),
         new PropertyMetadata(string.Empty));
 
+    public static readonly DependencyProperty IconBrushProperty = DependencyProperty.Register(
+        nameof(IconBrush), typeof(Brush), typeof(IconTextButton),
+        new PropertyMetadata(null));
+
     public string Icon
     {
         get => (string)GetValue(IconProperty);
         set => SetValue(IconProperty, value);
+    }
+
+    public Brush? IconBrush
+    {
+        get => (Brush?)GetValue(IconBrushProperty);
+        set => SetValue(IconBrushProperty, value);
     }
 }
