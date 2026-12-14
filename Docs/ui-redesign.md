@@ -119,6 +119,13 @@
 - 「发布向导…」为主入口，「直接应用」保留为次操作，避免旧批量流程突然消失。
 - 版本详情窄按钮改用纯文字居中（图标+文字在 180px 栏里容易整体偏左）；按钮/复选框勾选统一走全局居中字形。
 
+### 控件单一来源
+
+- 基础控件（Window/Button/TextBox/ComboBox/CheckBox/ToggleButton/TabItem/Menu/ContextMenu/ListViewItem/ListBoxItem/GridSplitter）只在 `Themes/AppTheme.xaml` 或 `Themes/Controls.xaml` 定义。
+- 图标+文字按钮统一用 `Controls/IconTextButton` + `IconTextButtonStyle` / `PrimaryIconTextButtonStyle`，窗口不再手拼图标 StackPanel。
+- 语义色、字号、卡片/警告卡/控制台、分隔条、标题栏按钮集中在 `Themes/Tokens.xaml` 与 `Themes/Controls.xaml`；视图只引用资源。
+- 仍有个别域特定颜色/样式留在视图，作为后续迁移项；新增控件必须先落到 Tokens/Controls，再在视图使用。
+
 ## 4. 代码落点
 
 | 改动 | 位置 |

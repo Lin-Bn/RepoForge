@@ -373,6 +373,22 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 
 四个值得注意的做法：
 
+## UI 控件层（单一来源）
+
+界面控件按“资源层 → 控件层 → 视图层”三层组织，视图只负责布局和绑定：
+
+| 层 | 文件 | 内容 |
+| --- | --- | --- |
+| Token | `RepoForge/Themes/Tokens.xaml` | 颜色、字体、语义色（Success/Warning/Error/Console）、圆角 |
+| 控件 | `RepoForge/Themes/Controls.xaml` | 主/次/幽灵按钮、`IconTextButton` 模板、卡片/警告卡/控制台、分隔条、标题栏按钮、排版文字样式 |
+| 基础控件 | `RepoForge/Themes/AppTheme.xaml` | Window/WindowChrome、Button 默认、TextBox、ComboBox、CheckBox、ToggleButton、TabItem、Menu/ContextMenu、ListViewItem/ListBoxItem |
+
+约定：
+
+- 窗口 XAML 不再定义 `ControlTemplate`，也不手拼“图标 + 文字”按钮；需要图标按钮时用 `controls:IconTextButton` + `IconTextButtonStyle` / `PrimaryIconTextButtonStyle`。
+- 新颜色/字号先加到 Tokens，新控件变体先加到 Controls；视图只引用 `{StaticResource ...}`。
+- 当前仍有个别域特定样式（节点配色、状态点、少量窗口内联色值）留在视图里，属于下一轮迁移项；迁移时按“先建 token/style，再替换引用”的方式做。
+
 1. **STA 真渲染测试**。`PanelRenderDiagnosticTests` 在专用 STA 线程上真实 `new Window{...}.Show()` + `UpdateLayout()`（`RepoForge.Tests/PanelRenderDiagnosticTests.cs:21-36`），用 20 秒 `Join` 超时把"渲染期死循环"变成失败而不是挂住测试进程；并且断言渲染过程**不会改写**配置（如 `:74-76`），这正是数据驱动面板最容易出的问题。
 2. **反射元测试：参数 Key 必须对应配置属性**。属性面板靠 `Config.GetType().GetProperty(def.Key)` 反射读写（`ParameterItemViewModel.cs:148-154`），Key 拼错只会"静默失效"而不报错。所以每个节点类型都有一条守护测试：`MSBuildNodeTypeTests.cs:55-71`、`GitNodeTypeTests.cs:38-54`（覆盖全部 Git 类型）、`ScriptNodeTypeTests.cs:47-63`。新增节点类型时**必须补上这条**。
 3. **缺 git 时用 Inconclusive 跳过**。真实仓库用例先在临时目录 `git init`，失败就 `Assert.Inconclusive("环境缺少 git，跳过真实仓库用例。")`（`GitBranchOptionsTests.cs:196`、`:222`、`:247`、`:267`、`:310`；`AuditRound2Tests.cs:347`、`:376`、`:402`）。这样在没装 git 的机器上测试是"跳过"而不是"失败"。
