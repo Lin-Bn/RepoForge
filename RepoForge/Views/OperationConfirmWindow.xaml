@@ -37,15 +37,15 @@
         <TextBlock x:Name="DescriptionText"
                    DockPanel.Dock="Top"
                    Margin="0,0,0,8"
-                   Foreground="#444444"
+                   Foreground="{DynamicResource TextPrimaryBrush}"
                    TextWrapping="Wrap"/>
 
         <!-- List — SharedSizeScope ensures header & row columns align -->
-        <Border BorderBrush="#CCCCCC" BorderThickness="1">
+        <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
             <DockPanel Grid.IsSharedSizeScope="True">
 
                 <!-- Column header -->
-                <Grid DockPanel.Dock="Top" Background="#EEEEEE">
+                <Grid DockPanel.Dock="Top" Background="{DynamicResource SurfaceAltBrush}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto" SharedSizeGroup="CG2"/>
@@ -53,16 +53,16 @@
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="Col1HeaderText"
                                Grid.Column="0"
-                               FontWeight="SemiBold" Foreground="#333333"
+                               FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"
                                Padding="8,5"/>
                     <TextBlock x:Name="Col2HeaderText"
                                Grid.Column="1"
-                               FontWeight="SemiBold" Foreground="#333333"
+                               FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"
                                Padding="8,5" MinWidth="120"/>
                     <!-- Col3 header: hidden by default, shown from code-behind -->
                     <TextBlock x:Name="Col3HeaderText"
                                Grid.Column="2"
-                               FontWeight="SemiBold" Foreground="#333333"
+                               FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"
                                Padding="8,5" MinWidth="130"
                                Visibility="Collapsed"/>
                 </Grid>
@@ -86,13 +86,13 @@
                                     <TextBlock Grid.Column="1"
                                                Text="{Binding Column2}"
                                                Padding="8,5" MinWidth="120"
-                                               Foreground="#444444"
+                                               Foreground="{DynamicResource TextPrimaryBrush}"
                                                TextTrimming="CharacterEllipsis"
                                                ToolTip="{Binding Column2}"/>
                                     <TextBlock Grid.Column="2"
                                                Text="{Binding Column3}"
                                                Padding="8,5" MinWidth="130"
-                                               Foreground="#555555"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
                                                TextTrimming="CharacterEllipsis"
                                                ToolTip="{Binding Column3}"
                                                Visibility="{Binding Tag,

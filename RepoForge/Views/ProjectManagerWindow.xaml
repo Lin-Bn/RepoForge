@@ -70,7 +70,7 @@
                                            FontSize="11" FontWeight="SemiBold"
                                            HorizontalAlignment="Center"/>
                                 <TextBlock Text=".sln · .csproj · .vcxproj"
-                                           FontSize="9" Foreground="#555555"
+                                           FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}"
                                            HorizontalAlignment="Center"/>
                             </StackPanel>
                         </Button>
@@ -84,7 +84,7 @@
                                            FontSize="11" FontWeight="SemiBold"
                                            HorizontalAlignment="Center"/>
                                 <TextBlock Text="folder · pull only"
-                                           FontSize="9" Foreground="#555555"
+                                           FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}"
                                            HorizontalAlignment="Center"/>
                             </StackPanel>
                         </Button>
@@ -97,7 +97,7 @@
                 </StackPanel>
                 <ListBox ItemsSource="{Binding Projects}"
                          SelectedItem="{Binding SelectedProject}"
-                         BorderBrush="#CCCCCC"
+                         BorderBrush="{DynamicResource BorderBrush}"
                          BorderThickness="1">
                     <ListBox.ItemContainerStyle>
                         <Style TargetType="ListBoxItem">
@@ -110,18 +110,18 @@
                             <StackPanel>
                                 <TextBlock Text="{Binding Name}" FontWeight="Medium"/>
                                 <TextBlock Text="{Binding FilePath}"
-                                           FontSize="10" Foreground="#888888"
+                                           FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"
                                            TextTrimming="CharacterEllipsis"
                                            ToolTip="{Binding FilePath}"/>
                                 <TextBlock FontSize="9" Margin="0,1,0,0">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
                                             <Setter Property="Text" Value="⎇ Git Repo"/>
-                                            <Setter Property="Foreground" Value="#1565C0"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding GitOnly}" Value="False">
                                                     <Setter Property="Text" Value="🔨 Build Project"/>
-                                                    <Setter Property="Foreground" Value="#2E7D32"/>
+                                                    <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
@@ -153,10 +153,10 @@
                                         <Border CornerRadius="4" Padding="10,6" Margin="0,0,0,14">
                                             <Border.Style>
                                                 <Style TargetType="Border">
-                                                    <Setter Property="Background" Value="#E3F2FD"/>
+                                                    <Setter Property="Background" Value="{DynamicResource InfoSoftBrush}"/>
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding GitOnly}" Value="False">
-                                                            <Setter Property="Background" Value="#E8F5E9"/>
+                                                            <Setter Property="Background" Value="{DynamicResource SuccessSoftBrush}"/>
                                                         </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
@@ -165,11 +165,11 @@
                                                 <TextBlock.Style>
                                                     <Style TargetType="TextBlock">
                                                         <Setter Property="Text" Value="⎇   Git Repository  —  pull only, no build"/>
-                                                        <Setter Property="Foreground" Value="#1565C0"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
                                                         <Style.Triggers>
                                                             <DataTrigger Binding="{Binding GitOnly}" Value="False">
                                                                 <Setter Property="Text" Value="🔨  Build Project  —  compile · git pull · scripts"/>
-                                                                <Setter Property="Foreground" Value="#2E7D32"/>
+                                                                <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
                                                             </DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>
@@ -180,7 +180,7 @@
                                         <TextBlock Text="Name:" FontWeight="SemiBold" Margin="0,0,0,3"/>
                                         <TextBox Text="{Binding Name, Mode=OneWay}"
                                                  IsReadOnly="True"
-                                                 Background="#F5F5F5"
+                                                 Background="{DynamicResource SurfaceAltBrush}"
                                                  Height="30" VerticalContentAlignment="Center"
                                                  Margin="0,0,0,10"/>
 
@@ -198,7 +198,7 @@
                                         </TextBlock>
                                         <TextBox Text="{Binding FilePath, Mode=OneWay}"
                                                  IsReadOnly="True"
-                                                 Background="#F5F5F5"
+                                                 Background="{DynamicResource SurfaceAltBrush}"
                                                  Height="30" VerticalContentAlignment="Center"
                                                  ToolTip="{Binding FilePath}"
                                                  Margin="0,0,0,10"/>
@@ -255,11 +255,11 @@
 
                             <TextBlock Grid.Column="0" Grid.Row="0"
                                        Text="Available"
-                                       FontSize="11" Foreground="#666666"
+                                       FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
                                        Margin="0,0,0,3"/>
                             <TextBlock Grid.Column="2" Grid.Row="0"
                                        Text="Depends On"
-                                       FontSize="11" Foreground="#666666"
+                                       FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
                                        Margin="0,0,0,3"/>
 
                             <ListBox Grid.Column="0" Grid.Row="1"
@@ -314,7 +314,7 @@
                                         </StackPanel>
                                         <ListBox ItemsSource="{Binding Scripts}"
                                                  SelectedItem="{Binding SelectedScript}"
-                                                 BorderBrush="#CCCCCC"
+                                                 BorderBrush="{DynamicResource BorderBrush}"
                                                  BorderThickness="1">
                                             <ListBox.ItemContainerStyle>
                                                 <Style TargetType="ListBoxItem">
@@ -327,18 +327,18 @@
                                                     <StackPanel>
                                                         <TextBlock Text="{Binding Name}" FontWeight="Medium"/>
                                                         <TextBlock Text="{Binding ScriptPath}"
-                                                                   FontSize="10" Foreground="#888888"
+                                                                   FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"
                                                                    TextTrimming="CharacterEllipsis"
                                                                    ToolTip="{Binding ScriptPath}"/>
                                                         <TextBlock FontSize="10">
                                                             <TextBlock.Style>
                                                                 <Style TargetType="TextBlock">
                                                                     <Setter Property="Text" Value="On build: No"/>
-                                                                    <Setter Property="Foreground" Value="#9E9E9E"/>
+                                                                    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
                                                                     <Style.Triggers>
                                                                         <DataTrigger Binding="{Binding RunAfterBuild}" Value="True">
                                                                             <Setter Property="Text" Value="On build: Yes"/>
-                                                                            <Setter Property="Foreground" Value="#2E7D32"/>
+                                                                            <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
                                                                         </DataTrigger>
                                                                     </Style.Triggers>
                                                                 </Style>
@@ -419,9 +419,9 @@
                                                             <TextBlock Text="Arguments per Configuration:"
                                                                        FontWeight="SemiBold" Margin="0,0,0,3"/>
                                                             <TextBlock Text="These arguments are appended to the script command line based on the active configuration."
-                                                                       FontSize="10" Foreground="#888888"
+                                                                       FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"
                                                                        TextWrapping="Wrap" Margin="0,0,0,6"/>
-                                                            <Border BorderBrush="#CCCCCC" BorderThickness="1">
+                                                            <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
                                                                 <ItemsControl ItemsSource="{Binding ConfigurationArguments}">
                                                                     <ItemsControl.ItemTemplate>
                                                                         <DataTemplate>
@@ -470,7 +470,7 @@
                                         <TextBlock Text="Version Template File:"
                                                    FontWeight="SemiBold" Margin="0,0,0,3"/>
                                         <TextBlock Text="Clean source file containing the version placeholder — never modified by this tool (relative to repository root)."
-                                                   FontSize="10" Foreground="#888888"
+                                                   FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"
                                                    TextWrapping="Wrap" Margin="0,0,0,4"/>
                                         <Grid>
                                             <Grid.ColumnDefinitions>
@@ -490,10 +490,10 @@
                                                 Margin="0,0,0,8">
                                         <TextBlock Text="Template Content:"
                                                    FontWeight="SemiBold" Margin="0,0,0,3"/>
-                                        <TextBlock FontSize="10" Foreground="#888888"
+                                        <TextBlock FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"
                                                    TextWrapping="Wrap" Margin="0,0,0,4">
                                             <Run Text="Write the template here. Use "/>
-                                            <Run Text="{}{{ version }}" FontFamily="Consolas" Foreground="#1565C0"/>
+                                            <Run Text="{}{{ version }}" FontFamily="Consolas" Foreground="{DynamicResource AccentBrush}"/>
                                             <Run Text=" as the version placeholder. Saved to the template file when you click OK."/>
                                         </TextBlock>
                                         <TextBox Text="{Binding TemplateContent, UpdateSourceTrigger=PropertyChanged}"
@@ -513,7 +513,7 @@
                                         <TextBlock Text="Output File:"
                                                    FontWeight="SemiBold" Margin="0,0,0,3"/>
                                         <TextBlock Text="Rendered file written (or created) with the actual version number. Leave blank to update the template file in-place."
-                                                   FontSize="10" Foreground="#888888"
+                                                   FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"
                                                    TextWrapping="Wrap" Margin="0,0,0,4"/>
                                         <Grid>
                                             <Grid.ColumnDefinitions>

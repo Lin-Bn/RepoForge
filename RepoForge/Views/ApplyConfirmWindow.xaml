@@ -36,8 +36,8 @@
 
         <!-- Operations badge -->
         <Border DockPanel.Dock="Top"
-                Background="{StaticResource SurfaceAltBrush}"
-                BorderBrush="{StaticResource BorderBrush}"
+                Background="{DynamicResource SurfaceAltBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
                 BorderThickness="1"
                 CornerRadius="8"
                 Padding="10,7"
@@ -45,7 +45,7 @@
             <StackPanel Orientation="Horizontal">
                 <TextBlock Text="操作："
                            FontWeight="SemiBold"
-                           Foreground="{StaticResource TextSecondaryBrush}"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
                            VerticalAlignment="Center"
                            Margin="0,0,8,0"/>
                 <TextBlock x:Name="OpsText" VerticalAlignment="Center"/>
@@ -56,13 +56,13 @@
         <TextBlock x:Name="HintText"
                    DockPanel.Dock="Top"
                    Margin="0,0,0,6"
-                   Foreground="{StaticResource TextSecondaryBrush}"/>
+                   Foreground="{DynamicResource TextSecondaryBrush}"/>
 
         <!-- Repo list -->
-        <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="8">
+        <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="8">
             <DockPanel>
                 <!-- Column header -->
-                <Grid DockPanel.Dock="Top" Background="{StaticResource SurfaceAltBrush}">
+                <Grid DockPanel.Dock="Top" Background="{DynamicResource SurfaceAltBrush}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="110"/>
@@ -70,12 +70,12 @@
                     <TextBlock Grid.Column="0"
                                Text="仓库"
                                FontWeight="SemiBold"
-                               Foreground="{StaticResource TextPrimaryBrush}"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
                                Padding="8,5"/>
                     <TextBlock Grid.Column="1"
                                Text="版本"
                                FontWeight="SemiBold"
-                               Foreground="{StaticResource TextPrimaryBrush}"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
                                Padding="8,5"/>
                 </Grid>
 
@@ -96,7 +96,7 @@
                                     <TextBlock Grid.Column="1"
                                                Text="{Binding TagName}"
                                                Padding="8,5"
-                                               Foreground="{StaticResource AccentBrush}"
+                                               Foreground="{DynamicResource AccentBrush}"
                                                FontWeight="Medium"/>
                                 </Grid>
                             </DataTemplate>

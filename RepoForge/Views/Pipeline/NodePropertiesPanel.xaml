@@ -9,7 +9,7 @@
         <StackPanel Margin="8">
 
             <!-- No selection -->
-            <TextBlock Text="No node selected." Foreground="#999999" FontSize="12" Margin="4,10,0,0">
+            <TextBlock Text="No node selected." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="4,10,0,0">
                 <TextBlock.Style>
                     <Style TargetType="TextBlock">
                         <Style.Triggers>

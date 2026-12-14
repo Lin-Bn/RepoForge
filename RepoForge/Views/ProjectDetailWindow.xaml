@@ -24,14 +24,14 @@
                 <Setter Property="Height" Value="10"/>
                 <Setter Property="Margin" Value="4,0,2,0"/>
                 <Setter Property="VerticalAlignment" Value="Center"/>
-                <Setter Property="Fill" Value="#9E9E9E"/>
+                <Setter Property="Fill" Value="{DynamicResource TextSecondaryBrush}"/>
             </Style>
         </ResourceDictionary>
     </Window.Resources>
 
     <DockPanel>
         <!-- Status header -->
-        <Border DockPanel.Dock="Top" Background="#EEEEEE" BorderBrush="#CCCCCC"
+        <Border DockPanel.Dock="Top" Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}"
                 BorderThickness="0,0,0,1" Padding="8,5">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <Ellipse ToolTip="{Binding BuildStatus}">
@@ -39,19 +39,19 @@
                         <Style TargetType="Ellipse" BasedOn="{StaticResource StatusDot}">
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding BuildStatus}" Value="Pending">
-                                    <Setter Property="Fill" Value="#FF9800"/>
+                                    <Setter Property="Fill" Value="{DynamicResource WarningBrush}"/>
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding BuildStatus}" Value="Building">
-                                    <Setter Property="Fill" Value="#2196F3"/>
+                                    <Setter Property="Fill" Value="{DynamicResource InfoBrush}"/>
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding BuildStatus}" Value="Success">
-                                    <Setter Property="Fill" Value="#4CAF50"/>
+                                    <Setter Property="Fill" Value="{DynamicResource SuccessBrush}"/>
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding BuildStatus}" Value="Failed">
-                                    <Setter Property="Fill" Value="#F44336"/>
+                                    <Setter Property="Fill" Value="{DynamicResource ErrorBrush}"/>
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding BuildStatus}" Value="Skipped">
-                                    <Setter Property="Fill" Value="#9C27B0"/>
+                                    <Setter Property="Fill" Value="{DynamicResource VersionPurpleBrush}"/>
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -66,19 +66,19 @@
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding GitStatus}" Value="Pulling">
                                     <Setter Property="Text" Value="⬇"/>
-                                    <Setter Property="Foreground" Value="#2196F3"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource InfoBrush}"/>
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding GitStatus}" Value="Success">
                                     <Setter Property="Text" Value="⬇"/>
-                                    <Setter Property="Foreground" Value="#4CAF50"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding GitStatus}" Value="Failed">
                                     <Setter Property="Text" Value="⬇"/>
-                                    <Setter Property="Foreground" Value="#F44336"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}"/>
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding GitStatus}" Value="NotARepo">
                                     <Setter Property="Text" Value="⊘"/>
-                                    <Setter Property="Foreground" Value="#9E9E9E"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -96,7 +96,7 @@
                     <TextBlock Text="🔨 Build"/>
                 </TabItem.Header>
                 <DockPanel>
-                    <Border DockPanel.Dock="Top" Background="#F3F3F3" BorderBrush="#CCCCCC"
+                    <Border DockPanel.Dock="Top" Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}"
                             BorderThickness="0,0,0,1" Padding="4,3">
                         <Button Command="{Binding ClearBuildOutputCommand}" Padding="6,2"
                                 HorizontalAlignment="Left">
@@ -107,7 +107,7 @@
                              ItemsSource="{Binding BuildOutput}"
                              ItemTemplate="{StaticResource OutputLineTemplate}"
                              ItemContainerStyle="{StaticResource OutputItemStyle}"
-                             Background="#1E1E1E" FontFamily="Consolas" FontSize="12"
+                             Background="{DynamicResource ConsoleBackgroundBrush}" FontFamily="Consolas" FontSize="12"
                              BorderThickness="0"
                              VirtualizingPanel.IsVirtualizing="True"
                              VirtualizingPanel.VirtualizationMode="Recycling"
@@ -121,7 +121,7 @@
                     <TextBlock Text="📜 Script"/>
                 </TabItem.Header>
                 <DockPanel>
-                    <Border DockPanel.Dock="Top" Background="#F3F3F3" BorderBrush="#CCCCCC"
+                    <Border DockPanel.Dock="Top" Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}"
                             BorderThickness="0,0,0,1" Padding="4,3">
                         <Button Command="{Binding ClearScriptOutputCommand}" Padding="6,2"
                                 HorizontalAlignment="Left">
@@ -132,7 +132,7 @@
                              ItemsSource="{Binding ScriptOutput}"
                              ItemTemplate="{StaticResource OutputLineTemplate}"
                              ItemContainerStyle="{StaticResource OutputItemStyle}"
-                             Background="#1E1E1E" FontFamily="Consolas" FontSize="12"
+                             Background="{DynamicResource ConsoleBackgroundBrush}" FontFamily="Consolas" FontSize="12"
                              BorderThickness="0"
                              VirtualizingPanel.IsVirtualizing="True"
                              VirtualizingPanel.VirtualizationMode="Recycling"
@@ -146,7 +146,7 @@
                     <TextBlock Text="⬇ Git"/>
                 </TabItem.Header>
                 <DockPanel>
-                    <Border DockPanel.Dock="Top" Background="#F3F3F3" BorderBrush="#CCCCCC"
+                    <Border DockPanel.Dock="Top" Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}"
                             BorderThickness="0,0,0,1" Padding="4,3">
                         <Button Command="{Binding ClearGitOutputCommand}" Padding="6,2"
                                 HorizontalAlignment="Left">
@@ -157,7 +157,7 @@
                              ItemsSource="{Binding GitOutput}"
                              ItemTemplate="{StaticResource OutputLineTemplate}"
                              ItemContainerStyle="{StaticResource OutputItemStyle}"
-                             Background="#1E1E1E" FontFamily="Consolas" FontSize="12"
+                             Background="{DynamicResource ConsoleBackgroundBrush}" FontFamily="Consolas" FontSize="12"
                              BorderThickness="0"
                              VirtualizingPanel.IsVirtualizing="True"
                              VirtualizingPanel.VirtualizationMode="Recycling"
@@ -170,8 +170,8 @@
                 <TabItem.Header>
                     <TextBlock Text="🔗 Dependencies"/>
                 </TabItem.Header>
-                <DockPanel Background="#FAFAFA">
-                    <Border DockPanel.Dock="Top" Background="#EEEEEE" BorderBrush="#CCCCCC"
+                <DockPanel Background="{DynamicResource SurfaceAltBrush}">
+                    <Border DockPanel.Dock="Top" Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}"
                             BorderThickness="0,0,0,1" Padding="8,5">
                         <TextBlock FontWeight="SemiBold" VerticalAlignment="Center"
                                    Text="Build Dependencies"/>
@@ -179,7 +179,7 @@
                     <Grid>
                         <!-- Placeholder when empty -->
                         <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center"
-                                   Foreground="#AAAAAA" FontSize="12"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"
                                    Text="No dependencies configured for this project.">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
@@ -215,7 +215,7 @@
                             <ListView.ItemTemplate>
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="→" Foreground="#1565C0" Margin="0,0,8,0"
+                                        <TextBlock Text="→" Foreground="{DynamicResource AccentBrush}" Margin="0,0,8,0"
                                                    VerticalAlignment="Center"/>
                                         <TextBlock Text="{Binding}" FontSize="13"
                                                    VerticalAlignment="Center"/>

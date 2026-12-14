@@ -12,9 +12,6 @@
         Title="{Binding WindowTitle}"
         Icon="pack://application:,,,/RepoForge;component/Assets/AppIcon.ico"
         Height="750" Width="1200" MinHeight="400" MinWidth="600"
-        Background="#F6F7F9"
-        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13"
-        Foreground="#1F2937"
         Style="{DynamicResource AppWindowStyle}">
 
     <Window.Resources>
@@ -29,7 +26,7 @@
             <Setter Property="Height" Value="10"/>
             <Setter Property="Margin" Value="4,0,2,0"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Fill" Value="#9E9E9E"/>
+            <Setter Property="Fill" Value="{DynamicResource TextSecondaryBrush}"/>
         </Style>
         <vm:StageExecutionModeConverter x:Key="ExecModeConverter"/>
         <vm:ParallelBoundedVisibilityConverter x:Key="ParallelBoundedVisibility"/>
@@ -38,8 +35,8 @@
 
     <DockPanel>
         <!-- 顶部命令栏：工作区、范围、筛选、主操作 -->
-        <Border DockPanel.Dock="Top" Background="{StaticResource SurfaceBrush}"
-                BorderBrush="{StaticResource BorderBrush}"
+        <Border DockPanel.Dock="Top" Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
                 BorderThickness="0,0,0,1" Padding="8,6">
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -50,7 +47,7 @@
 
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="工作区" VerticalAlignment="Center" Margin="2,0,6,0"
-                               Foreground="#555555"/>
+                               Foreground="{DynamicResource TextSecondaryBrush}"/>
                     <ComboBox ItemsSource="{Binding Workspaces}"
                               SelectedItem="{Binding CurrentWorkspace}"
                               DisplayMemberPath="Name"
@@ -97,7 +94,7 @@
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Grid Width="14" Margin="0,0,5,0">
                                 <Rectangle Width="8" Height="8" RadiusX="1" RadiusY="1"
-                                           Fill="{StaticResource DangerBrush}" HorizontalAlignment="Center"
+                                           Fill="{DynamicResource DangerBrush}" HorizontalAlignment="Center"
                                            VerticalAlignment="Center"/>
                             </Grid>
                             <TextBlock x:Name="StopText" Text="停止" VerticalAlignment="Center"/>
@@ -111,16 +108,16 @@
                             <Viewbox x:Name="SyncIcon" Width="14" Height="14" VerticalAlignment="Center" Margin="0,0,5,0">
                                 <Canvas Width="16" Height="16">
                                     <Path Data="M 3.5,5 A 5,5 0 0 1 12.5,5"
-                                          Stroke="#6B7280" StrokeThickness="1.5"
+                                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"
                                           StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                                     <Path Data="M 12.5,2 L 12.5,5 L 9.5,5"
-                                          Stroke="#6B7280" StrokeThickness="1.5"
+                                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"
                                           StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                                     <Path Data="M 12.5,11 A 5,5 0 0 1 3.5,11"
-                                          Stroke="#6B7280" StrokeThickness="1.5"
+                                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"
                                           StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                                     <Path Data="M 3.5,14 L 3.5,11 L 6.5,11"
-                                          Stroke="#6B7280" StrokeThickness="1.5"
+                                          Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"
                                           StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                                 </Canvas>
                             </Viewbox>
@@ -167,7 +164,7 @@
         </Border>
 
         <!-- 设置抽屉：低频配置不再占据主工具栏 -->
-        <Border DockPanel.Dock="Top" Background="#FBFBFB" BorderBrush="#E5E5E5"
+        <Border DockPanel.Dock="Top" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}"
                 BorderThickness="0,0,0,1" Padding="10,8"
                 Visibility="{Binding IsChecked, ElementName=SettingsToggle, Converter={StaticResource BoolToVisibility}}">
             <WrapPanel VerticalAlignment="Center">
@@ -206,8 +203,8 @@
 
         <!-- 底部状态栏：固定高度，运行/提示不再挤压主内容 -->
         <Border x:Name="RunStatusBar" DockPanel.Dock="Bottom" Height="26"
-                Background="{StaticResource SurfaceAltBrush}"
-                BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="10,1">
+                Background="{DynamicResource SurfaceAltBrush}"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="10,1">
             <DockPanel>
                 <Button DockPanel.Dock="Right" Command="{Binding DismissToastCommand}"
                         Content="&#xE711;" FontFamily="{StaticResource IconFontFamily}"
@@ -218,7 +215,7 @@
                         Visibility="{Binding IsRunStatusVisible, Converter={StaticResource BoolToVisibility}}"/>
                 <Grid>
                     <TextBlock Text="{Binding FilteredProjectsSummary, StringFormat=就绪 · {0}}"
-                               Foreground="#666666" FontSize="11" VerticalAlignment="Center">
+                               Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" VerticalAlignment="Center">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
                                 <Style.Triggers>
@@ -233,10 +230,10 @@
                         </TextBlock.Style>
                     </TextBlock>
                     <TextBlock Text="{Binding RunStatusText}" FontWeight="SemiBold" FontSize="11"
-                               Foreground="#0D47A1" VerticalAlignment="Center"
+                               Foreground="{DynamicResource InfoDeepBrush}" VerticalAlignment="Center"
                                Visibility="{Binding IsRunStatusVisible, Converter={StaticResource BoolToVisibility}}"/>
                     <TextBlock Text="{Binding ToastMessage}" FontSize="11"
-                               Foreground="#1565C0" VerticalAlignment="Center"
+                               Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center"
                                Visibility="{Binding IsToastVisible, Converter={StaticResource BoolToVisibility}}"/>
                 </Grid>
             </DockPanel>
@@ -250,20 +247,20 @@
             </Grid.ColumnDefinitions>
 
             <!-- Left: project list -->
-            <DockPanel Grid.Column="0" Background="{StaticResource SurfaceBrush}">
+            <DockPanel Grid.Column="0" Background="{DynamicResource SurfaceBrush}">
                 <Border DockPanel.Dock="Top"
-                        Background="#EEEEEE"
-                        BorderBrush="#CCCCCC"
+                        Background="{DynamicResource SurfaceAltBrush}"
+                        BorderBrush="{DynamicResource BorderBrush}"
                         BorderThickness="0,0,0,1"
                         Padding="6,5">
                     <StackPanel>
                         <!-- 标题 + 范围摘要 + 批量菜单 -->
                         <DockPanel>
                             <TextBlock DockPanel.Dock="Left" Text="工程" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                            <Border Background="#E8F1FB" CornerRadius="8" Padding="6,1" Margin="8,0"
+                            <Border Background="{DynamicResource InfoSoftBrush}" CornerRadius="8" Padding="6,1" Margin="8,0"
                                     VerticalAlignment="Center" ToolTip="批量操作作用于全部勾选的工程；筛选不会改变范围">
                                 <TextBlock Text="{Binding FilteredProjectsSummary}" FontSize="10"
-                                           Foreground="#1565C0"/>
+                                           Foreground="{DynamicResource AccentBrush}"/>
                             </Border>
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                 <Menu Background="Transparent" Padding="0">
@@ -293,9 +290,9 @@
                                      ToolTip="按名称或路径筛选左侧工程；不改变批量操作范围"/>
                             <TextBlock Text="&#xE721;" FontFamily="{StaticResource IconFontFamily}"
                                        FontSize="11" Margin="6,0,0,0" VerticalAlignment="Center"
-                                       Foreground="#888888" IsHitTestVisible="False"/>
+                                       Foreground="{DynamicResource TextSecondaryBrush}" IsHitTestVisible="False"/>
                             <TextBlock Text="搜索工程（名称/路径）" Margin="24,0,24,0"
-                                       VerticalAlignment="Center" Foreground="#9E9E9E"
+                                       VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"
                                        FontSize="11" IsHitTestVisible="False">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
@@ -338,7 +335,7 @@
                           SelectedItem="{Binding SelectedProject}"
                           SelectionMode="Single"
                           BorderThickness="0,0,1,0"
-                          BorderBrush="#CCCCCC"
+                          BorderBrush="{DynamicResource BorderBrush}"
                           ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                           MouseDoubleClick="OnProjectDoubleClick">
                     <ListView.ItemContainerStyle>
@@ -374,19 +371,19 @@
                                         <Style TargetType="Ellipse" BasedOn="{StaticResource StatusDot}">
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding BuildStatus}" Value="Pending">
-                                                    <Setter Property="Fill" Value="#FF9800"/>
+                                                    <Setter Property="Fill" Value="{DynamicResource WarningBrush}"/>
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding BuildStatus}" Value="Building">
-                                                    <Setter Property="Fill" Value="#2196F3"/>
+                                                    <Setter Property="Fill" Value="{DynamicResource InfoBrush}"/>
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding BuildStatus}" Value="Success">
-                                                    <Setter Property="Fill" Value="#4CAF50"/>
+                                                    <Setter Property="Fill" Value="{DynamicResource SuccessBrush}"/>
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding BuildStatus}" Value="Failed">
-                                                    <Setter Property="Fill" Value="#F44336"/>
+                                                    <Setter Property="Fill" Value="{DynamicResource ErrorBrush}"/>
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding BuildStatus}" Value="Skipped">
-                                                    <Setter Property="Fill" Value="#9C27B0"/>
+                                                    <Setter Property="Fill" Value="{DynamicResource VersionPurpleBrush}"/>
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
@@ -400,7 +397,7 @@
                                         <Style TargetType="TextBlock">
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding IsSelected}" Value="False">
-                                                    <Setter Property="Foreground" Value="#AAAAAA"/>
+                                                    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
@@ -409,9 +406,9 @@
                                 <StackPanel Grid.Row="0" Grid.Column="3" Orientation="Horizontal"
                                             VerticalAlignment="Center" Margin="4,0,0,0">
                                     <TextBlock Text="{Binding BuildPlanSummary}" FontSize="9"
-                                               Foreground="#777777" VerticalAlignment="Center"/>
+                                               Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
                                     <TextBlock Text="{Binding ScriptSummary}" FontSize="9"
-                                               Foreground="#1565C0" Margin="5,0,0,0"
+                                               Foreground="{DynamicResource AccentBrush}" Margin="5,0,0,0"
                                                VerticalAlignment="Center">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
@@ -437,19 +434,19 @@
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding GitStatus}" Value="Pulling">
                                                     <Setter Property="Text" Value="⬇"/>
-                                                    <Setter Property="Foreground" Value="#2196F3"/>
+                                                    <Setter Property="Foreground" Value="{DynamicResource InfoBrush}"/>
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding GitStatus}" Value="Success">
                                                     <Setter Property="Text" Value="⬇"/>
-                                                    <Setter Property="Foreground" Value="#4CAF50"/>
+                                                    <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding GitStatus}" Value="Failed">
                                                     <Setter Property="Text" Value="⬇"/>
-                                                    <Setter Property="Foreground" Value="#F44336"/>
+                                                    <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}"/>
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding GitStatus}" Value="NotARepo">
                                                     <Setter Property="Text" Value="⊘"/>
-                                                    <Setter Property="Foreground" Value="#9E9E9E"/>
+                                                    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
@@ -518,7 +515,7 @@
                                         </CheckBox>
                                         <TextBlock Text="⭐ Git Only"
                                                    FontSize="10"
-                                                   Foreground="#1565C0"
+                                                   Foreground="{DynamicResource AccentBrush}"
                                                    FontStyle="Italic"
                                                    VerticalAlignment="Center"
                                                    Margin="2,0,0,0">
@@ -554,7 +551,7 @@
                                             </Style.Triggers>
                                         </Style>
                                     </StackPanel.Style>
-                                    <TextBlock FontSize="9" Foreground="#888888" Margin="0,0,0,2">
+                                    <TextBlock FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,2">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
                                                 <Setter Property="Text" Value="Run after build:"/>
@@ -573,7 +570,7 @@
                                                           Margin="0,1">
                                                     <TextBlock Text="{Binding Name}"
                                                                FontSize="10"
-                                                               Foreground="#444444"/>
+                                                               Foreground="{DynamicResource TextPrimaryBrush}"/>
                                                 </CheckBox>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
@@ -602,8 +599,8 @@
 
             <!-- 下一步卡片：不同状态只给一个主操作，降低首次使用门槛 -->
             <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}"
-                    Background="{StaticResource AccentSoftBrush}"
-                    BorderBrush="{StaticResource AccentBorderBrush}"
+                    Background="{DynamicResource AccentSoftBrush}"
+                    BorderBrush="{DynamicResource AccentBorderBrush}"
                     Margin="12,10,12,0">
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -612,9 +609,9 @@
                     </Grid.ColumnDefinitions>
                     <StackPanel>
                         <TextBlock Text="{Binding NextActionTitle}" FontSize="16" FontWeight="SemiBold"
-                                   Foreground="{StaticResource TextPrimaryBrush}"/>
+                                   Foreground="{DynamicResource TextPrimaryBrush}"/>
                         <TextBlock Text="{Binding NextActionDescription}" FontSize="12"
-                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
                                    TextWrapping="Wrap" Margin="0,4,12,0"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -640,17 +637,17 @@
                         <TextBlock Text="{Binding Name, TargetNullValue='未选择工程', FallbackValue='未选择工程'}"
                                    FontSize="15" FontWeight="SemiBold"/>
                         <TextBlock Text="{Binding FilePath, TargetNullValue='从左侧选择一个工程，或双击打开详情', FallbackValue='从左侧选择一个工程，或双击打开详情'}"
-                                   FontSize="11" Foreground="#777777" Margin="0,2,0,0"
+                                   FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0"
                                    TextTrimming="CharacterEllipsis"/>
                         <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                            <TextBlock Text="配置" VerticalAlignment="Center" Foreground="#555555" Margin="0,0,4,0"/>
+                            <TextBlock Text="配置" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,4,0"/>
                             <ComboBox ItemsSource="{Binding AvailableConfigurations}"
                                       SelectedItem="{Binding SelectedConfiguration}"
                                       Width="180" FontSize="11" Padding="3,1"/>
                             <TextBlock Text="{Binding Scripts.Count, StringFormat=脚本 {0} 个}"
-                                       VerticalAlignment="Center" Foreground="#555555" Margin="14,0,0,0"/>
+                                       VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" Margin="14,0,0,0"/>
                             <TextBlock Text="{Binding DependencyNames.Count, StringFormat=依赖 {0} 个}"
-                                       VerticalAlignment="Center" Foreground="#555555" Margin="12,0,0,0"/>
+                                       VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" Margin="12,0,0,0"/>
                         </StackPanel>
 
                         <!-- 构建方式与脚本勾选：从拥挤的左侧行移到详情区 -->
@@ -665,13 +662,13 @@
                                         </Style.Triggers>
                                     </Style>
                                 </StackPanel.Style>
-                                <TextBlock Text="构建" VerticalAlignment="Center" Foreground="#555555" Margin="0,0,4,0"/>
+                                <TextBlock Text="构建" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,4,0"/>
                                 <CheckBox Content="增量" IsChecked="{Binding DoBuild}" VerticalAlignment="Center" Margin="0,0,10,0"
                                           ToolTip="参与构建（增量）"/>
                                 <CheckBox Content="重新构建" IsChecked="{Binding DoRebuild}" VerticalAlignment="Center" Margin="0,0,16,0"
                                           ToolTip="参与构建并先执行 Rebuild"/>
                             </StackPanel>
-                            <TextBlock Text="脚本" VerticalAlignment="Center" Foreground="#555555" Margin="0,0,4,0">
+                            <TextBlock Text="脚本" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,4,0">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
                                         <Style.Triggers>
@@ -712,8 +709,8 @@
                           Style="{StaticResource AppSplitterStyle}"/>
 
             <!-- 底部面板开关：默认折叠，失败时自动展开 -->
-            <Border Grid.Row="3" Background="{StaticResource SurfaceBrush}"
-                    BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0"
+            <Border Grid.Row="3" Background="{DynamicResource SurfaceBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0"
                     Padding="8,2">
                 <DockPanel>
                     <ToggleButton x:Name="BottomPanelToggle"
@@ -731,23 +728,17 @@
                     <TextBlock Text="{Binding ProblemCount, StringFormat=问题 {0}}"
                                DockPanel.Dock="Right" HorizontalAlignment="Right"
                                VerticalAlignment="Center" FontSize="11"
-                               Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,6,0"/>
+                               Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,6,0"/>
                 </DockPanel>
             </Border>
 
             <!-- Output Tabs -->
             <TabControl x:Name="MainTabControl" Grid.Row="4" SelectedIndex="2"
                         HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
-                <TabControl.Resources>
-                    <Style TargetType="TabItem" BasedOn="{StaticResource AppTabItemStyle}">
-                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                        <Setter Property="VerticalContentAlignment" Value="Stretch"/>
-                    </Style>
-                </TabControl.Resources>
 <TabItem>
                     <TabItem.Header><TextBlock Text="问题"/></TabItem.Header>
                     <DockPanel>
-                        <Border DockPanel.Dock="Top" Background="#FAFAFA" BorderBrush="#DDDDDD"
+                        <Border DockPanel.Dock="Top" Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}"
                                 BorderThickness="0,0,0,1" Padding="8,4">
                             <DockPanel>
                                 <Button DockPanel.Dock="Right" Command="{Binding ClearProblemsCommand}"
@@ -758,7 +749,7 @@
                         </Border>
                         <Grid>
                             <ListBox ItemsSource="{Binding Problems}" BorderThickness="0"
-                                     FontFamily="Consolas" FontSize="11" Background="#FAFAFA"
+                                     FontFamily="Consolas" FontSize="11" Background="{DynamicResource SurfaceAltBrush}"
                                      ScrollViewer.HorizontalScrollBarVisibility="Auto">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
@@ -768,7 +759,7 @@
                             </ListBox>
                             <TextBlock Text="暂无问题 — 错误/警告会汇总到这里"
                                        HorizontalAlignment="Center" VerticalAlignment="Center"
-                                       Foreground="#999999" FontSize="12" IsHitTestVisible="False">
+                                       Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" IsHitTestVisible="False">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
                                         <Setter Property="Visibility" Value="Collapsed"/>
@@ -788,7 +779,7 @@
                     <TabItem.Header><TextBlock Text="汇总"/></TabItem.Header>                <TreeView x:Name="SummaryTreeView"
                           ItemsSource="{Binding SummaryEntries}"
                           BorderThickness="0"
-                          Background="#FAFAFA"
+                          Background="{DynamicResource SurfaceAltBrush}"
                           FontSize="12">
                     <TreeView.Resources>
                         <Style TargetType="TreeViewItem">
@@ -796,20 +787,20 @@
                             <Setter Property="Padding" Value="2,1"/>
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding Status}" Value="Pending">
-                                    <Setter Property="Foreground" Value="#9E9E9E"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding Status}" Value="Succeeded">
-                                    <Setter Property="Foreground" Value="#2E7D32"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding Status}" Value="Failed">
-                                    <Setter Property="Foreground" Value="{StaticResource DangerBrush}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
                                     <Setter Property="FontWeight" Value="SemiBold"/>
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding Status}" Value="Cancelled">
-                                    <Setter Property="Foreground" Value="#E65100"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding Status}" Value="Skipped">
-                                    <Setter Property="Foreground" Value="#6A1B9A"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource VersionPurpleDeepBrush}"/>
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -819,7 +810,7 @@
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="{Binding StatusIcon}" Width="18" TextAlignment="Center"/>
                                 <TextBlock Text="{Binding RunLabel}" FontWeight="SemiBold" Margin="2,0,8,0"/>
-                                <TextBlock Text="{Binding ElapsedText}" Foreground="#888888" FontSize="11" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding ElapsedText}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" VerticalAlignment="Center"/>
                             </StackPanel>
                         </HierarchicalDataTemplate>
 
@@ -828,7 +819,7 @@
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="{Binding StatusIcon}" Width="18" TextAlignment="Center"/>
                                 <TextBlock Text="{Binding PhaseName}" FontWeight="Medium" Margin="2,0,8,0"/>
-                                <TextBlock Text="{Binding ElapsedText}" Foreground="#888888" FontSize="11" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding ElapsedText}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" VerticalAlignment="Center"/>
                             </StackPanel>
                         </HierarchicalDataTemplate>
 
@@ -837,7 +828,7 @@
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="{Binding StatusIcon}" Width="18" TextAlignment="Center"/>
                                 <TextBlock Text="{Binding TaskLabel}" Margin="2,0,8,0"/>
-                                <TextBlock Text="{Binding ElapsedText}" Foreground="#888888" FontSize="11" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding ElapsedText}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" VerticalAlignment="Center"/>
                             </StackPanel>
                         </HierarchicalDataTemplate>
 
@@ -846,11 +837,11 @@
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="{Binding StatusIcon}" Width="18" TextAlignment="Center" FontSize="11"/>
                                 <TextBlock Text="{Binding StepName}" FontSize="11" Margin="2,0,8,0"/>
-                                <TextBlock Text="{Binding ElapsedText}" Foreground="#888888" FontSize="10" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding ElapsedText}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" VerticalAlignment="Center"/>
                                 <TextBlock Text="{Binding Message}" FontSize="10" Margin="6,0,0,0" VerticalAlignment="Center">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
-                                            <Setter Property="Foreground" Value="#888888"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding Message}" Value="">
                                                     <Setter Property="Visibility" Value="Collapsed"/>
@@ -876,25 +867,25 @@
                         <Border x:Name="SearchPanel"
                                 DockPanel.Dock="Top"
                                 Visibility="Collapsed"
-                                Background="#2D2D30"
-                                BorderBrush="#3F3F46"
+                                Background="{DynamicResource ConsoleBackgroundBrush}"
+                                BorderBrush="{DynamicResource ConsoleSurfaceBrush}"
                                 BorderThickness="0,0,0,1"
                                 Padding="6,5">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock Text="&#xE721;" FontFamily="{StaticResource IconFontFamily}"
-                                           Foreground="#CCCCCC" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                           Foreground="{DynamicResource BorderBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                 <TextBox x:Name="SearchBox"
                                          Width="220"
-                                         Background="#3C3C3C"
-                                         Foreground="#D4D4D4"
-                                         BorderBrush="#555555"
-                                         CaretBrush="#D4D4D4"
+                                         Background="{DynamicResource ConsoleSurfaceBrush}"
+                                         Foreground="{DynamicResource ConsoleTextBrush}"
+                                         BorderBrush="{DynamicResource TextSecondaryBrush}"
+                                         CaretBrush="{DynamicResource ConsoleTextBrush}"
                                          Padding="4,2"
                                          VerticalContentAlignment="Center"
                                          FontFamily="Consolas"
                                          FontSize="12"/>
                                 <TextBlock x:Name="SearchStatus"
-                                           Foreground="#999999"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
                                            FontSize="11"
                                            VerticalAlignment="Center"
                                            Margin="8,0,4,0"
@@ -912,7 +903,7 @@
                         <Grid>
                             <ListBox x:Name="OutputListBox"
                                      ItemsSource="{Binding OutputLines}"
-                                     Background="{StaticResource ConsoleBackgroundBrush}"
+                                     Background="{DynamicResource ConsoleBackgroundBrush}"
                                      FontFamily="Consolas"
                                      FontSize="12"
                                      BorderThickness="0"
@@ -923,7 +914,7 @@
                                      ItemContainerStyle="{StaticResource OutputItemStyle}"/>
                             <TextBlock Text="尚无输出 — 点击右上角的「运行」开始"
                                        HorizontalAlignment="Center" VerticalAlignment="Center"
-                                       Foreground="#777777" FontSize="12" IsHitTestVisible="False">
+                                       Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" IsHitTestVisible="False">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
                                         <Setter Property="Visibility" Value="Collapsed"/>
@@ -948,7 +939,7 @@
 
                         <!-- Placeholder shown before data is loaded -->
                         <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center"
-                                   Foreground="{StaticResource TextSecondaryBrush}" FontSize="13"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13"
                                    TextWrapping="Wrap" Margin="40"
                                    Text="在左侧选择工程后，切到此页查看和编辑版本数据。">
                             <TextBlock.Style>
@@ -992,14 +983,14 @@
                                 <!-- Output log -->
                                 <DockPanel Grid.Column="0">
                                     <Border DockPanel.Dock="Top"
-                                            Background="{StaticResource SurfaceAltBrush}"
-                                            BorderBrush="{StaticResource BorderBrush}"
+                                            Background="{DynamicResource SurfaceAltBrush}"
+                                            BorderBrush="{DynamicResource BorderBrush}"
                                             BorderThickness="0,0,0,1" Padding="8,4">
                                         <TextBlock Text="输出" Style="{StaticResource AppSectionTitleText}"/>
                                     </Border>
                                     <ListBox x:Name="VersionOutputListBox"
                                              ItemsSource="{Binding OutputLines}"
-                                             Background="{StaticResource ConsoleBackgroundBrush}" FontFamily="Consolas" FontSize="11"
+                                             Background="{DynamicResource ConsoleBackgroundBrush}" FontFamily="Consolas" FontSize="11"
                                              BorderThickness="0"
                                              VirtualizingPanel.IsVirtualizing="True"
                                              ScrollViewer.HorizontalScrollBarVisibility="Auto"
@@ -1012,10 +1003,10 @@
                                               Style="{StaticResource AppSplitterStyle}"/>
 
                                 <!-- Detail panel -->
-                                <DockPanel Grid.Column="2" Background="{StaticResource SurfaceBrush}">
+                                <DockPanel Grid.Column="2" Background="{DynamicResource SurfaceBrush}">
                                     <Border DockPanel.Dock="Top"
-                                            Background="{StaticResource SurfaceAltBrush}"
-                                            BorderBrush="{StaticResource BorderBrush}"
+                                            Background="{DynamicResource SurfaceAltBrush}"
+                                            BorderBrush="{DynamicResource BorderBrush}"
                                             BorderThickness="0,0,0,1" Padding="8,5">
                                         <TextBlock Style="{StaticResource AppSectionTitleText}"
                                                    VerticalAlignment="Center" Text="仓库"/>
@@ -1026,8 +1017,8 @@
                                              SelectedItem="{Binding SelectedRepo}"
                                              MaxHeight="130"
                                              BorderThickness="0,0,0,1"
-                                             BorderBrush="{StaticResource BorderBrush}"
-                                             Background="{StaticResource SurfaceBrush}">
+                                             BorderBrush="{DynamicResource BorderBrush}"
+                                             Background="{DynamicResource SurfaceBrush}">
                                         <ListBox.ItemTemplate>
                                             <DataTemplate>
                                                 <StackPanel Orientation="Horizontal" Margin="0,2">
@@ -1068,13 +1059,13 @@
                                                          TextAlignment="Center" Padding="4,3"/>
                                             </Grid>
                                             <TextBlock Margin="0,8,0,0" FontSize="13" FontWeight="SemiBold">
-                                                <Run Text="Tag：" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                                <Run Text="Tag：" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                                 <Run Text="{Binding SelectedRepo.Info.TagName, FallbackValue='—', Mode=OneWay}"
-                                                     Foreground="{StaticResource AccentBrush}"/>
+                                                     Foreground="{DynamicResource AccentBrush}"/>
                                             </TextBlock>
                                             <!-- Version file path hint -->
                                             <TextBlock Text="{Binding VersionFilePathDisplay}"
-                                                       FontSize="10" Foreground="{StaticResource TextSecondaryBrush}"
+                                                       FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"
                                                        TextWrapping="Wrap" Margin="0,4,0,0"
                                                        ToolTip="{Binding VersionFilePathDisplay}">
                                                 <TextBlock.Style>
@@ -1094,8 +1085,8 @@
                                                     ToolTip="把当前版本号应用到所有勾选仓库"/>
                                             <Separator Margin="0,10"/>
                                             <!-- Non-git notice -->
-                                            <Border Margin="0,0,0,4" Padding="6,5" Background="{StaticResource WarningSoftBrush}"
-                                                    BorderBrush="{StaticResource WarningBrush}" BorderThickness="1"
+                                            <Border Margin="0,0,0,4" Padding="6,5" Background="{DynamicResource WarningSoftBrush}"
+                                                    BorderBrush="{DynamicResource WarningBrush}" BorderThickness="1"
                                                     CornerRadius="6">
                                                 <Border.Style>
                                                     <Style TargetType="Border">
@@ -1107,7 +1098,7 @@
                                                         </Style.Triggers>
                                                     </Style>
                                                 </Border.Style>
-                                                <TextBlock FontSize="10" Foreground="{StaticResource WarningBrush}"
+                                                <TextBlock FontSize="10" Foreground="{DynamicResource WarningBrush}"
                                                            TextWrapping="Wrap"
                                                            Text="⚠ 不是 Git 仓库：提交、Tag 和推送不可用。"/>
                                             </Border>
@@ -1139,13 +1130,13 @@
 
                             <!-- ── Bottom action bar ───────────────────── -->
                             <Border Grid.Row="1"
-                                    Background="{StaticResource SurfaceAltBrush}"
-                                    BorderBrush="{StaticResource BorderBrush}"
+                                    Background="{DynamicResource SurfaceAltBrush}"
+                                    BorderBrush="{DynamicResource BorderBrush}"
                                     BorderThickness="0,1,0,0" Padding="8,6">
                                 <Grid>
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
                                         <TextBlock Text="操作：" VerticalAlignment="Center" Margin="0,0,8,0"
-                                                   Foreground="{StaticResource TextSecondaryBrush}"/>
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
                                         <CheckBox Content="保存"       IsChecked="{Binding DoSave}"   VerticalAlignment="Center" Margin="0,0,10,0"/>
                                         <CheckBox Content="提交"       IsChecked="{Binding DoCommit}" VerticalAlignment="Center" Margin="0,0,10,0"/>
                                         <CheckBox Content="创建 Tag"   IsChecked="{Binding DoTag}"    VerticalAlignment="Center" Margin="0,0,10,0"/>
@@ -1171,7 +1162,7 @@
                                                 ToolTip="取消当前运行">
                                             <StackPanel Orientation="Horizontal">
                                                 <TextBlock Text="&#xE71A;" FontFamily="{StaticResource IconFontFamily}"
-                                                           Foreground="{StaticResource DangerBrush}" Margin="0,0,5,0"/>
+                                                           Foreground="{DynamicResource DangerBrush}" Margin="0,0,5,0"/>
                                                 <TextBlock Text="取消"/>
                                             </StackPanel>
                                         </Button>

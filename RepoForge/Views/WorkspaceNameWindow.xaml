@@ -22,7 +22,7 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <TextBlock x:Name="PromptText" Text="工作区名称" Foreground="#555555"/>
+        <TextBlock x:Name="PromptText" Text="工作区名称" Foreground="{DynamicResource TextSecondaryBrush}"/>
 
         <TextBox x:Name="NameBox" Grid.Row="1" Margin="0,6,0,0" Padding="4,3"
                  MaxLength="60"/>

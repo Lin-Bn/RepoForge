@@ -751,17 +751,17 @@ public class CoverageUiTests
                         .First(t => t.Text == "Alpha");
                     alpha.IsSelected = false;
                     window.UpdateLayout();
-                    AssertBrushColor(alphaName.Foreground, "#AAAAAA",
+                    AssertBrushColor(alphaName.Foreground, "#6B7280",
                         "未勾选工程名应变灰，让已选工程在长列表里一眼可辨。");
 
                     // BuildStatus -> 状态点颜色。
                     var statusDot = Descendants(betaContainer).OfType<Ellipse>()
                         .FirstOrDefault(e => ReferenceEquals(e.DataContext, beta));
                     Assert.IsNotNull(statusDot, "工程行应渲染绑定 BuildStatus 的状态点。");
-                    AssertBrushColor(statusDot!.Fill, "#9E9E9E", "Idle 状态点应是默认灰色。");
+                    AssertBrushColor(statusDot!.Fill, "#6B7280", "Idle 状态点应是默认灰色。");
                     beta.BuildStatus = BuildStatus.Success;
                     window.UpdateLayout();
-                    AssertBrushColor(statusDot!.Fill, "#4CAF50",
+                    AssertBrushColor(statusDot!.Fill, "#16A34A",
                         "BuildStatus=Success 时状态点应变绿（模板 DataTrigger 生效）。");
                 }
                 finally

@@ -26,23 +26,23 @@
                     <Style TargetType="Border">
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding}" Value="Success">
-                                <Setter Property="Background" Value="#E8F5E9"/>
+                                <Setter Property="Background" Value="{DynamicResource SuccessSoftBrush}"/>
                             </DataTrigger>
                             <DataTrigger Binding="{Binding}" Value="Partial">
-                                <Setter Property="Background" Value="#FFF8E1"/>
+                                <Setter Property="Background" Value="{DynamicResource WarningSoftBrush}"/>
                             </DataTrigger>
                             <DataTrigger Binding="{Binding}" Value="Failed">
-                                <Setter Property="Background" Value="#FFEBEE"/>
+                                <Setter Property="Background" Value="{DynamicResource ErrorSoftBrush}"/>
                             </DataTrigger>
                             <DataTrigger Binding="{Binding}" Value="Cancelled">
-                                <Setter Property="Background" Value="#ECEFF1"/>
+                                <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>
                 </Border.Style>
                 <TextBlock Style="{StaticResource StatusBadge}"
                            Text="{Binding}"
-                           Foreground="#333333"/>
+                           Foreground="{DynamicResource TextPrimaryBrush}"/>
             </Border>
         </DataTemplate>
         </ResourceDictionary>
@@ -55,7 +55,7 @@
                 <TextBlock Text="Run History" FontSize="18" FontWeight="Bold"
                            VerticalAlignment="Center" Margin="0,0,10,0"/>
                 <TextBlock Text="{Binding Entries.Count, StringFormat='({0} entries)'}"
-                           FontSize="12" Foreground="#888888" VerticalAlignment="Center"/>
+                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
             </StackPanel>
             <Separator/>
         </StackPanel>
@@ -64,7 +64,7 @@
         <TextBlock DockPanel.Dock="Top"
                    HorizontalAlignment="Center" Margin="0,30,0,0"
                    Text="No run history yet. Build, Git Pull, or Git Fetch to populate."
-                   Foreground="#999999" FontSize="13">
+                   Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13">
             <TextBlock.Style>
                 <Style TargetType="TextBlock">
                     <Style.Triggers>
@@ -112,7 +112,7 @@
                         <GridViewColumn.CellTemplate>
                             <DataTemplate>
                                 <TextBlock Text="{Binding StartedAt, StringFormat='yyyy-MM-dd HH:mm:ss'}"
-                                           VerticalAlignment="Center" Foreground="#555555"/>
+                                           VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"/>
                             </DataTemplate>
                         </GridViewColumn.CellTemplate>
                     </GridViewColumn>
@@ -130,7 +130,7 @@
                         <GridViewColumn.CellTemplate>
                             <DataTemplate>
                                 <TextBlock Text="{Binding ProjectNamesDisplay}"
-                                           VerticalAlignment="Center" Foreground="#444444"
+                                           VerticalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}"
                                            TextTrimming="CharacterEllipsis"/>
                             </DataTemplate>
                         </GridViewColumn.CellTemplate>

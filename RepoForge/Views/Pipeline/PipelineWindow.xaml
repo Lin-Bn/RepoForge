@@ -18,11 +18,6 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/RepoForge;component/Themes/AppTheme.xaml"/>
             </ResourceDictionary.MergedDictionaries>
-        <SolidColorBrush x:Key="ToolboxBuild" Color="#C8E6C9"/>
-        <SolidColorBrush x:Key="ToolboxGitPull" Color="#BBDEFB"/>
-        <SolidColorBrush x:Key="ToolboxGitFetch" Color="#90CAF9"/>
-        <SolidColorBrush x:Key="ToolboxScript" Color="#FFE0B2"/>
-        <SolidColorBrush x:Key="ToolboxVersion" Color="#E1BEE7"/>
         <rootvm:StageExecutionModeConverter x:Key="ExecModeConverter"/>
         <rootvm:ParallelBoundedVisibilityConverter x:Key="ParallelBoundedVisibility"/>
         </ResourceDictionary>
@@ -30,8 +25,8 @@
 
     <DockPanel>
         <!-- Toolbar -->
-        <Border DockPanel.Dock="Top" Background="{StaticResource SurfaceBrush}"
-                BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1"
+        <Border DockPanel.Dock="Top" Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1"
                 Padding="8,6">
         <StackPanel Orientation="Horizontal">
             <Button Command="{Binding ExecuteCommand}" Style="{StaticResource PrimaryButtonStyle}"
@@ -46,7 +41,7 @@
                     ToolTip="只运行画布上选中的节点及其下游（便于调试单条链路）">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="&#xE768;" FontFamily="{StaticResource IconFontFamily}"
-                               FontSize="11" Margin="0,0,5,0" Foreground="{StaticResource AccentBrush}"/>
+                               FontSize="11" Margin="0,0,5,0" Foreground="{DynamicResource AccentBrush}"/>
                     <TextBlock Text="仅所选"/>
                 </StackPanel>
             </Button>
@@ -54,7 +49,7 @@
                     ToolTip="取消当前运行（取消不算成功）">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="&#xE71A;" FontFamily="{StaticResource IconFontFamily}"
-                               FontSize="11" Margin="0,0,5,0" Foreground="#C62828"/>
+                               FontSize="11" Margin="0,0,5,0" Foreground="{DynamicResource DangerBrush}"/>
                     <TextBlock Text="停止"/>
                 </StackPanel>
             </Button>
@@ -125,7 +120,7 @@
             </Grid.RowDefinitions>
 
             <!-- Left: Toolbox -->
-            <Border Grid.Column="0" Grid.Row="0" Background="#F5F5F5"
+            <Border Grid.Column="0" Grid.Row="0" Background="{DynamicResource SurfaceAltBrush}"
                     BorderBrush="#DDD" BorderThickness="0,0,1,0">
                 <StackPanel Margin="8,10">
                     <TextBlock Text="节点类型" FontWeight="Bold" FontSize="13"
@@ -157,11 +152,11 @@
             <Border Grid.Column="1" Grid.Row="0" ClipToBounds="True">
                 <local:PipelineCanvasView x:Name="CanvasView"
                                           DataContext="{Binding Canvas}"
-                                          Background="#FCFCFC"/>
+                                          Background="{DynamicResource SurfaceBrush}"/>
             </Border>
 
             <!-- Right: Properties -->
-            <Border Grid.Column="2" Grid.Row="0" Background="#FAFAFA"
+            <Border Grid.Column="2" Grid.Row="0" Background="{DynamicResource SurfaceAltBrush}"
                     BorderBrush="#DDD" BorderThickness="1,0,0,0">
                 <local:NodePropertiesPanel DataContext="{Binding Canvas}"/>
             </Border>
@@ -177,8 +172,8 @@
                         BorderBrush="#DDD" BorderThickness="0,1,0,0">
                 <TabItem Header="输出">
                     <ListView ItemsSource="{Binding OutputLines}"
-                              Background="#1E1E1E" BorderThickness="0"
-                              Foreground="#D4D4D4" FontFamily="Consolas" FontSize="12"
+                              Background="{DynamicResource ConsoleBackgroundBrush}" BorderThickness="0"
+                              Foreground="{DynamicResource ConsoleTextBrush}" FontFamily="Consolas" FontSize="12"
                               VirtualizingPanel.ScrollUnit="Pixel">
                         <ListView.ItemTemplate>
                             <DataTemplate DataType="{x:Type model:OutputLine}">
@@ -190,27 +185,27 @@
 
                 <TabItem Header="汇总">
                     <TreeView ItemsSource="{Binding SummaryEntries}"
-                              BorderThickness="0" Background="#FAFAFA" FontSize="12">
+                              BorderThickness="0" Background="{DynamicResource SurfaceAltBrush}" FontSize="12">
                         <TreeView.Resources>
                             <Style TargetType="TreeViewItem">
                                 <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay, FallbackValue=True}"/>
                                 <Setter Property="Padding" Value="2,1"/>
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding Status}" Value="Pending">
-                                        <Setter Property="Foreground" Value="#9E9E9E"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding Status}" Value="Succeeded">
-                                        <Setter Property="Foreground" Value="#2E7D32"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding Status}" Value="Failed">
-                                        <Setter Property="Foreground" Value="#C62828"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
                                         <Setter Property="FontWeight" Value="SemiBold"/>
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding Status}" Value="Cancelled">
-                                        <Setter Property="Foreground" Value="#E65100"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding Status}" Value="Skipped">
-                                        <Setter Property="Foreground" Value="#6A1B9A"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource VersionPurpleDeepBrush}"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -219,7 +214,7 @@
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="{Binding StatusIcon}" Width="18" TextAlignment="Center"/>
                                     <TextBlock Text="{Binding RunLabel}" FontWeight="SemiBold" Margin="2,0,8,0"/>
-                                    <TextBlock Text="{Binding ElapsedText}" Foreground="#888888" FontSize="11" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding ElapsedText}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </HierarchicalDataTemplate>
 
@@ -227,7 +222,7 @@
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="{Binding StatusIcon}" Width="18" TextAlignment="Center"/>
                                     <TextBlock Text="{Binding PhaseName}" FontWeight="Medium" Margin="2,0,8,0"/>
-                                    <TextBlock Text="{Binding ElapsedText}" Foreground="#888888" FontSize="11" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding ElapsedText}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </HierarchicalDataTemplate>
 
@@ -235,7 +230,7 @@
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="{Binding StatusIcon}" Width="18" TextAlignment="Center"/>
                                     <TextBlock Text="{Binding TaskLabel}" Margin="2,0,8,0"/>
-                                    <TextBlock Text="{Binding ElapsedText}" Foreground="#888888" FontSize="11" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding ElapsedText}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </HierarchicalDataTemplate>
 
@@ -243,7 +238,7 @@
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="{Binding StatusIcon}" Width="18" TextAlignment="Center" FontSize="11"/>
                                     <TextBlock Text="{Binding StepName}" FontSize="11" Margin="2,0,8,0"/>
-                                    <TextBlock Text="{Binding ElapsedText}" Foreground="#888888" FontSize="10" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding ElapsedText}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </DataTemplate>
                         </TreeView.Resources>

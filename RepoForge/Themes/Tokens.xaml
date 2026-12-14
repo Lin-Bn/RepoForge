@@ -20,6 +20,17 @@
     <SolidColorBrush x:Key="ErrorSoftBrush" Color="#FEE2E2"/>
     <SolidColorBrush x:Key="DangerBrush" Color="#C62828"/>
     <SolidColorBrush x:Key="ConsoleBackgroundBrush" Color="#1E1E1E"/>
+    <SolidColorBrush x:Key="ConsoleSurfaceBrush" Color="#3F3F46"/>
+    <SolidColorBrush x:Key="ConsoleTextBrush" Color="#D4D4D4"/>
+    <SolidColorBrush x:Key="InfoBrush" Color="#1976D2"/>
+    <SolidColorBrush x:Key="InfoDeepBrush" Color="#0D47A1"/>
+    <SolidColorBrush x:Key="InfoSoftBrush" Color="#E3F2FD"/>
+    <SolidColorBrush x:Key="SelectionFillBrush" Color="#101976D2"/>
+    <SolidColorBrush x:Key="VersionPurpleBrush" Color="#9C27B0"/>
+    <SolidColorBrush x:Key="VersionPurpleDeepBrush" Color="#6A1B9A"/>
+    <SolidColorBrush x:Key="VersionPurpleSoftBrush" Color="#E1BEE7"/>
+
+    <Color x:Key="InfoColor">#1976D2</Color>
 
     <FontFamily x:Key="AppFontFamily">Segoe UI Variable Text, Segoe UI</FontFamily>
     <FontFamily x:Key="IconFontFamily">Segoe MDL2 Assets</FontFamily>
