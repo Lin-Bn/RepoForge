@@ -492,8 +492,8 @@ public class MainViewModel : ViewModelBase, IDisposable
         {
             Owner = Application.Current.MainWindow,
             Title = _currentWorkspace == null
-                ? "Run History"
-                : $"Run History — {_currentWorkspace.Name}"
+                ? "运行历史"
+                : $"运行历史 — {_currentWorkspace.Name}"
         };
         win.ShowDialog();
     }
@@ -514,8 +514,8 @@ public class MainViewModel : ViewModelBase, IDisposable
     {
         var dlg = new Microsoft.Win32.OpenFileDialog
         {
-            Title = "Run Pipeline Template",
-            Filter = "Pipeline templates (*.pipeline.json)|*.pipeline.json|All files (*.*)|*.*",
+            Title = "运行流水线模板",
+            Filter = "流水线模板 (*.pipeline.json)|*.pipeline.json|所有文件 (*.*)|*.*",
             DefaultExt = ".pipeline.json",
             InitialDirectory = _currentWorkspace != null && System.IO.Directory.Exists(_currentWorkspace.TemplatesDirectory)
                 ? _currentWorkspace.TemplatesDirectory
@@ -947,14 +947,14 @@ public class MainViewModel : ViewModelBase, IDisposable
         }
 
         var name = CurrentWorkspace.Name;
-        var confirmed = MessageBox.Show(
+        var confirmed = AppMessageBox.Show(
             Application.Current?.MainWindow,
             $"将删除工作区「{name}」的全部数据：\n\n{CurrentWorkspace.Directory}\n\n" +
             "包括工程列表、应用设置、模板目录与运行历史。此操作不可撤销。",
             "删除工作区",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning);
-        if (confirmed != MessageBoxResult.Yes) return;
+            AppMessageSeverity.Warning,
+            AppMessageButtons.YesNo);
+        if (confirmed != AppMessageResult.Primary) return;
 
         if (DeleteWorkspace(CurrentWorkspace.Id))
             AppendOutput($"已删除工作区「{name}」。");
@@ -966,8 +966,8 @@ public class MainViewModel : ViewModelBase, IDisposable
     {
         var dlg = new Microsoft.Win32.SaveFileDialog
         {
-            Title = "Save Build Output",
-            Filter = "Log files (*.log)|*.log|Text files (*.txt)|*.txt|All files (*.*)|*.*",
+            Title = "保存构建输出",
+            Filter = "日志文件 (*.log)|*.log|文本文件 (*.txt)|*.txt|所有文件 (*.*)|*.*",
             FileName = $"repoforge-output-{DateTime.Now:yyyyMMdd-HHmmss}.log",
             DefaultExt = ".log"
         };
@@ -1134,16 +1134,16 @@ public class MainViewModel : ViewModelBase, IDisposable
                 var scripts = p.Scripts
                     .Where(s => s.RunAfterBuild && !string.IsNullOrWhiteSpace(s.ScriptPath))
                     .Select(s => s.Name).ToList();
-                return new OperationConfirmRow(p.Name, "Scripts Only", string.Join(", ", scripts));
+                return new OperationConfirmRow(p.Name, "仅脚本", string.Join(", ", scripts));
             });
             var allRows = buildRows.Concat(scriptRows).ToArray();
             var desc = ordered.Count > 0
-                ? $"{ordered.Count} project(s) will be built/rebuilt" +
-                  (scriptsOnly.Count > 0 ? $", {scriptsOnly.Count} will run scripts only:" : " in the following order:")
-                : $"{scriptsOnly.Count} project(s) will run scripts only:";
+                ? $"{ordered.Count} 个项目将构建/重新构建" +
+                  (scriptsOnly.Count > 0 ? $"，另有 {scriptsOnly.Count} 个仅运行脚本：" : "，顺序如下：")
+                : $"{scriptsOnly.Count} 个项目将仅运行脚本：";
             if (!ConfirmOperation(new OperationConfirmArgs(
-                    "Confirm Run",
-                    desc, "Project", "Configuration", allRows, "Post-build Scripts")))
+                    "确认运行",
+                    desc, "项目", "配置", allRows, "构建后脚本")))
                 return;
         }
 

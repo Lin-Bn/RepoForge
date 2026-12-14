@@ -26,7 +26,8 @@ public partial class WorkspaceNameWindow : Window
         var name = NameBox.Text.Trim();
         if (name.Length == 0)
         {
-            MessageBox.Show(this, "名称不能为空。", Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+            AppMessageBox.Show(this, "名称不能为空。", Title, AppMessageSeverity.Warning);
+            NameBox.Focus();
             return;
         }
 

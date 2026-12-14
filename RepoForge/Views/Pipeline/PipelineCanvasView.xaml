@@ -71,7 +71,7 @@
                                     <Style TargetType="TextBlock">
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding Kind}" Value="Build">
-                                                <Setter Property="Text" Value="{Binding ProjectName, TargetNullValue='Build'}" />
+                                                <Setter Property="Text" Value="{Binding ProjectName, TargetNullValue='构建'}" />
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding Kind}" Value="GitPull">
                                                 <Setter Property="Text" Value="git pull"/>
@@ -80,10 +80,10 @@
                                                 <Setter Property="Text" Value="git fetch"/>
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding Kind}" Value="Script">
-                                                <Setter Property="Text" Value="{Binding ScriptPath, TargetNullValue='script'}" />
+                                                <Setter Property="Text" Value="{Binding ScriptPath, TargetNullValue='脚本'}" />
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding Kind}" Value="Version">
-                                                <Setter Property="Text" Value="{Binding VersionFilePath, TargetNullValue='version'}" />
+                                                <Setter Property="Text" Value="{Binding VersionFilePath, TargetNullValue='版本'}" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -98,14 +98,14 @@
                          Margin="-8,0,0,0" Width="16" Height="16"
                          Fill="{DynamicResource TextSecondaryBrush}" Stroke="White" StrokeThickness="2"
                          Cursor="Cross" Tag="port-in"
-                         ToolTip="Input — drag from output here"/>
+                         ToolTip="输入 — 从输出端口拖拽到这里"/>
 
                 <!-- Output port -->
                 <Ellipse HorizontalAlignment="Right" VerticalAlignment="Center"
                          Margin="0,0,-8,0" Width="16" Height="16"
                          Fill="{DynamicResource InfoBrush}" Stroke="White" StrokeThickness="2"
                          Cursor="Cross" Tag="port-out"
-                         ToolTip="Output — click to start connection"/>
+                         ToolTip="输出 — 点击开始连线"/>
             </Grid>
         </DataTemplate>
 

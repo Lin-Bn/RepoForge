@@ -13,6 +13,7 @@ using RepoForge.Plugins.Build;
 using RepoForge.Plugins.Git;
 using RepoForge.Plugins.Script;
 using RepoForge.Plugins.Version;
+using RepoForge.Views;
 using RepoForge.Services;
 
 namespace RepoForge.ViewModels.Pipeline;
@@ -222,18 +223,19 @@ public class PipelineWindowViewModel : ViewModelBase
 
             if (invalidNodes.Count > 0)
             {
-                var result = MessageBox.Show(
-                    $"{invalidNodes.Count} node(s) are not fully configured:\n\n" +
+                var result = AppMessageBox.Show(
+                    null,
+                    $"{invalidNodes.Count} 个节点尚未配置完整：\n\n" +
                     string.Join("\n", invalidNodes.Select(x => $"  • {x.Node.DisplayName}: {x.Error}")) +
-                    "\n\nContinue with valid nodes only?",
-                    "Configuration Warning",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Warning);
+                    "\n\n只继续运行配置完整的节点吗？",
+                    "配置警告",
+                    AppMessageSeverity.Warning,
+                    AppMessageButtons.YesNo);
 
-                if (result != MessageBoxResult.Yes)
+                if (result != AppMessageResult.Primary)
                 {
-                    AppendOutput("[INFO] Execution cancelled by user.");
-                    StatusText = "Execution cancelled.";
+                    AppendOutput("[INFO] 用户取消了执行。");
+                    StatusText = "已取消执行。";
                     return;
                 }
 
@@ -325,8 +327,8 @@ public class PipelineWindowViewModel : ViewModelBase
 
         var dlg = new Microsoft.Win32.SaveFileDialog
         {
-            Title = "Save Pipeline Template",
-            Filter = "Pipeline templates (*.pipeline.json)|*.pipeline.json",
+            Title = "保存流水线模板",
+            Filter = "流水线模板 (*.pipeline.json)|*.pipeline.json",
             FileName = $"{Canvas.TemplateName}.pipeline",
             DefaultExt = ".pipeline.json",
             InitialDirectory = _templateDirectory ?? string.Empty
@@ -351,8 +353,8 @@ public class PipelineWindowViewModel : ViewModelBase
     {
         var dlg = new Microsoft.Win32.OpenFileDialog
         {
-            Title = "Load Pipeline Template",
-            Filter = "Pipeline templates (*.pipeline.json)|*.pipeline.json|All files (*.*)|*.*",
+            Title = "载入流水线模板",
+            Filter = "流水线模板 (*.pipeline.json)|*.pipeline.json|所有文件 (*.*)|*.*",
             DefaultExt = ".pipeline.json",
             InitialDirectory = _templateDirectory != null && Directory.Exists(_templateDirectory)
                 ? _templateDirectory

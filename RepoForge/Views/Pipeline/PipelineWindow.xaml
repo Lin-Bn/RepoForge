@@ -7,7 +7,7 @@
         xmlns:rootvm="clr-namespace:RepoForge.ViewModels"
         xmlns:vm="clr-namespace:RepoForge.ViewModels.Pipeline"
         xmlns:controls="clr-namespace:RepoForge.Controls"
-        Title="Pipeline Editor"
+        Title="流水线编辑器"
         Width="1100" Height="700"
         MinWidth="800" MinHeight="500"
         WindowStartupLocation="CenterOwner"
@@ -73,12 +73,12 @@
                 <TextBlock Text="×" VerticalAlignment="Center" Margin="0,0,3,0" Foreground="{DynamicResource TextSecondaryBrush}"/>
                 <TextBox Text="{Binding Canvas.MaxParallelism, UpdateSourceTrigger=PropertyChanged}"
                          Width="36" VerticalAlignment="Center" TextAlignment="Center" Padding="3,2"
-                         ToolTip="Parallel (limited) 的最大并发数"/>
+                         ToolTip="有界并行的最大并发数"/>
             </StackPanel>
             <CheckBox Content="失败后继续"
                       IsChecked="{Binding Canvas.ContinueOnFailure}"
                       VerticalAlignment="Center" Margin="8,0,0,0"
-                      ToolTip="某节点失败后是否继续执行同层其余节点（无界 Parallel 下只能拦住尚未启动的节点）"/>
+                      ToolTip="某节点失败后是否继续执行同层其余节点（无界并行下只能拦住尚未启动的节点）"/>
             <Separator/>
             <controls:IconTextButton Command="{Binding ClearOutputCommand}"
                                      Style="{StaticResource IconTextButtonStyle}"
@@ -128,7 +128,7 @@
                     <Separator Margin="0,8"/>
 
                     <TextBlock FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"
-                               Text="Click toolbox item, drag to canvas, or right-click empty area.&#10;Output port → Input port to connect.&#10;Select + Del = delete node. Ctrl+Click edge = delete it.&#10;Scroll = zoom. Space+Drag = pan."/>
+                               Text="点击工具箱条目、拖到画布，或右键空白处添加节点。&#10;从输出端口拖到输入端口即可连线。&#10;选中后按 Del 删除节点；Ctrl+点击连线删除它。&#10;滚轮缩放，空格+拖拽平移。"/>
                 </StackPanel>
             </Border>
 

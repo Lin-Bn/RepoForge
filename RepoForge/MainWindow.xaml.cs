@@ -70,8 +70,8 @@ namespace RepoForge
             var repos = version.Repos.Where(r => r.IsChecked).Select(r => r.Info).ToList();
             if (repos.Count == 0)
             {
-                MessageBox.Show(this, "请至少勾选一个仓库。", "发布向导",
-                    MessageBoxButton.OK, MessageBoxImage.Information);
+                AppMessageBox.Show(this, "请至少勾选一个仓库。", "发布向导",
+                    AppMessageSeverity.Information);
                 return;
             }
 
@@ -210,13 +210,13 @@ namespace RepoForge
             // 运行中直接关窗会让 msbuild/git/脚本变成孤儿进程：先确认
             if (!_closeConfirmed && vm.IsBusy)
             {
-                var result = MessageBox.Show(
+                var result = AppMessageBox.Show(
                     this,
                     "有任务正在运行。退出会中断任务，且外部进程（msbuild / git / 脚本）可能来不及结束。\n\n确定要退出吗？",
                     "退出 RepoForge",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Warning);
-                if (result != MessageBoxResult.Yes)
+                    AppMessageSeverity.Warning,
+                    AppMessageButtons.YesNo);
+                if (result != AppMessageResult.Primary)
                 {
                     e.Cancel = true;
                     return;

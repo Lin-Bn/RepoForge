@@ -21,13 +21,6 @@
                 <ResourceDictionary Source="/RepoForge;component/Themes/AppTheme.xaml"/>
             </ResourceDictionary.MergedDictionaries>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
-        <Style x:Key="StatusDot" TargetType="Ellipse">
-            <Setter Property="Width" Value="10"/>
-            <Setter Property="Height" Value="10"/>
-            <Setter Property="Margin" Value="4,0,2,0"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Fill" Value="{DynamicResource TextSecondaryBrush}"/>
-        </Style>
         <vm:StageExecutionModeConverter x:Key="ExecModeConverter"/>
         <vm:ParallelBoundedVisibilityConverter x:Key="ParallelBoundedVisibility"/>
         </ResourceDictionary>
@@ -366,29 +359,8 @@
                                           VerticalAlignment="Center"
                                           Margin="0,0,6,0"/>
                                 <Ellipse Grid.Row="0" Grid.Column="1"
-                                         ToolTip="{Binding BuildStatus}">
-                                    <Ellipse.Style>
-                                        <Style TargetType="Ellipse" BasedOn="{StaticResource StatusDot}">
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding BuildStatus}" Value="Pending">
-                                                    <Setter Property="Fill" Value="{DynamicResource WarningBrush}"/>
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding BuildStatus}" Value="Building">
-                                                    <Setter Property="Fill" Value="{DynamicResource InfoBrush}"/>
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding BuildStatus}" Value="Success">
-                                                    <Setter Property="Fill" Value="{DynamicResource SuccessBrush}"/>
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding BuildStatus}" Value="Failed">
-                                                    <Setter Property="Fill" Value="{DynamicResource ErrorBrush}"/>
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding BuildStatus}" Value="Skipped">
-                                                    <Setter Property="Fill" Value="{DynamicResource VersionPurpleBrush}"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Ellipse.Style>
-                                </Ellipse>
+                                         Style="{StaticResource BuildStatusDotStyle}"
+                                         ToolTip="{Binding BuildStatus}"/>
                                 <TextBlock Grid.Row="0" Grid.Column="2"
                                            Text="{Binding Name}" FontWeight="Medium"
                                            VerticalAlignment="Center"
@@ -486,7 +458,7 @@
                                         <CheckBox IsChecked="{Binding DoBuild}"
                                                   VerticalAlignment="Center"
                                                   Margin="0,0,4,0"
-                                                  ToolTip="Include this project in build">
+                                                  ToolTip="参与构建">
                                             <CheckBox.Style>
                                                 <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
                                                     <Style.Triggers>
@@ -496,12 +468,12 @@
                                                     </Style.Triggers>
                                                 </Style>
                                             </CheckBox.Style>
-                                            <TextBlock Text="Build" FontSize="10"/>
+                                            <TextBlock Text="构建" FontSize="10"/>
                                         </CheckBox>
                                         <CheckBox IsChecked="{Binding DoRebuild}"
                                                   VerticalAlignment="Center"
                                                   Margin="0,0,4,0"
-                                                  ToolTip="Clean and rebuild this project (instead of incremental build)">
+                                                  ToolTip="先清理再重新构建（而不是增量构建）">
                                             <CheckBox.Style>
                                                 <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
                                                     <Style.Triggers>
@@ -511,9 +483,9 @@
                                                     </Style.Triggers>
                                                 </Style>
                                             </CheckBox.Style>
-                                            <TextBlock Text="Rebuild" FontSize="10"/>
+                                            <TextBlock Text="重新构建" FontSize="10"/>
                                         </CheckBox>
-                                        <TextBlock Text="⭐ Git Only"
+                                        <TextBlock Text="仅 Git"
                                                    FontSize="10"
                                                    Foreground="{DynamicResource AccentBrush}"
                                                    FontStyle="Italic"
@@ -554,10 +526,10 @@
                                     <TextBlock FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,2">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
-                                                <Setter Property="Text" Value="Run after build:"/>
+                                                <Setter Property="Text" Value="构建后运行："/>
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding GitOnly}" Value="True">
-                                                        <Setter Property="Text" Value="Run after pull:"/>
+                                                        <Setter Property="Text" Value="拉取后运行："/>
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>

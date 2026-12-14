@@ -9,7 +9,7 @@
         <StackPanel Margin="8">
 
             <!-- No selection -->
-            <TextBlock Text="No node selected." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="4,10,0,0">
+            <TextBlock Text="未选择节点。" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="4,10,0,0">
                 <TextBlock.Style>
                     <Style TargetType="TextBlock">
                         <Style.Triggers>
@@ -34,10 +34,10 @@
                 </Grid.Style>
 
                 <StackPanel>
-                    <TextBlock Text="Node Properties" FontWeight="Bold" FontSize="13" Margin="0,0,0,10"/>
+                    <TextBlock Text="节点属性" FontWeight="Bold" FontSize="13" Margin="0,0,0,10"/>
 
                     <!-- Name (common to ALL types) -->
-                    <TextBlock Text="Name" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,2"/>
+                    <TextBlock Text="名称" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,2"/>
                     <TextBox Text="{Binding SelectedNode.DisplayName, UpdateSourceTrigger=PropertyChanged}"
                              Margin="0,0,0,8" Padding="4,3"/>
 

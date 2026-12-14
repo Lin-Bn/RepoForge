@@ -84,7 +84,7 @@ public class UnifiedThemeTests
             try
             {
                 AssertSharedChrome(manager, "ProjectManagerWindow");
-                AssertPrimary(manager, "OK");
+                AssertPrimary(manager, "确定");
                 var managerBar = Descendants(manager).OfType<RepoForge.Controls.WindowTitleBar>().First();
                 Assert.AreEqual(Visibility.Visible,
                     ((Button)managerBar.FindName("MaximizeButton")).Visibility,
@@ -112,7 +112,7 @@ public class UnifiedThemeTests
             try
             {
                 AssertSharedChrome(confirm, "OperationConfirmWindow");
-                AssertPrimary(confirm, "Confirm");
+                AssertPrimary(confirm, "确认");
             }
             finally { confirm.Close(); }
 

@@ -5,6 +5,7 @@ using System.Windows.Input;
 using Microsoft.Win32;
 using RepoForge.Models;
 using RepoForge.Services;
+using RepoForge.Views;
 
 namespace RepoForge.ViewModels;
 
@@ -169,7 +170,7 @@ public class ProjectManagerItemViewModel : ViewModelBase
 
     private void BrowseTemplateFile()
     {
-        var dialog = new OpenFileDialog { Title = "Select Version Template File" };
+        var dialog = new OpenFileDialog { Title = "选择版本模板文件" };
         if (Directory.Exists(ProfileRoot))
             dialog.InitialDirectory = ProfileRoot;
         if (dialog.ShowDialog() != true) return;
@@ -258,7 +259,7 @@ public class ProjectManagerItemViewModel : ViewModelBase
 
     private void BrowseTemplateOutput()
     {
-        var dialog = new OpenFileDialog { Title = "Select Version Output File" };
+        var dialog = new OpenFileDialog { Title = "选择版本输出文件" };
         if (Directory.Exists(ProfileRoot))
             dialog.InitialDirectory = ProfileRoot;
         if (dialog.ShowDialog() != true) return;
@@ -351,8 +352,8 @@ public class ProjectManagerViewModel : ViewModelBase
     {
         var dialog = new OpenFileDialog
         {
-            Title = "Select Project File",
-            Filter = "Project Files (*.sln;*.csproj;*.vcxproj;*.vbproj)|*.sln;*.csproj;*.vcxproj;*.vbproj|All Files (*.*)|*.*",
+            Title = "选择工程文件",
+            Filter = "工程文件 (*.sln;*.csproj;*.vcxproj;*.vbproj)|*.sln;*.csproj;*.vcxproj;*.vbproj|所有文件 (*.*)|*.*",
             Multiselect = true
         };
         if (dialog.ShowDialog() != true) return;
@@ -385,7 +386,7 @@ public class ProjectManagerViewModel : ViewModelBase
     {
         var dialog = new OpenFolderDialog
         {
-            Title = "Select Git Repository Folder"
+            Title = "选择 Git 仓库目录"
         };
         if (dialog.ShowDialog() != true) return;
 
@@ -445,11 +446,13 @@ public class ProjectManagerViewModel : ViewModelBase
 
         if (WouldCreateCycle(SelectedProject.Name, SelectedAvailable))
         {
-            MessageBox.Show(
-                $"Adding '{SelectedAvailable}' as a dependency of '{SelectedProject.Name}' would create a circular dependency.",
-                "Circular Dependency Detected",
-                MessageBoxButton.OK,
-                MessageBoxImage.Warning);
+            // 不显式指定 owner：由对话框解析当前活动窗口（工程管理器），
+            // 避免跨模态层级持有主窗口导致嵌套模态焦点错乱。
+            AppMessageBox.Show(
+                null,
+                $"把「{SelectedAvailable}」添加为「{SelectedProject.Name}」的依赖会形成循环依赖。",
+                "检测到循环依赖",
+                AppMessageSeverity.Warning);
             return;
         }
 

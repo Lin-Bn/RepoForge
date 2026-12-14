@@ -108,12 +108,12 @@ public class WindowRenderSmokeTests
 
                 Assert.IsNotNull(window.Icon,
                     "AboutWindow 的 pack URI 图标应加载成功；失败时真实运行会在打开窗口时抛 XamlParseException。");
-                Assert.AreEqual("About RepoForge", window.Title,
+                Assert.AreEqual("关于 RepoForge", window.Title,
                     "窗口标题应来自 XAML；XAML 解析失败时根本走不到这一步。");
 
                 // 版本行由构造函数读取程序集版本特性后写入：能读到数字说明该分支真的执行了。
-                StringAssert.StartsWith(window.VersionText.Text, "Version ",
-                    "版本行应以 'Version ' 开头——说明程序集版本特性读取分支执行了。");
+                StringAssert.StartsWith(window.VersionText.Text, "版本 ",
+                    "版本行应以 '版本 ' 开头——说明程序集版本特性读取分支执行了。");
                 Assert.IsTrue(window.VersionText.Text.Any(char.IsDigit),
                     $"版本行里应含数字，实际为 '{window.VersionText.Text}'；只有 '—' 表示读版本失败。");
 
@@ -165,7 +165,7 @@ public class WindowRenderSmokeTests
 
                     Assert.IsNotNull(window.Icon,
                         "RunHistoryWindow 的 pack URI 图标应加载成功；失败时真实运行会抛 XamlParseException。");
-                    Assert.AreEqual("Run History", window.Title, "窗口标题应来自 XAML。");
+                    Assert.AreEqual("运行历史", window.Title, "窗口标题应来自 XAML。");
 
                     var vm = window.DataContext as RunHistoryViewModel;
                     Assert.IsNotNull(vm, "RunHistoryWindow 的 DataContext 应是 RunHistoryViewModel。");
@@ -217,7 +217,7 @@ public class WindowRenderSmokeTests
                     window.Show();
                     window.UpdateLayout();
 
-                    Assert.AreEqual("Project Manager", window.Title, "窗口标题应来自 XAML。");
+                    Assert.AreEqual("工程管理", window.Title, "窗口标题应来自 XAML。");
                     Assert.AreEqual(1, vm.Projects.Count,
                         "注入 1 个 ProjectItem 后，ViewModel 的 Projects 应为 1 项。");
 

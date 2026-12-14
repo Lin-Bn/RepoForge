@@ -13,18 +13,18 @@ public sealed class StageExecutionModeConverter : IValueConverter
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
         => value is StageExecutionMode mode ? mode switch
         {
-            StageExecutionMode.Sequential      => "Sequential",
-            StageExecutionMode.Parallel        => "Parallel",
-            StageExecutionMode.ParallelBounded => "Parallel (limited)",
+            StageExecutionMode.Sequential      => "顺序",
+            StageExecutionMode.Parallel        => "并行",
+            StageExecutionMode.ParallelBounded => "并行（限制）",
             _                                  => value.ToString() ?? string.Empty
         } : string.Empty;
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
         => value is string s ? s switch
         {
-            "Sequential"         => StageExecutionMode.Sequential,
-            "Parallel"           => StageExecutionMode.Parallel,
-            "Parallel (limited)" => StageExecutionMode.ParallelBounded,
+            "顺序"               => StageExecutionMode.Sequential,
+            "并行"               => StageExecutionMode.Parallel,
+            "并行（限制）"       => StageExecutionMode.ParallelBounded,
             _                    => StageExecutionMode.Sequential
         } : StageExecutionMode.Sequential;
 }

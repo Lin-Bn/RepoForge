@@ -77,8 +77,8 @@ public class ScriptEntryViewModel : ViewModelBase
     {
         var dialog = new OpenFileDialog
         {
-            Title = "Select Script File",
-            Filter = "Script Files (*.ps1;*.bat;*.cmd)|*.ps1;*.bat;*.cmd|All Files (*.*)|*.*",
+            Title = "选择脚本文件",
+            Filter = "脚本文件 (*.ps1;*.bat;*.cmd)|*.ps1;*.bat;*.cmd|所有文件 (*.*)|*.*",
             InitialDirectory = !string.IsNullOrWhiteSpace(ScriptPath)
                 ? Path.GetDirectoryName(ScriptPath)
                 : _projectDirectory

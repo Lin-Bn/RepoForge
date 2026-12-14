@@ -62,7 +62,7 @@ public partial class PipelineCanvasView : UserControl
         var menu = new ContextMenu();
         foreach (var item in VM.ToolboxItems)
         {
-            var mi = new MenuItem { Header = $"Add {item.Label}", Tag = item.Kind };
+            var mi = new MenuItem { Header = $"添加 {item.Label}", Tag = item.Kind };
             mi.Click += (s, e) =>
             {
                 if (s is MenuItem m && m.Tag is PipelineNodeKind kind)
@@ -74,7 +74,7 @@ public partial class PipelineCanvasView : UserControl
             menu.Items.Add(mi);
         }
         menu.Items.Add(new Separator());
-        var clearItem = new MenuItem { Header = "Clear All Nodes" };
+        var clearItem = new MenuItem { Header = "清空所有节点" };
         clearItem.Click += (_, _) => { VM.ClearAll(); UpdateEdges(); };
         menu.Items.Add(clearItem);
         return menu;

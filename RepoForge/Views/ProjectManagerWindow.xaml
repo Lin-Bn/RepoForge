@@ -6,7 +6,7 @@
         xmlns:vm="clr-namespace:RepoForge.ViewModels"
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=vm:ProjectManagerViewModel}"
-        Title="Project Manager"
+        Title="工程管理"
         Height="600" Width="960"
         MinHeight="420" MinWidth="640"
         ResizeMode="CanResize"
@@ -28,13 +28,13 @@
                     Orientation="Horizontal"
                     HorizontalAlignment="Right"
                     Margin="0,10,0,0">
-            <Button Content="OK"
+            <Button Content="确定"
                     Style="{StaticResource PrimaryButtonStyle}"
                     Width="80" Height="28"
                     Margin="0,0,8,0"
                     IsDefault="True"
                     Click="OnOK"/>
-            <Button Content="Cancel"
+            <Button Content="取消"
                     Width="80" Height="28"
                     IsCancel="True"/>
         </StackPanel>
@@ -64,7 +64,7 @@
                                 Height="40"
                                 Padding="4,2"
                                 Command="{Binding AddProjectCommand}"
-                                ToolTip="Add a .sln / .csproj / .vcxproj project file">
+                                ToolTip="添加 .sln / .csproj / .vcxproj 工程文件">
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="添加工程"
                                            FontSize="11" FontWeight="SemiBold"
@@ -78,12 +78,12 @@
                                 Height="40"
                                 Padding="4,2"
                                 Command="{Binding AddGitRepoCommand}"
-                                ToolTip="Add a folder as a Git-only entry (pull only, no build)">
+                                ToolTip="添加一个文件夹作为仅 Git 条目（只拉取，不构建）">
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="添加 Git 仓库"
                                            FontSize="11" FontWeight="SemiBold"
                                            HorizontalAlignment="Center"/>
-                                <TextBlock Text="folder · pull only"
+                                <TextBlock Text="文件夹 · 仅拉取"
                                            FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}"
                                            HorizontalAlignment="Center"/>
                             </StackPanel>
@@ -91,7 +91,7 @@
                     </Grid>
                     <Button Height="26"
                             Command="{Binding RemoveProjectCommand}"
-                            ToolTip="Remove selected project">
+                            ToolTip="移除所选工程">
                         <TextBlock Text="移除所选"/>
                     </Button>
                 </StackPanel>
@@ -116,11 +116,11 @@
                                 <TextBlock FontSize="9" Margin="0,1,0,0">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
-                                            <Setter Property="Text" Value="⎇ Git Repo"/>
+                                            <Setter Property="Text" Value="⎇ Git 仓库"/>
                                             <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding GitOnly}" Value="False">
-                                                    <Setter Property="Text" Value="🔨 Build Project"/>
+                                                    <Setter Property="Text" Value="🔨 构建工程"/>
                                                     <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
                                                 </DataTrigger>
                                             </Style.Triggers>
@@ -164,11 +164,11 @@
                                             <TextBlock FontSize="12">
                                                 <TextBlock.Style>
                                                     <Style TargetType="TextBlock">
-                                                        <Setter Property="Text" Value="⎇   Git Repository  —  pull only, no build"/>
+                                                        <Setter Property="Text" Value="⎇   Git 仓库  —  仅拉取，不构建"/>
                                                         <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
                                                         <Style.Triggers>
                                                             <DataTrigger Binding="{Binding GitOnly}" Value="False">
-                                                                <Setter Property="Text" Value="🔨  Build Project  —  compile · git pull · scripts"/>
+                                                                <Setter Property="Text" Value="🔨  构建工程  —  编译 · git pull · 脚本"/>
                                                                 <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
                                                             </DataTrigger>
                                                         </Style.Triggers>
@@ -177,7 +177,7 @@
                                             </TextBlock>
                                         </Border>
 
-                                        <TextBlock Text="Name:" FontWeight="SemiBold" Margin="0,0,0,3"/>
+                                        <TextBlock Text="名称：" FontWeight="SemiBold" Margin="0,0,0,3"/>
                                         <TextBox Text="{Binding Name, Mode=OneWay}"
                                                  IsReadOnly="True"
                                                  Background="{DynamicResource SurfaceAltBrush}"
@@ -187,10 +187,10 @@
                                         <TextBlock FontWeight="SemiBold" Margin="0,0,0,3">
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock">
-                                                    <Setter Property="Text" Value="Repository Path:"/>
+                                                    <Setter Property="Text" Value="仓库路径："/>
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding GitOnly}" Value="False">
-                                                            <Setter Property="Text" Value="File Path:"/>
+                                                            <Setter Property="Text" Value="文件路径："/>
                                                         </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
@@ -214,7 +214,7 @@
                                                     </Style.Triggers>
                                                 </Style>
                                             </StackPanel.Style>
-                                            <TextBlock Text="Build Configuration:" FontWeight="SemiBold" Margin="0,0,0,3"/>
+                                            <TextBlock Text="构建配置：" FontWeight="SemiBold" Margin="0,0,0,3"/>
                                             <ComboBox ItemsSource="{Binding AvailableConfigurations}"
                                                       SelectedItem="{Binding SelectedConfiguration}"
                                                       Height="30"
@@ -237,8 +237,8 @@
                         </Grid.RowDefinitions>
 
                         <TextBlock Grid.Row="0" FontWeight="SemiBold" Margin="0,0,0,8">
-                            <Run Text="Dependencies of "/>
-                            <Run Text="{Binding SelectedProject.Name, FallbackValue='(select a project)', Mode=OneWay}"
+                            <Run Text="依赖项："/>
+                            <Run Text="{Binding SelectedProject.Name, FallbackValue='（未选择工程）', Mode=OneWay}"
                                  FontStyle="Italic"/>
                         </TextBlock>
 
@@ -254,11 +254,11 @@
                             </Grid.RowDefinitions>
 
                             <TextBlock Grid.Column="0" Grid.Row="0"
-                                       Text="Available"
+                                       Text="可添加"
                                        FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
                                        Margin="0,0,0,3"/>
                             <TextBlock Grid.Column="2" Grid.Row="0"
-                                       Text="Depends On"
+                                       Text="依赖"
                                        FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
                                        Margin="0,0,0,3"/>
 
@@ -273,11 +273,11 @@
                                         Width="44" Height="28"
                                         Margin="0,0,0,8"
                                         Command="{Binding AddDependencyCommand}"
-                                        ToolTip="Add as dependency"/>
+                                         ToolTip="添加为依赖"/>
                                 <Button Content="←"
                                         Width="44" Height="28"
                                         Command="{Binding RemoveDependencyCommand}"
-                                        ToolTip="Remove dependency"/>
+                                         ToolTip="移除依赖"/>
                             </StackPanel>
 
                             <ListBox Grid.Column="2" Grid.Row="1"
@@ -304,11 +304,11 @@
                                         <StackPanel DockPanel.Dock="Bottom"
                                                     Orientation="Horizontal"
                                                     Margin="0,6,0,0">
-                                            <Button Content="+ Add"
+                                            <Button Content="+ 添加"
                                                     Width="64" Height="24"
                                                     Margin="0,0,4,0"
                                                     Command="{Binding AddScriptCommand}"/>
-                                            <Button Content="− Remove"
+                                            <Button Content="− 移除"
                                                     Width="64" Height="24"
                                                     Command="{Binding RemoveScriptCommand}"/>
                                         </StackPanel>
@@ -333,11 +333,11 @@
                                                         <TextBlock FontSize="10">
                                                             <TextBlock.Style>
                                                                 <Style TargetType="TextBlock">
-                                                                    <Setter Property="Text" Value="On build: No"/>
+                                                                    <Setter Property="Text" Value="构建后运行：否"/>
                                                                     <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
                                                                     <Style.Triggers>
                                                                         <DataTrigger Binding="{Binding RunAfterBuild}" Value="True">
-                                                                            <Setter Property="Text" Value="On build: Yes"/>
+                                                                            <Setter Property="Text" Value="构建后运行：是"/>
                                                                             <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
                                                                         </DataTrigger>
                                                                     </Style.Triggers>
@@ -362,12 +362,12 @@
                                                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                                                     <StackPanel Margin="10,0,0,0">
 
-                                                        <TextBlock Text="Name:" FontWeight="SemiBold" Margin="0,0,0,3"/>
+                                                        <TextBlock Text="名称：" FontWeight="SemiBold" Margin="0,0,0,3"/>
                                                         <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
                                                                  Height="30" VerticalContentAlignment="Center"
                                                                  Margin="0,0,0,10"/>
 
-                                                        <TextBlock Text="Script File:" FontWeight="SemiBold" Margin="0,0,0,3"/>
+                                                        <TextBlock Text="脚本文件：" FontWeight="SemiBold" Margin="0,0,0,3"/>
                                                         <Grid Margin="0,0,0,10">
                                                             <Grid.ColumnDefinitions>
                                                                 <ColumnDefinition Width="*"/>
@@ -375,9 +375,9 @@
                                                             </Grid.ColumnDefinitions>
                                                             <TextBox Text="{Binding ScriptPath, UpdateSourceTrigger=PropertyChanged}"
                                                                      Height="30" VerticalContentAlignment="Center"
-                                                                     ToolTip="Path to the script file (.ps1, .bat, .cmd)"/>
+                                                                     ToolTip="脚本文件路径（.ps1、.bat、.cmd）"/>
                                                             <Button Grid.Column="1"
-                                                                    Content="Browse…"
+                                                                    Content="浏览…"
                                                                     Width="72" Height="26"
                                                                     Margin="6,0,0,0"
                                                                     Command="{Binding BrowseCommand}"/>
@@ -389,12 +389,12 @@
                                                                 <TextBlock>
                                                                     <TextBlock.Style>
                                                                         <Style TargetType="TextBlock">
-                                                                            <Setter Property="Text" Value="Run automatically after successful build"/>
+                                                                            <Setter Property="Text" Value="构建成功后自动运行"/>
                                                                             <Style.Triggers>
                                                                                 <DataTrigger Value="True"
                                                                                              Binding="{Binding DataContext.GitOnly,
                                                                                                        RelativeSource={RelativeSource AncestorType={x:Type ContentControl}}}">
-                                                                                    <Setter Property="Text" Value="Run automatically after successful pull"/>
+                                                                                    <Setter Property="Text" Value="拉取成功后自动运行"/>
                                                                                 </DataTrigger>
                                                                             </Style.Triggers>
                                                                         </Style>
@@ -416,9 +416,9 @@
                                                                     </Style.Triggers>
                                                                 </Style>
                                                             </StackPanel.Style>
-                                                            <TextBlock Text="Arguments per Configuration:"
+                                                            <TextBlock Text="各配置参数："
                                                                        FontWeight="SemiBold" Margin="0,0,0,3"/>
-                                                            <TextBlock Text="These arguments are appended to the script command line based on the active configuration."
+                                                            <TextBlock Text="这些参数会按当前活动配置追加到脚本命令行。"
                                                                        FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"
                                                                        TextWrapping="Wrap" Margin="0,0,0,6"/>
                                                             <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
@@ -467,9 +467,9 @@
                                     <!-- Template file path -->
                                     <StackPanel DockPanel.Dock="Top"
                                                 Margin="0,0,0,6">
-                                        <TextBlock Text="Version Template File:"
+                                                    <TextBlock Text="版本模板文件："
                                                    FontWeight="SemiBold" Margin="0,0,0,3"/>
-                                        <TextBlock Text="Clean source file containing the version placeholder — never modified by this tool (relative to repository root)."
+                                                    <TextBlock Text="包含版本占位符的干净源文件 — 本工具不会修改它（相对于仓库根目录）。"
                                                    FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"
                                                    TextWrapping="Wrap" Margin="0,0,0,4"/>
                                         <Grid>
@@ -479,7 +479,7 @@
                                             </Grid.ColumnDefinitions>
                                             <TextBox Text="{Binding TemplateFilePath, UpdateSourceTrigger=PropertyChanged}"
                                                      FontFamily="{StaticResource MonospaceFontFamily}" Height="30" VerticalContentAlignment="Center"/>
-                                            <Button Grid.Column="1" Content="Browse…"
+                                                <Button Grid.Column="1" Content="浏览…"
                                                     Width="72" Height="26" Margin="6,0,0,0"
                                                     Command="{Binding BrowseTemplateFileCommand}"/>
                                         </Grid>
@@ -488,13 +488,13 @@
                                     <!-- Template content editor -->
                                     <StackPanel DockPanel.Dock="Top"
                                                 Margin="0,0,0,8">
-                                        <TextBlock Text="Template Content:"
+                                            <TextBlock Text="模板内容："
                                                    FontWeight="SemiBold" Margin="0,0,0,3"/>
                                         <TextBlock FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"
                                                    TextWrapping="Wrap" Margin="0,0,0,4">
-                                            <Run Text="Write the template here. Use "/>
+                                                <Run Text="在此编写模板。使用 "/>
                                             <Run Text="{}{{ version }}" FontFamily="{StaticResource MonospaceFontFamily}" Foreground="{DynamicResource AccentBrush}"/>
-                                            <Run Text=" as the version placeholder. Saved to the template file when you click OK."/>
+                                                <Run Text=" 作为版本占位符。点击“确定”后保存到模板文件。"/>
                                         </TextBlock>
                                         <TextBox Text="{Binding TemplateContent, UpdateSourceTrigger=PropertyChanged}"
                                                  AcceptsReturn="True" AcceptsTab="True"
@@ -510,9 +510,9 @@
                                     <!-- Output file path -->
                                     <StackPanel DockPanel.Dock="Top"
                                                 Margin="0,0,0,8">
-                                        <TextBlock Text="Output File:"
+                                            <TextBlock Text="输出文件："
                                                    FontWeight="SemiBold" Margin="0,0,0,3"/>
-                                        <TextBlock Text="Rendered file written (or created) with the actual version number. Leave blank to update the template file in-place."
+                                            <TextBlock Text="写入（或创建）包含实际版本号的文件。留空则原地更新模板文件。"
                                                    FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"
                                                    TextWrapping="Wrap" Margin="0,0,0,4"/>
                                         <Grid>
@@ -522,7 +522,7 @@
                                             </Grid.ColumnDefinitions>
                                             <TextBox Text="{Binding TemplateOutputFile, UpdateSourceTrigger=PropertyChanged}"
                                                      FontFamily="{StaticResource MonospaceFontFamily}" Height="30" VerticalContentAlignment="Center"/>
-                                            <Button Grid.Column="1" Content="Browse…"
+                                                <Button Grid.Column="1" Content="浏览…"
                                                     Width="72" Height="26" Margin="6,0,0,0"
                                                     Command="{Binding BrowseTemplateOutputCommand}"/>
                                         </Grid>

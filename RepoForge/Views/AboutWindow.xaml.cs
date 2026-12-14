@@ -19,7 +19,7 @@ public partial class AboutWindow : Window
                       ?? "—";
         var plusIndex = version.IndexOf('+');
         if (plusIndex >= 0) version = version[..plusIndex];
-        VersionText.Text = $"Version {version}";
+        VersionText.Text = $"版本 {version}";
 
         var description = asm.GetCustomAttribute<AssemblyDescriptionAttribute>()?.Description ?? string.Empty;
         DescriptionText.Text = description;

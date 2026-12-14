@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using RepoForge.Models.Pipeline;
 using RepoForge.Plugins;
+using RepoForge.Views;
 using RepoForge.ViewModels.Pipeline;
 
 namespace RepoForge.Views.Pipeline;
@@ -29,19 +30,25 @@ public partial class PipelineWindow : Window
         if (Application.Current is null) return;
         if (!VM.IsDirty) return;
 
-        var result = MessageBox.Show(
+        var result = AppMessageBox.Show(
             this,
             "当前模板有未保存的改动。\n\n是：保存后关闭；否：放弃改动；取消：继续编辑。",
             "关闭流水线编辑器",
-            MessageBoxButton.YesNoCancel,
-            MessageBoxImage.Warning);
+            AppMessageSeverity.Warning,
+            AppMessageButtons.YesNoCancel,
+            primaryButtonText: "保存",
+            secondaryButtonText: "放弃",
+            cancelButtonText: "取消");
 
         switch (result)
         {
-            case MessageBoxResult.Yes:
+            case AppMessageResult.Primary:
                 VM.SaveCommand.Execute(null);
                 break;
-            case MessageBoxResult.Cancel:
+            case AppMessageResult.Secondary:
+                break; // 放弃改动，允许关闭
+            case AppMessageResult.Cancel:
+            case AppMessageResult.None:
                 e.Cancel = true;
                 break;
         }

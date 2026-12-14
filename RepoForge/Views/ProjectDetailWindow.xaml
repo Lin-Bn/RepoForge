@@ -18,14 +18,6 @@
                 <ResourceDictionary Source="/RepoForge;component/Themes/AppTheme.xaml"/>
             </ResourceDictionary.MergedDictionaries>
 
-            <!-- Status dot style -->
-            <Style x:Key="StatusDot" TargetType="Ellipse">
-                <Setter Property="Width" Value="10"/>
-                <Setter Property="Height" Value="10"/>
-                <Setter Property="Margin" Value="4,0,2,0"/>
-                <Setter Property="VerticalAlignment" Value="Center"/>
-                <Setter Property="Fill" Value="{DynamicResource TextSecondaryBrush}"/>
-            </Style>
         </ResourceDictionary>
     </Window.Resources>
 
@@ -34,29 +26,8 @@
         <Border DockPanel.Dock="Top" Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}"
                 BorderThickness="0,0,0,1" Padding="8,5">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <Ellipse ToolTip="{Binding BuildStatus}">
-                    <Ellipse.Style>
-                        <Style TargetType="Ellipse" BasedOn="{StaticResource StatusDot}">
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding BuildStatus}" Value="Pending">
-                                    <Setter Property="Fill" Value="{DynamicResource WarningBrush}"/>
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding BuildStatus}" Value="Building">
-                                    <Setter Property="Fill" Value="{DynamicResource InfoBrush}"/>
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding BuildStatus}" Value="Success">
-                                    <Setter Property="Fill" Value="{DynamicResource SuccessBrush}"/>
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding BuildStatus}" Value="Failed">
-                                    <Setter Property="Fill" Value="{DynamicResource ErrorBrush}"/>
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding BuildStatus}" Value="Skipped">
-                                    <Setter Property="Fill" Value="{DynamicResource VersionPurpleBrush}"/>
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Ellipse.Style>
-                </Ellipse>
+                <Ellipse Style="{StaticResource BuildStatusDotStyle}"
+                         ToolTip="{Binding BuildStatus}"/>
                 <TextBlock VerticalAlignment="Center" FontSize="11" Margin="3,0,6,0"
                            ToolTip="{Binding GitStatus}">
                     <TextBlock.Style>
@@ -93,14 +64,14 @@
             <!-- Build output -->
             <TabItem>
                 <TabItem.Header>
-                    <TextBlock Text="🔨 Build"/>
+                    <TextBlock Text="构建"/>
                 </TabItem.Header>
                 <DockPanel>
                     <Border DockPanel.Dock="Top" Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}"
                             BorderThickness="0,0,0,1" Padding="4,3">
                         <Button Command="{Binding ClearBuildOutputCommand}" Padding="6,2"
                                 HorizontalAlignment="Left">
-                            <TextBlock Text="🗑 Clear"/>
+                            <TextBlock Text="清空"/>
                         </Button>
                     </Border>
                     <ListBox x:Name="BuildOutputList"
@@ -118,14 +89,14 @@
             <!-- Script output -->
             <TabItem>
                 <TabItem.Header>
-                    <TextBlock Text="📜 Script"/>
+                    <TextBlock Text="脚本"/>
                 </TabItem.Header>
                 <DockPanel>
                     <Border DockPanel.Dock="Top" Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}"
                             BorderThickness="0,0,0,1" Padding="4,3">
                         <Button Command="{Binding ClearScriptOutputCommand}" Padding="6,2"
                                 HorizontalAlignment="Left">
-                            <TextBlock Text="🗑 Clear"/>
+                            <TextBlock Text="清空"/>
                         </Button>
                     </Border>
                     <ListBox x:Name="ScriptOutputList"
@@ -143,14 +114,14 @@
             <!-- Git output -->
             <TabItem>
                 <TabItem.Header>
-                    <TextBlock Text="⬇ Git"/>
+                    <TextBlock Text="Git"/>
                 </TabItem.Header>
                 <DockPanel>
                     <Border DockPanel.Dock="Top" Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}"
                             BorderThickness="0,0,0,1" Padding="4,3">
                         <Button Command="{Binding ClearGitOutputCommand}" Padding="6,2"
                                 HorizontalAlignment="Left">
-                            <TextBlock Text="🗑 Clear"/>
+                            <TextBlock Text="清空"/>
                         </Button>
                     </Border>
                     <ListBox x:Name="GitOutputList"
@@ -168,19 +139,19 @@
             <!-- Dependencies -->
             <TabItem>
                 <TabItem.Header>
-                    <TextBlock Text="🔗 Dependencies"/>
+                    <TextBlock Text="依赖"/>
                 </TabItem.Header>
                 <DockPanel Background="{DynamicResource SurfaceAltBrush}">
                     <Border DockPanel.Dock="Top" Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}"
                             BorderThickness="0,0,0,1" Padding="8,5">
                         <TextBlock FontWeight="SemiBold" VerticalAlignment="Center"
-                                   Text="Build Dependencies"/>
+                                   Text="构建依赖"/>
                     </Border>
                     <Grid>
                         <!-- Placeholder when empty -->
                         <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center"
                                    Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"
-                                   Text="No dependencies configured for this project.">
+                                   Text="此工程未配置依赖。">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
                                     <Style.Triggers>

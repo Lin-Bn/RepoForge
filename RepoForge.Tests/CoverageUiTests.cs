@@ -736,12 +736,12 @@ public class CoverageUiTests
                         "Git Only 工程没有编译阶段，Build 勾选必须隐藏。");
 
                     var betaBadge = Descendants(betaContainer).OfType<TextBlock>()
-                        .FirstOrDefault(t => t.Text == "⭐ Git Only");
-                    Assert.IsNotNull(betaBadge, "Git Only 工程应渲染『⭐ Git Only』标记。");
-                    Assert.AreEqual(Visibility.Visible, betaBadge!.Visibility, "Git Only 标记应可见。");
+                        .FirstOrDefault(t => t.Text == "仅 Git");
+                    Assert.IsNotNull(betaBadge, "Git Only 工程应渲染「仅 Git」标记。");
+                    Assert.AreEqual(Visibility.Visible, betaBadge!.Visibility, "仅 Git 标记应可见。");
 
                     var alphaBadge = Descendants(alphaContainer).OfType<TextBlock>()
-                        .FirstOrDefault(t => t.Text == "⭐ Git Only");
+                        .FirstOrDefault(t => t.Text == "仅 Git");
                     Assert.IsNotNull(alphaBadge, "可构建工程模板里也应存在该标记（靠触发器隐藏）。");
                     Assert.AreEqual(Visibility.Collapsed, alphaBadge!.Visibility,
                         "可构建工程不应显示 Git Only 标记。");
@@ -981,20 +981,20 @@ public class CoverageUiTests
                     Assert.IsNotNull(alphaNameBox,
                         "General 标签页 DataTemplate 应渲染绑定 SelectedProject.Name 的只读文本框。");
                     Assert.IsTrue(Descendants(window).OfType<TextBlock>()
-                            .Any(t => t.Text.Contains("Build Project")),
-                        "可构建工程应显示『Build Project』类型徽标（GitOnly=False 触发器）。");
+                            .Any(t => t.Text.Contains("构建工程")),
+                        "可构建工程应显示『构建工程』类型徽标（GitOnly=False 触发器）。");
 
                     // 切到 GitOnly 工程：类型徽标/构建配置显隐都应跟着 SelectedProject 变。
                     vm.SelectedProject = vm.Projects[1];
                     window.UpdateLayout();
                     Assert.IsTrue(Descendants(window).OfType<TextBlock>()
-                            .Any(t => t.Text.Contains("Git Repository")),
+                            .Any(t => t.Text.Contains("Git 仓库")),
                         "GitOnly 工程应显示仓库类型徽标。");
 
                     var buildConfigPanel = Descendants(window).OfType<StackPanel>()
                         .FirstOrDefault(sp => sp.Children.OfType<TextBlock>()
-                            .Any(tb => tb.Text == "Build Configuration:"));
-                    Assert.IsNotNull(buildConfigPanel, "General 模板里应有『Build Configuration』区块。");
+                            .Any(tb => tb.Text == "构建配置："));
+                    Assert.IsNotNull(buildConfigPanel, "General 模板里应有『构建配置』区块。");
                     Assert.AreEqual(Visibility.Collapsed, buildConfigPanel!.Visibility,
                         "GitOnly 工程没有编译配置，该区块必须折叠。");
 
@@ -1158,7 +1158,7 @@ public class CoverageUiTests
                 Assert.AreEqual(0, vm.Entries.Count, "历史文件不存在时 Entries 应为空。");
 
                 var emptyState = Descendants(window).OfType<TextBlock>()
-                    .FirstOrDefault(t => t.Text.StartsWith("No run history yet", StringComparison.Ordinal));
+                    .FirstOrDefault(t => t.Text.StartsWith("暂无运行历史", StringComparison.Ordinal));
                 Assert.IsNotNull(emptyState, "空历史应渲染引导文案。");
                 Assert.AreEqual(Visibility.Visible, emptyState!.Visibility,
                     "Entries.Count=0 时空状态文案应可见（DataTrigger 生效）。");
@@ -1167,7 +1167,7 @@ public class CoverageUiTests
                     .FirstOrDefault(lv => ReferenceEquals(lv.ItemsSource, vm.Entries));
                 Assert.IsNotNull(list, "历史列表应绑定 ViewModel.Entries。");
                 Assert.AreEqual(0, list!.Items.Count, "空历史时列表应为 0 行。");
-                Assert.AreEqual("Run History", window.Title, "未注入标题时使用 XAML 里的默认标题。");
+                Assert.AreEqual("运行历史", window.Title, "未注入标题时使用 XAML 里的默认标题。");
             }
             finally
             {
@@ -1222,7 +1222,7 @@ public class CoverageUiTests
                         "最新记录应排在最前（Append 用 Insert(0, …)，所以后追加的 Git Pull 在第 0 行）。");
 
                     var emptyState = Descendants(window).OfType<TextBlock>()
-                        .FirstOrDefault(t => t.Text.StartsWith("No run history yet", StringComparison.Ordinal));
+                        .FirstOrDefault(t => t.Text.StartsWith("暂无运行历史", StringComparison.Ordinal));
                     Assert.IsNotNull(emptyState, "空状态文案应始终存在于模板里（靠触发器切换可见性）。");
                     Assert.AreEqual(Visibility.Collapsed, emptyState!.Visibility,
                         "有历史时空状态文案应收起。");
@@ -1233,8 +1233,8 @@ public class CoverageUiTests
                     Assert.AreEqual(2, list!.Items.Count, "ListView 应渲染 2 行历史记录。");
 
                     Assert.IsTrue(Descendants(window).OfType<TextBlock>()
-                            .Any(t => t.Text == "(2 entries)"),
-                        "表头计数应通过 Entries.Count 绑定显示为 (2 entries)。");
+                            .Any(t => t.Text == "（2 条记录）"),
+                        "表头计数应通过 Entries.Count 绑定显示为 （2 条记录）。");
                 }
                 finally
                 {
