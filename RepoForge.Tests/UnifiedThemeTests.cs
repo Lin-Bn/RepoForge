@@ -206,6 +206,11 @@ public class UnifiedThemeTests
                 Assert.AreEqual(settingsCenter, syncCenter, 1.5,
                     $"同步/设置文字中心应在同一水平线：sync={syncCenter:F2}, settings={settingsCenter:F2}");
 
+                var iconButton = Descendants(window).OfType<RepoForge.Controls.IconTextButton>().FirstOrDefault();
+                Assert.IsNotNull(iconButton, "主窗口应使用公共 IconTextButton。");
+                Assert.IsNotNull(iconButton!.Template.FindName("Glyph", iconButton),
+                    "IconTextButton 应使用 Themes/Controls.xaml 的公共图标+文字模板。");
+
                 window.SyncButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Assert.IsTrue(window.SyncButton.ContextMenu?.IsOpen == true,
                     "同步按钮应打开 Fluent ContextMenu（Git Pull / Fetch）。");
