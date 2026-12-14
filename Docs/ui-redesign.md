@@ -100,7 +100,7 @@
 - 可拖动分隔条统一为 `AppSplitterStyle`：透明命中区 + 1px 细线，悬停变蓝并显示 SizeWE/SizeNS 光标，替代原先的灰色粗条。
 - ComboBox 选择区与下拉项统一 12px 字号、28px 行高、13px 左内边距；下拉浮层与选择框同宽，文本位置一致。
 - Menu/MenuItem 改为自定义圆角浮层（白底、阴影、悬停/展开底色）；右侧菜单按弹层宽度自动右对齐，避免超出窗口。
-- 顶栏 Run/Stop/Sync/Settings 统一 30px 高、14px 固定图标位 + 5px 间距，文字起点对齐；Stop 改为实心红色方块，Sync 改为自绘 16×16 双箭头 Path（避免 MDL2 字形大小/基线不一致），Run 下拉与更多菜单改为 MDL2 箭头/省略号图标。
+- 顶栏 Run/Stop/Sync/Settings 统一 30px 高、14px 固定图标位 + 5px 间距，文字起点对齐；Stop 改为实心红色方块，Sync 改为自绘 16×16 双箭头 Path（避免 MDL2 字形大小/基线不一致），并改为 Button + 自定义 ContextMenu，彻底避开 Menu 的垂直偏移；Run 下拉与更多菜单改为 MDL2 箭头/省略号图标。
 
 ## 4. 代码落点
 
