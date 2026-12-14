@@ -39,6 +39,13 @@
     <SolidColorBrush x:Key="CloseHoverBrush" Color="#E81123"/>
     <SolidColorBrush x:Key="CloseHoverForegroundBrush" Color="#FFFFFF"/>
 
+    <!-- 原生 chrome（滚动条/分隔线）：三套字典必须同键，避免深色下退回 WPF 默认亮色（#F0F0F0/#CDCDCD）。 -->
+    <SolidColorBrush x:Key="ScrollBarTrackBrush" Color="#F1F3F5"/>
+    <SolidColorBrush x:Key="ScrollBarThumbBrush" Color="#C4CBD5"/>
+    <SolidColorBrush x:Key="ScrollBarThumbHoverBrush" Color="#9AA6B5"/>
+    <SolidColorBrush x:Key="ScrollBarThumbPressedBrush" Color="#7A8797"/>
+    <SolidColorBrush x:Key="SeparatorBrush" Color="#E0E4EA"/>
+
     <Color x:Key="InfoColor">#1976D2</Color>
 
     <FontFamily x:Key="AppFontFamily">Segoe UI Variable Text, Segoe UI</FontFamily>

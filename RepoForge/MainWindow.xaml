@@ -463,6 +463,7 @@
                           ItemsSource="{Binding ProjectsView}"
                           SelectedItem="{Binding SelectedProject}"
                           SelectionMode="Single"
+                          Focusable="True"
                           BorderThickness="0,0,1,0"
                           BorderBrush="{DynamicResource BorderBrush}"
                           ScrollViewer.HorizontalScrollBarVisibility="Disabled"
@@ -1383,7 +1384,8 @@
                     BorderThickness="1,0,0,0"
                     Visibility="{Binding IsProjectInspectorOpen, Converter={StaticResource BoolToVisibility}}">
                 <Grid>
-                    <views:ProjectInspectorEditorView DataContext="{Binding InspectorEditor}"/>
+                    <views:ProjectInspectorEditorView x:Name="InspectorEditorView"
+                                                      DataContext="{Binding InspectorEditor}"/>
                     <Button Content="&#xE711;" FontFamily="{StaticResource IconFontFamily}"
                             HorizontalAlignment="Right" VerticalAlignment="Top"
                             Margin="0,6,8,0" Padding="4,0"

@@ -1,5 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
 using RepoForge.ViewModels;
 
 namespace RepoForge.Views;
@@ -33,6 +35,47 @@ public partial class ProjectInspectorEditorView : UserControl
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
         => UpdateEmptyState(e.NewValue);
+
+    /// <summary>
+    /// 把真实键盘焦点交给编辑器（不是只设 <see cref="FocusManager"/> 逻辑焦点）：
+    /// 优先落在首个编辑分区（依赖）的页签头，该页签无法聚焦时退回到分区内第一个
+    /// 可聚焦输入控件。宿主应在可见性绑定与布局完成后调用（见 MainWindow）。
+    /// </summary>
+    /// <returns>键盘焦点是否确实落在本编辑器内部。</returns>
+    public bool FocusFirstControl()
+    {
+        // 折叠/未挂进可视化树时不设焦点：Keyboard.Focus 会失败，甚至把焦点留在旧位置。
+        if (!IsLoaded || PresentationSource.FromVisual(this) is null) return false;
+        UpdateLayout();
+        if (!IsVisible) return false;
+
+        if (Keyboard.Focus(DependenciesTab) == DependenciesTab && IsKeyboardFocusWithin)
+            return true;
+
+        var fallback = FindFirstFocusable(EditorRoot);
+        if (fallback == null) return false;
+
+        Keyboard.Focus(fallback);
+        return IsKeyboardFocusWithin;
+    }
+
+    /// <summary>按可视化树顺序找第一个能接收键盘焦点的真实控件（跳过装饰元素与折叠分支）。</summary>
+    private static IInputElement? FindFirstFocusable(DependencyObject root)
+    {
+        if (root is Control { Focusable: true, IsVisible: true, IsEnabled: true, IsTabStop: true } control)
+            return control;
+
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+        {
+            var child = VisualTreeHelper.GetChild(root, index);
+            if (child is not UIElement { IsVisible: true, IsEnabled: true }) continue;
+
+            var found = FindFirstFocusable(child);
+            if (found != null) return found;
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// 只接受 <see cref="ProjectInspectorViewModel"/>：null 或其他类型都显示空态，

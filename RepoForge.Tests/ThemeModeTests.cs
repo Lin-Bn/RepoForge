@@ -3,7 +3,9 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using RepoForge.Models;
 using RepoForge.Plugins;
 using RepoForge.Services;
@@ -46,6 +48,8 @@ public class ThemeModeTests
         "InfoBrush", "InfoDeepBrush", "InfoSoftBrush", "SelectionFillBrush",
         "VersionPurpleBrush", "VersionPurpleDeepBrush", "VersionPurpleSoftBrush",
         "CloseHoverBrush", "CloseHoverForegroundBrush",
+        "ScrollBarTrackBrush", "ScrollBarThumbBrush", "ScrollBarThumbHoverBrush",
+        "ScrollBarThumbPressedBrush", "SeparatorBrush",
         "InfoColor",
         "AppFontFamily", "IconFontFamily", "MonospaceFontFamily",
         "CardCornerRadius", "ControlCornerRadius"
@@ -92,7 +96,7 @@ public class ThemeModeTests
         ?? throw new AssertFailedException($"{description} 应为 SolidColorBrush。");
 
     /// <summary>WCAG 2.x 相对亮度对比度。</summary>
-    private static double ContrastRatio(Color foreground, Color background)
+    private static double RelativeLuminance(Color color)
     {
         static double Channel(byte value)
         {
@@ -100,11 +104,13 @@ public class ThemeModeTests
             return c <= 0.03928 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
         }
 
-        static double Luminance(Color color) =>
-            0.2126 * Channel(color.R) + 0.7152 * Channel(color.G) + 0.0722 * Channel(color.B);
+        return 0.2126 * Channel(color.R) + 0.7152 * Channel(color.G) + 0.0722 * Channel(color.B);
+    }
 
-        var a = Luminance(foreground);
-        var b = Luminance(background);
+    private static double ContrastRatio(Color foreground, Color background)
+    {
+        var a = RelativeLuminance(foreground);
+        var b = RelativeLuminance(background);
         return (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
     }
 
@@ -125,6 +131,54 @@ public class ThemeModeTests
         window.ShowActivated = false;
         window.Show();
         window.UpdateLayout();
+    }
+
+    /// <summary>把 DIP 矩形换算成位图内可扫描的整数区域（向外取整，可选 1px 容差）。</summary>
+    private static Int32Rect ToPixelRect(
+        Point origin, double width, double height, int bitmapWidth, int bitmapHeight, int padding = 0)
+    {
+        var left = Math.Max(0, (int)Math.Floor(origin.X) - padding);
+        var top = Math.Max(0, (int)Math.Floor(origin.Y) - padding);
+        var right = Math.Min(bitmapWidth, (int)Math.Ceiling(origin.X + width) + padding);
+        var bottom = Math.Min(bitmapHeight, (int)Math.Ceiling(origin.Y + height) + padding);
+        return new Int32Rect(left, top, Math.Max(0, right - left), Math.Max(0, bottom - top));
+    }
+
+    /// <summary>统计区域里“三通道都 ≥ 阈值”的像素：用于抓 WPF 默认亮色 chrome（#F0F0F0/#CDCDCD）。</summary>
+    private static int CountBrightPixels(byte[] pixels, int stride, Int32Rect area, int threshold)
+    {
+        var count = 0;
+        for (var y = area.Y; y < area.Y + area.Height; y++)
+        {
+            for (var x = area.X; x < area.X + area.Width; x++)
+            {
+                var index = y * stride + x * 4; // Pbgra32: B,G,R,A
+                if (pixels[index + 3] < 0x80) continue;
+                if (pixels[index] >= threshold && pixels[index + 1] >= threshold && pixels[index + 2] >= threshold)
+                    count++;
+            }
+        }
+
+        return count;
+    }
+
+    /// <summary>统计区域里与指定颜色（各通道 ±tolerance）一致的像素数。</summary>
+    private static int CountPixelsNearColor(byte[] pixels, int stride, Int32Rect area, Color color, int tolerance)
+    {
+        var count = 0;
+        for (var y = area.Y; y < area.Y + area.Height; y++)
+        {
+            for (var x = area.X; x < area.X + area.Width; x++)
+            {
+                var index = y * stride + x * 4;
+                if (Math.Abs(pixels[index] - color.B) <= tolerance
+                    && Math.Abs(pixels[index + 1] - color.G) <= tolerance
+                    && Math.Abs(pixels[index + 2] - color.R) <= tolerance)
+                    count++;
+            }
+        }
+
+        return count;
     }
 
     private static string RepoRoot()
@@ -301,6 +355,211 @@ public class ThemeModeTests
                 Assert.IsTrue(ratio >= 4.5,
                     $"高对比度 {foreground} 对 {background} 的 WCAG 对比度为 {ratio:F2}:1，低于 4.5:1。");
             }
+        });
+    }
+
+    // ── 2b. 原生 chrome：滚动条 / 分隔线 ───────────────────────────────────
+
+    /// <summary>WPF 默认 ScrollBar 轨道 / Thumb / Separator 的亮色（审计实测值）。</summary>
+    private static readonly Color[] DefaultLightChrome =
+    [
+        Color.FromRgb(0xF0, 0xF0, 0xF0),
+        Color.FromRgb(0xCD, 0xCD, 0xCD)
+    ];
+
+    private static readonly string[] ChromeKeys =
+    [
+        "ScrollBarTrackBrush", "ScrollBarThumbBrush", "ScrollBarThumbHoverBrush",
+        "ScrollBarThumbPressedBrush", "SeparatorBrush"
+    ];
+
+    [TestMethod]
+    public void ModeDictionaries_ScrollChrome_AvoidDefaultLightColors()
+    {
+        RunOnSta(() =>
+        {
+            foreach (var (file, dictionary) in new[]
+                     {
+                         ("Tokens.Dark.xaml", LoadTokens("Tokens.Dark.xaml")),
+                         ("Tokens.HighContrast.xaml", LoadTokens("Tokens.HighContrast.xaml"))
+                     })
+            {
+                foreach (var key in ChromeKeys)
+                {
+                    var color = ColorOf(dictionary, key);
+                    Assert.AreEqual(255, color.A, $"{file} 的 {key} 必须是不透明画刷。");
+                    CollectionAssert.DoesNotContain(DefaultLightChrome, color,
+                        $"{file} 的 {key} 仍是 WPF 默认亮色 " +
+                        $"#{color.R:X2}{color.G:X2}{color.B:X2}，深色下会形成亮块。");
+                }
+            }
+
+            // 深色下滚动条/分隔线必须真的“暗”（深色背景亮度约 0.01，白字约 0.93）。
+            var dark = LoadTokens("Tokens.Dark.xaml");
+            foreach (var key in ChromeKeys)
+            {
+                var luminance = RelativeLuminance(ColorOf(dark, key));
+                Assert.IsTrue(luminance < 0.3,
+                    $"深色主题的 {key} 相对亮度为 {luminance:F3}，对深色底来说过亮。");
+            }
+
+            // 浅色同样改走 token；不能继续复用系统 #CDCDCD。
+            var light = LoadTokens("Tokens.Light.xaml");
+            foreach (var key in ChromeKeys)
+                CollectionAssert.DoesNotContain(DefaultLightChrome, ColorOf(light, key),
+                    $"浅色主题的 {key} 也不应直接等于系统默认亮色。");
+        });
+    }
+
+    /// <summary>
+    /// 真实控件渲染回归：深色下真实 <see cref="ScrollViewer"/> + <see cref="ListView"/> 的右缘滚动条
+    /// 与 <see cref="Separator"/> 分隔线，不得再出现 WPF 默认的 #F0F0F0/#CDCDCD 亮块。
+    /// </summary>
+    [TestMethod]
+    public void DarkThemedScrollBarsAndSeparator_RenderWithoutDefaultLightChrome()
+    {
+        RunOnSta(() =>
+        {
+            _ = new Window(); // 首次解析 pack:// 需要 WPF 初始化（测试宿主没有 Application）。
+
+            var tallContent = new StackPanel();
+            for (var i = 1; i <= 80; i++)
+                tallContent.Children.Add(new TextBlock
+                {
+                    Text = $"滚动内容 {i:000}",
+                    Margin = new Thickness(0, 2, 0, 2)
+                });
+
+            var scrollViewer = new ScrollViewer
+            {
+                Width = 200,
+                Height = 200,
+                Margin = new Thickness(12),
+                VerticalScrollBarVisibility = ScrollBarVisibility.Visible,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                Content = tallContent
+            };
+
+            var listView = new ListView
+            {
+                Width = 200,
+                Height = 200,
+                Margin = new Thickness(12),
+                ItemsSource = Enumerable.Range(1, 120).Select(i => $"列表行 {i:000}").ToArray()
+            };
+            ScrollViewer.SetVerticalScrollBarVisibility(listView, ScrollBarVisibility.Visible);
+            ScrollViewer.SetHorizontalScrollBarVisibility(listView, ScrollBarVisibility.Disabled);
+
+            var separator = new Separator { Margin = new Thickness(0, 6, 0, 6) };
+            var panels = new StackPanel { Orientation = Orientation.Horizontal };
+            panels.Children.Add(scrollViewer);
+            panels.Children.Add(listView);
+            var root = new StackPanel { Children = { separator, panels } };
+            root.SetResourceReference(Panel.BackgroundProperty, "AppBackgroundBrush");
+
+            var window = new Window
+            {
+                Width = 480,
+                Height = 280,
+                WindowStyle = WindowStyle.None,
+                ResizeMode = ResizeMode.NoResize,
+                ShowActivated = false,
+                UseLayoutRounding = true,
+                Content = root,
+                Resources = new ResourceDictionary
+                {
+                    MergedDictionaries =
+                    {
+                        new ResourceDictionary
+                        {
+                            Source = new Uri("pack://application:,,,/RepoForge;component/Themes/AppTheme.xaml")
+                        }
+                    }
+                }
+            };
+            window.SetResourceReference(Window.BackgroundProperty, "AppBackgroundBrush");
+            window.SetResourceReference(Window.ForegroundProperty, "TextPrimaryBrush");
+
+            try
+            {
+                ShowAndLayout(window);
+
+                var dark = LoadTokens("Tokens.Dark.xaml");
+                var service = new ThemeService();
+                Assert.IsTrue(service.Apply(ThemeMode.Dark, [window]), service.LastError);
+                window.UpdateLayout();
+
+                var scrollBars = Descendants(window).OfType<ScrollBar>()
+                    .Where(bar => bar.IsVisible && bar.Orientation == Orientation.Vertical)
+                    .ToArray();
+                Assert.AreEqual(2, scrollBars.Length,
+                    "真实 ScrollViewer 与 ListView 都应显示纵向滚动条，供右缘像素扫描。");
+
+                // 模板/样式契约：真实滚动条已解析到深色 token，而不是系统默认画刷。
+                var darkTrack = ColorOf(dark, "ScrollBarTrackBrush");
+                var darkThumb = ColorOf(dark, "ScrollBarThumbBrush");
+                foreach (var scrollBar in scrollBars)
+                {
+                    Assert.AreEqual(darkTrack,
+                        ColorOf(scrollBar.Background, "ScrollBar.Background"),
+                        "滚动条轨道应使用 ScrollBarTrackBrush。");
+                    var thumb = Descendants(scrollBar).OfType<Thumb>().Single();
+                    var thumbBorder = thumb.Template.FindName("ThumbBorder", thumb) as Border;
+                    Assert.IsNotNull(thumbBorder,
+                        "滚动条滑块应使用 AppTheme 的简洁 Thumb 模板（而不是系统 3D 滑块）。");
+                    Assert.AreEqual(darkThumb,
+                        ColorOf(thumbBorder!.Background, "Thumb.Background"),
+                        "滚动条滑块应使用 ScrollBarThumbBrush。");
+                    Assert.IsTrue(thumb.ActualHeight > 0 && thumb.ActualHeight < scrollBar.ActualHeight,
+                        $"滑块高度 {thumb.ActualHeight:F1} 应在 (0, {scrollBar.ActualHeight:F1}) 之间，" +
+                        "证明 Track 已按真实滚动范围布局（模板方向/绑定正确）。");
+                }
+
+                var darkSeparator = ColorOf(dark, "SeparatorBrush");
+                Assert.AreEqual(darkSeparator,
+                    ColorOf(separator.Background, "Separator.Background"),
+                    "Separator 应使用 SeparatorBrush，而不是系统 ControlDark。");
+
+                // 渲染真实窗口并扫描滚动条右缘 + 分隔线区域。
+                var width = (int)Math.Ceiling(window.ActualWidth);
+                var height = (int)Math.Ceiling(window.ActualHeight);
+                var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+                bitmap.Render(window);
+                var stride = width * 4;
+                var pixels = new byte[stride * height];
+                bitmap.CopyPixels(pixels, stride, 0);
+
+                foreach (var scrollBar in scrollBars)
+                {
+                    var origin = scrollBar.TranslatePoint(new Point(0, 0), window);
+                    var area = ToPixelRect(origin, scrollBar.ActualWidth, scrollBar.ActualHeight, width, height);
+                    Assert.IsTrue(area.Width > 0 && area.Height > 0,
+                        "滚动条区域在渲染位图里应有正尺寸。");
+
+                    var bright = CountBrightPixels(pixels, stride, area, 0xC0);
+                    Assert.AreEqual(0, bright,
+                        $"深色滚动条区域 ({area.X},{area.Y} {area.Width}×{area.Height}) 仍有 {bright} 个亮像素" +
+                        "（WPF 默认 #F0F0F0/#CDCDCD 亮块未清除）。");
+                    foreach (var legacy in DefaultLightChrome)
+                    {
+                        var legacyPixels = CountPixelsNearColor(pixels, stride, area, legacy, tolerance: 6);
+                        Assert.AreEqual(0, legacyPixels,
+                            $"深色滚动条区域仍出现默认亮色 #{legacy.R:X2}{legacy.G:X2}{legacy.B:X2}" +
+                            $"（匹配像素 {legacyPixels} 个）。");
+                    }
+                }
+
+                var separatorOrigin = separator.TranslatePoint(new Point(0, 0), window);
+                var separatorArea = ToPixelRect(
+                    separatorOrigin, separator.ActualWidth, separator.ActualHeight,
+                    width, height, padding: 1);
+                Assert.AreEqual(0, CountBrightPixels(pixels, stride, separatorArea, 0xC0),
+                    "分隔线区域仍有亮像素（应使用深色 SeparatorBrush）。");
+                var separatorPixels = CountPixelsNearColor(pixels, stride, separatorArea, darkSeparator, tolerance: 2);
+                Assert.IsTrue(separatorPixels > 100,
+                    $"分隔线应被真实渲染成深色线（匹配 SeparatorBrush 的像素只有 {separatorPixels} 个）。");
+            }
+            finally { window.Close(); }
         });
     }
 

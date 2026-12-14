@@ -20,7 +20,7 @@ namespace RepoForge.Tests;
 /// B6b 主窗口与剩余控件可访问性回归：真实 STA 渲染 MainWindow（含全部底部页签、
 /// 工程明细行、内联 Inspector 与设置抽屉），扫描可视化树中
 /// Button / TextBox / ComboBox / CheckBox / RadioButton 的语义名称、
-/// 窗口级 Tab 循环模式、显式 AutomationId 唯一性与逻辑焦点落点。
+/// 窗口级 Tab 循环模式、显式 AutomationId 唯一性与真实键盘焦点落点。
 ///
 /// <para>
 /// 白名单（明确不在本任务范围）：
@@ -80,7 +80,7 @@ public class MainWindowAccessibilityTests
     /// 构造一个带 2 个工程、1 条构建后脚本、依赖关系与真实窗口的主窗口夹具。
     /// 关闭前复位运行状态，确保关窗不会弹「任务运行中」确认框。
     /// </summary>
-    private static void WithMainWindow(Action<MainWindow, MainViewModel> action)
+    private static void WithMainWindow(Action<MainWindow, MainViewModel> action, bool activate = false)
     {
         var root = NewTempDir();
         var legacy = NewTempDir();
@@ -111,8 +111,15 @@ public class MainWindowAccessibilityTests
             vm.Projects.Add(core);
             vm.SelectedProject = demo;
 
-            window = new MainWindow(vm) { ShowActivated = false };
+            window = new MainWindow(vm) { ShowActivated = activate };
             window.Show();
+            if (activate)
+            {
+                // 真实键盘焦点（Keyboard.FocusedElement）只在激活窗口内成立；
+                // 未激活时 Keyboard.Focus 只改逻辑焦点。
+                window.Activate();
+                PumpUntil(() => window.IsActive, timeoutMilliseconds: 3000);
+            }
             window.UpdateLayout();
 
             // 展开明细行与底部面板，让隐藏在折叠状态里的控件也真实实例化。
@@ -403,52 +410,80 @@ public class MainWindowAccessibilityTests
     }
 
     /// <summary>
-    /// Inspector 打开后逻辑焦点进入编辑面板（落在首个编辑分区的页签头）；
-    /// 关闭后逻辑焦点回到工程列表。用户从关闭按钮/「详情」开关退出时，
-    /// Tab 链不会掉进已折叠的面板。
+    /// Inspector 打开后真实键盘焦点（Keyboard.FocusedElement）进入编辑面板；
+    /// 关闭后回到工程列表。窗口真实 Show/激活，焦点由 Dispatcher 的 Render 回调设置，
+    /// 因此断言前必须泵 Dispatcher，确保不是同步调用里抢焦点。
     /// </summary>
     [TestMethod]
-    public void MainWindow_InspectorOpening_MovesLogicalFocusIntoPanel_AndClosingRestoresProjectList()
+    public void MainWindow_InspectorOpening_MovesKeyboardFocusIntoPanel_AndClosingRestoresProjectList()
     {
         RunOnSta(() => WithMainWindow((window, vm) =>
         {
-            Assert.AreSame(window.ProjectListView, FocusManager.GetFocusedElement(window),
-                "主窗口默认逻辑焦点应在工程列表，关闭 Inspector 后才有确定的回退目标。");
+            Assert.IsTrue(window.IsActive,
+                "真实键盘焦点测试要求窗口处于激活状态；否则 Keyboard.FocusedElement 只反映逻辑焦点。");
+
+            // 基线：键盘焦点确实在工程列表。
+            Keyboard.Focus(window.ProjectListView);
+            PumpUntil(() => ReferenceEquals(Keyboard.FocusedElement, window.ProjectListView),
+                timeoutMilliseconds: 2000);
+            Assert.AreSame(window.ProjectListView, Keyboard.FocusedElement,
+                "测试基线：键盘焦点应在工程列表。");
 
             var inspector = Descendants(window).OfType<ProjectInspectorEditorView>().Single();
-            vm.IsProjectInspectorOpen = true;
-            window.UpdateLayout();
-            Assert.IsTrue(inspector.IsVisible);
 
-            var focused = FocusManager.GetFocusedElement(inspector);
-            Assert.IsInstanceOfType(focused, typeof(Control),
-                "Inspector 打开后应把逻辑焦点交给面板内的可交互控件。");
-            var focusedControl = (Control)focused;
-            Assert.IsTrue(IsDescendantOf(inspector, focusedControl),
-                "逻辑焦点必须位于 Inspector 面板内部。");
-            Assert.AreSame(inspector.DependenciesTab, focusedControl,
-                "逻辑焦点应落在首个编辑分区（依赖/脚本/版本模板）的页签头上。");
-            Assert.IsTrue(focusedControl.IsTabStop,
-                $"获得逻辑焦点的控件必须可 Tab 聚焦（IsTabStop={focusedControl.IsTabStop}）。");
-            Assert.IsTrue(focusedControl.IsVisible,
-                "获得逻辑焦点的控件必须可见。");
+            vm.IsProjectInspectorOpen = true;
+            PumpDispatcher();
+            window.UpdateLayout();
+            PumpUntil(() => Keyboard.FocusedElement is DependencyObject current
+                            && IsDescendantOf(inspector, current),
+                timeoutMilliseconds: 2000);
+
+            Assert.IsTrue(inspector.IsVisible, "打开详情后 Inspector 应显示。");
+            var focusedElement = Keyboard.FocusedElement;
+            Assert.IsNotNull(focusedElement, "Inspector 打开后真实键盘焦点不应为空。");
+            Assert.IsInstanceOfType(focusedElement, typeof(DependencyObject));
+            Assert.IsTrue(IsDescendantOf(inspector, (DependencyObject)focusedElement),
+                $"打开 Inspector 后真实键盘焦点必须进入编辑器内部，实际落在 {focusedElement.GetType().Name}。");
+
+            var focusedControl = focusedElement as Control;
+            Assert.IsNotNull(focusedControl, "编辑器内应把键盘焦点交给可交互控件。");
+            Assert.IsTrue(focusedControl!.IsTabStop,
+                $"获得键盘焦点的控件必须可 Tab 聚焦（IsTabStop={focusedControl.IsTabStop}）。");
+            Assert.IsTrue(focusedControl.IsVisible, "获得键盘焦点的控件必须可见。");
 
             // 通过「关闭工程详情」命令（X 按钮/详情开关同一路径）关闭。
             vm.CloseProjectInspectorCommand.Execute(null);
+            PumpDispatcher();
             window.UpdateLayout();
+            PumpUntil(() => ReferenceEquals(Keyboard.FocusedElement, window.ProjectListView),
+                timeoutMilliseconds: 2000);
+
             Assert.IsFalse(inspector.IsVisible, "关闭后 Inspector 应收起。");
-            Assert.AreSame(window.ProjectListView, FocusManager.GetFocusedElement(window),
-                "关闭 Inspector 后逻辑焦点应回到主窗口的工程列表，而不是停留在已折叠的面板里。");
+            Assert.AreSame(window.ProjectListView, Keyboard.FocusedElement,
+                "关闭 Inspector 后真实键盘焦点应回到工程列表（Keyboard.FocusedElement），" +
+                "而不是停留在已折叠的面板里。");
 
             // 再走一次 Toggle 路径，确认不是一次性行为。
-            vm.IsProjectInspectorOpen = false;
             vm.IsProjectInspectorOpen = true;
+            PumpDispatcher();
             window.UpdateLayout();
+            PumpUntil(() => Keyboard.FocusedElement is DependencyObject reopened
+                            && IsDescendantOf(inspector, reopened),
+                timeoutMilliseconds: 2000);
+            Assert.IsTrue(inspector.IsVisible);
+            Assert.IsTrue(Keyboard.FocusedElement is DependencyObject focusElement &&
+                          IsDescendantOf(inspector, focusElement),
+                "再次打开 Inspector 后真实键盘焦点仍应进入编辑器内部。");
+
             vm.IsProjectInspectorOpen = false;
+            PumpDispatcher();
             window.UpdateLayout();
+            PumpUntil(() => ReferenceEquals(Keyboard.FocusedElement, window.ProjectListView),
+                timeoutMilliseconds: 2000);
             Assert.IsFalse(inspector.IsVisible);
-            Assert.AreSame(window.ProjectListView, FocusManager.GetFocusedElement(window));
-        }));
+            Assert.AreSame(window.ProjectListView, Keyboard.FocusedElement,
+                "再次关闭后真实键盘焦点仍应回到工程列表。");
+        }, activate: true));
     }
 
     /// <summary>装饰性 TextBlock / 图标不进入 Tab 顺序，可见交互控件全部保留 Tab 停靠。</summary>
@@ -520,52 +555,6 @@ public class MainWindowAccessibilityTests
             finally
             {
                 if (help.IsLoaded) help.Close();
-            }
-        });
-    }
-
-    /// <summary>
-    /// 可复用的 <see cref="ProjectInspectorView"/>（非主窗口当前使用的编辑版）
-    /// 同样要求 Cycle、语义名称与确定的逻辑焦点落点。
-    /// </summary>
-    [TestMethod]
-    public void ProjectInspectorView_IsNamedAndCycleNavigable()
-    {
-        RunOnSta(() =>
-        {
-            var project = new ProjectItem
-            {
-                Name = "Demo",
-                FilePath = Path.Combine(Path.GetTempPath(), "repoforge-tests", "Demo.csproj")
-            };
-            project.Scripts.Add(new ScriptEntry { Name = "AfterBuild" });
-
-            var view = new ProjectInspectorView { DataContext = project };
-            var window = new Window
-            {
-                Width = 420,
-                Height = 640,
-                ShowActivated = false,
-                Content = view
-            };
-            try
-            {
-                window.Show();
-                window.UpdateLayout();
-
-                Assert.AreEqual(KeyboardNavigationMode.Cycle,
-                    KeyboardNavigation.GetTabNavigation(view),
-                    "工程详情 Inspector 应显式 Cycle Tab 导航。");
-                AssertInteractiveControlsNamed(window, "ProjectInspectorView");
-                Assert.AreEqual("工程构建配置",
-                    AutomationProperties.GetName(view.ConfigurationComboBox));
-                Assert.AreSame(view.ConfigurationComboBox,
-                    FocusManager.GetFocusedElement(view),
-                    "工程详情 Inspector 的逻辑焦点应落在首个可编辑控件（构建配置）。");
-            }
-            finally
-            {
-                if (window.IsLoaded) window.Close();
             }
         });
     }

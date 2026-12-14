@@ -1,7 +1,10 @@
 using System.Globalization;
 using System.IO;
+using System.Text;
 using System.Threading;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -22,10 +25,12 @@ namespace RepoForge.Tests;
 ///   <item>渲染：窗口尺寸固定，<see cref="RenderTargetBitmap"/> 固定 96 DPI / Pbgra32；
 ///         文本用 Ideal 排版 + 无 hinting 的灰度抗锯齿，避免显示器 DPI / ClearType 设置影响像素；
 ///         渲染前禁用命中测试并清除键盘焦点，避免鼠标悬停色 / 焦点框 / TextBox 插入符闪烁造成抖动；</item>
-///   <item>数据：固定工程名/脚本/依赖；工程文件写在 <c>%TEMP%\repoforge-golden\&lt;场景&gt;</c> 固定结构里
-///         （真实存在，才能渲染普通「可构建」工程而非 Git-only 状态），脚本路径用固定假路径
-///         <c>C:\RepoForgeGolden\...</c>；运行历史用固定日期；每次运行前清空工作区，
-///         不读写真实 <c>%LocalAppData%\RepoForge</c>、不含 GUID / 当前时间 / 真实用户数据；</item>
+///   <item>数据：固定工程名/脚本/依赖；工程文件写在固定根 <c>C:\RepoForgeGolden</c> 下
+///         （真实存在，才能渲染普通「可构建」工程而非 Git-only 状态），
+///         工程展示路径因此固定为 <c>C:\RepoForgeGolden\projects\&lt;工程&gt;\&lt;工程&gt;.csproj</c>，
+///         不含 <see cref="Environment.UserName"/> / <c>%TEMP%</c>，同一台机器上的不同用户可复用同一份基线；
+///         运行历史用固定日期；每次运行前清空固定根，不写真实 <c>%LocalAppData%\RepoForge</c>、
+///         不含 GUID / 当前时间 / 真实用户数据；渲染前还会扫描可见文本，出现用户名或 %TEMP% 路径即失败；</item>
 ///   <item>判定：逐像素比较（允许 ±<see cref="ChannelTolerance"/>/通道的编码/抗锯齿舍入噪声），
 ///         差异像素比例必须 ≤ <see cref="DiffRatioThreshold"/>（0.5%），且单通道最大差异必须
 ///         ≤ <see cref="MaxChannelDelta"/>（用于抓住「只改一个像素/一小块颜色」的局部篡改）；</item>
@@ -34,6 +39,7 @@ namespace RepoForge.Tests;
 /// </list>
 /// <para>
 /// 稳定性边界：基线与「生成它的机器 + Windows 字体版本」绑定。同机重复运行完全稳定；
+/// 同一台机器换 Windows 用户也能复用（展示路径固定、不含用户名/%TEMP% 等用户目录信息）；
 /// 换机器（字体光栅化/字体版本不同）会用更新命令重新生成基线，这是 golden 测试的固有代价。
 /// </para>
 /// </summary>
@@ -53,6 +59,16 @@ public class GoldenImageTests
 
     /// <summary>更新基线：设为 <c>1</c>（或 <c>true</c>）时把本次渲染写回源仓库基线目录。</summary>
     private const string UpdateEnvVar = "REPOFORGE_UPDATE_GOLDEN";
+
+    /// <summary>
+    /// 固定 golden 工作根。默认 Windows 安装对 <c>Authenticated Users</c> 授予 <c>C:\</c> 根目录
+    /// <c>CreateDirectories</c>，所以同一台机器上的任何用户都能创建/复用同一套数据与基线。
+    /// 工程展示路径就是这里的固定绝对路径，不含 <see cref="Environment.UserName"/> 或 <c>%TEMP%</c>；
+    /// Golden 测试只读写这个根，不碰真实用户目录。
+    /// </summary>
+    private const string GoldenRoot = @"C:\RepoForgeGolden";
+
+    private static string GoldenProjectsDirectory => Path.Combine(GoldenRoot, "projects");
 
     // 固定窗口尺寸（DIP；位图按 96 DPI 光栅化，像素尺寸相同）。
     private const int MainWindowWidth = 1200;
@@ -192,6 +208,9 @@ public class GoldenImageTests
                 Pump(window, DispatcherPriority.Render);
                 window.UpdateLayout();
 
+                // 基线要能跨用户复用：渲染出来的文本里不允许出现当前用户名或 %TEMP% 路径。
+                AssertRenderedTextIsEnvironmentIndependent(name, window);
+
                 Assert.AreEqual(width, window.ActualWidth, 0.5,
                     $"「{name}」窗口宽度未固定为 {width} DIP（实际 {window.ActualWidth:0.##}）。");
                 Assert.AreEqual(height, window.ActualHeight, 0.5,
@@ -210,6 +229,85 @@ public class GoldenImageTests
                 afterClose?.Invoke();
             }
         });
+    }
+
+    // ── 环境独立性断言 ──────────────────────────────────────────────────────
+
+    /// <summary>
+    /// 扫描窗口当前渲染出的全部可见文本（TextBlock / TextBox / AccessText / 字符串 Content 与窗口标题），
+    /// 断言不含生成机器的用户名或 <c>%TEMP%</c> 路径。否则换一个 Windows 用户重跑时基线必然对不上。
+    /// </summary>
+    private static void AssertRenderedTextIsEnvironmentIndependent(string scenario, Window window)
+    {
+        var renderedText = CollectRenderedText(window);
+
+        // 用户名用区分大小写匹配：路径里保留原始大小写，而 1~2 个字符的用户名几乎会误报普通文案，
+        // 那种情况由「固定展示路径契约」测试（路径字符串完全相等）来保证。
+        var userName = Environment.UserName?.Trim();
+        if (!string.IsNullOrEmpty(userName) && userName.Length >= 3 &&
+            renderedText.Contains(userName, StringComparison.Ordinal))
+        {
+            Assert.Fail(BuildEnvironmentLeakMessage(
+                scenario, renderedText, $"可见文本包含当前 Windows 用户名「{userName}」"));
+        }
+
+        var tempRoot = Path.GetTempPath()
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (!string.IsNullOrEmpty(tempRoot) &&
+            renderedText.Contains(tempRoot, StringComparison.OrdinalIgnoreCase))
+        {
+            Assert.Fail(BuildEnvironmentLeakMessage(
+                scenario, renderedText, $"可见文本包含 %TEMP% 路径「{tempRoot}」"));
+        }
+    }
+
+    private static string BuildEnvironmentLeakMessage(string scenario, string renderedText, string reason)
+    {
+        var excerpt = renderedText.Length <= 2000 ? renderedText : renderedText[..2000] + "…";
+        return $"""
+            Golden 场景「{scenario}」的渲染文本嵌入了生成机器的环境信息，基线无法跨用户复用。
+            原因：{reason}。
+            约束：Golden 测试的数据必须全部使用固定展示路径（{GoldenRoot}\...），
+            不允许把 %TEMP%（含 Windows 用户名）或 Environment.UserName 写进界面文本。
+            当前渲染文本：
+            {excerpt}
+            """;
+    }
+
+    private static string CollectRenderedText(Window window)
+    {
+        var builder = new StringBuilder();
+        if (!string.IsNullOrEmpty(window.Title)) builder.AppendLine(window.Title);
+        CollectRenderedText(window, builder);
+        return builder.ToString();
+    }
+
+    private static void CollectRenderedText(DependencyObject node, StringBuilder builder)
+    {
+        // 折叠/隐藏的内容没有画进位图，不算「基线里的可见文本」。
+        if (node is UIElement { Visibility: not Visibility.Visible }) return;
+
+        switch (node)
+        {
+            case TextBlock textBlock:
+                if (!string.IsNullOrEmpty(textBlock.Text)) builder.AppendLine(textBlock.Text);
+                foreach (Inline inline in textBlock.Inlines)
+                    if (inline is Run { Text: { Length: > 0 } runText }) builder.AppendLine(runText);
+                break;
+            case TextBox textBox:
+                if (!string.IsNullOrEmpty(textBox.Text)) builder.AppendLine(textBox.Text);
+                break;
+            case AccessText accessText:
+                if (!string.IsNullOrEmpty(accessText.Text)) builder.AppendLine(accessText.Text);
+                break;
+            case ContentControl { Content: string content }:
+                if (!string.IsNullOrEmpty(content)) builder.AppendLine(content);
+                break;
+        }
+
+        var childCount = VisualTreeHelper.GetChildrenCount(node);
+        for (var i = 0; i < childCount; i++)
+            CollectRenderedText(VisualTreeHelper.GetChild(node, i), builder);
     }
 
     // ── 基线对比 / 更新 ─────────────────────────────────────────────────────
@@ -330,11 +428,16 @@ public class GoldenImageTests
 
     // ── 确定性测试数据 ──────────────────────────────────────────────────────
 
-    /// <summary>固定的临时工作区根：%TEMP%\repoforge-golden\&lt;场景&gt;，每次运行前清空，不随机、不写真实用户目录。</summary>
+    /// <summary>
+    /// 固定的工作区根：<c>C:\RepoForgeGolden\work\&lt;场景&gt;</c>。每次运行前清空整个固定根，
+    /// 因此上一次运行（或崩溃）残留的工程/工作区文件不会影响本次像素；全程不写 %TEMP% 或真实用户目录。
+    /// 注意：C:\ 根目录对 Authenticated Users 默认授予 CreateDirectories，正常 Windows 安装上无需管理员权限；
+    /// 若权限策略破坏了该 ACL，会在准备阶段抛出带路径的异常，而不是悄悄生成机器相关基线。
+    /// </summary>
     private static string PrepareGoldenWorkspace(string scenario)
     {
-        var root = Path.Combine(Path.GetTempPath(), "repoforge-golden", scenario);
-        TryDeleteDirectory(root);
+        TryDeleteDirectory(GoldenRoot);
+        var root = Path.Combine(GoldenRoot, "work", scenario);
         Directory.CreateDirectory(root);
         return root;
     }
@@ -345,10 +448,17 @@ public class GoldenImageTests
         catch { /* 清理尽力而为：残留的临时目录不应遮住测试结论。 */ }
     }
 
-    /// <summary>在临时目录写一个真实存在的工程文件（让 ProjectItem.GitOnly=false，渲染普通「可构建」工程状态）。</summary>
-    private static string CreateProjectFile(string projectsDirectory, string name)
+    /// <summary>
+    /// 在固定根下写一个真实存在的工程文件并返回它的固定展示路径。
+    /// <para>
+    /// <see cref="ProjectItem.FilePath"/> 同时承担「界面展示路径」与「GitOnly 判定输入」两个角色：
+    /// 文件真实存在 → 渲染普通「可构建」工程（非 Git-only）；路径是固定的 <c>C:\RepoForgeGolden\...</c>，
+    /// 不含用户名 / %TEMP%，因此任何 Windows 用户渲染出的像素文本都相同。
+    /// </para>
+    /// </summary>
+    private static string CreateProjectFile(string name)
     {
-        var directory = Path.Combine(projectsDirectory, name);
+        var directory = Path.Combine(GoldenProjectsDirectory, name);
         Directory.CreateDirectory(directory);
         var file = Path.Combine(directory, name + ".csproj");
         File.WriteAllText(file, "<Project Sdk=\"Microsoft.NET.Sdk\" />");
@@ -359,12 +469,12 @@ public class GoldenImageTests
     /// 固定 3 个工程：DemoApp（增量 + 1 个脚本 + 2 个依赖）、CoreLib（重建）、InfraLib（跳过）。
     /// 名称/顺序/标志全部写死，不使用随机数或当前时间。
     /// </summary>
-    private static ProjectItem[] CreateGoldenProjects(string projectsDirectory)
+    private static ProjectItem[] CreateGoldenProjects()
     {
         var demo = new ProjectItem
         {
             Name = "DemoApp",
-            FilePath = CreateProjectFile(projectsDirectory, "DemoApp"),
+            FilePath = CreateProjectFile("DemoApp"),
             SelectedConfiguration = "Release|Any CPU"
         };
         demo.DependencyNames.Add("CoreLib");
@@ -379,14 +489,14 @@ public class GoldenImageTests
         var core = new ProjectItem
         {
             Name = "CoreLib",
-            FilePath = CreateProjectFile(projectsDirectory, "CoreLib"),
+            FilePath = CreateProjectFile("CoreLib"),
             DoRebuild = true
         };
 
         var infra = new ProjectItem
         {
             Name = "InfraLib",
-            FilePath = CreateProjectFile(projectsDirectory, "InfraLib")
+            FilePath = CreateProjectFile("InfraLib")
         };
         infra.IsSkipped = true;
 
@@ -399,7 +509,7 @@ public class GoldenImageTests
         Directory.CreateDirectory(legacy);
 
         var vm = new MainViewModel(new WorkspaceService(workspaceRoot, legacy));
-        foreach (var project in CreateGoldenProjects(Path.Combine(workspaceRoot, "projects")))
+        foreach (var project in CreateGoldenProjects())
             vm.Projects.Add(project);
 
         // 选中第一个工程：详情卡片显示固定工程名/配置/脚本/依赖，Inspector 保持收起（默认状态）。
@@ -463,9 +573,9 @@ public class GoldenImageTests
         return new CommandPaletteWindow(commands);
     }
 
-    private static Window CreateGoldenInspectorWindow(string root)
+    private static Window CreateGoldenInspectorWindow()
     {
-        var projects = CreateGoldenProjects(Path.Combine(root, "projects"));
+        var projects = CreateGoldenProjects();
         var viewModel = new ProjectInspectorViewModel(projects[0], projects);
         var view = new ProjectInspectorEditorView { DataContext = viewModel };
 
@@ -498,7 +608,7 @@ public class GoldenImageTests
         }
         finally
         {
-            TryDeleteDirectory(root);
+            TryDeleteDirectory(GoldenRoot);
         }
     }
 
@@ -526,7 +636,7 @@ public class GoldenImageTests
         }
         finally
         {
-            TryDeleteDirectory(root);
+            TryDeleteDirectory(GoldenRoot);
         }
     }
 
@@ -538,11 +648,11 @@ public class GoldenImageTests
         try
         {
             RunGolden("project-inspector", InspectorWidth, InspectorHeight,
-                () => CreateGoldenInspectorWindow(root));
+                () => CreateGoldenInspectorWindow());
         }
         finally
         {
-            TryDeleteDirectory(root);
+            TryDeleteDirectory(GoldenRoot);
         }
     }
 
@@ -561,7 +671,7 @@ public class GoldenImageTests
         }
         finally
         {
-            TryDeleteDirectory(root);
+            TryDeleteDirectory(GoldenRoot);
         }
     }
 
@@ -570,5 +680,72 @@ public class GoldenImageTests
     public void CommandPaletteWindow_MatchesGolden()
     {
         RunGolden("command-palette", PaletteWidth, PaletteHeight, CreateGoldenCommandPaletteWindow);
+    }
+
+    /// <summary>
+    /// 数据契约（不需要渲染，也不读写基线）：5 个 golden 场景共用的工程数据必须是固定、真实存在
+    /// （<see cref="ProjectItem.GitOnly"/> = false，渲染普通「可构建」工程）且不含用户名 / %TEMP% 的展示路径。
+    /// 这是「基线可跨用户复用」的结构性保证；<see cref="RunGolden"/> 里的可见文本扫描是第二道防线。
+    /// </summary>
+    [TestMethod]
+    public void GoldenProjectDisplayPaths_AreFixedRealAndEnvironmentIndependent()
+    {
+        PrepareGoldenWorkspace("path-contract");
+        try
+        {
+            var projects = CreateGoldenProjects();
+            var expectedPaths = new[]
+            {
+                @"C:\RepoForgeGolden\projects\DemoApp\DemoApp.csproj",
+                @"C:\RepoForgeGolden\projects\CoreLib\CoreLib.csproj",
+                @"C:\RepoForgeGolden\projects\InfraLib\InfraLib.csproj"
+            };
+
+            Assert.AreEqual(expectedPaths.Length, projects.Length,
+                "Golden 固定工程数量被改动：预期 3 个（DemoApp / CoreLib / InfraLib）。");
+
+            var userName = Environment.UserName?.Trim();
+            var tempRoot = Path.GetTempPath()
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+            for (var i = 0; i < projects.Length; i++)
+            {
+                var project = projects[i];
+
+                Assert.AreEqual(expectedPaths[i], project.FilePath,
+                    $"工程「{project.Name}」的展示路径必须是固定的 {expectedPaths[i]}，" +
+                    "否则基线会嵌入机器/用户名相关文本。");
+                Assert.IsTrue(Path.IsPathRooted(project.FilePath),
+                    $"工程「{project.Name}」的展示路径应为固定绝对路径（实际：{project.FilePath}）。");
+                Assert.IsFalse(project.GitOnly,
+                    $"工程「{project.Name}」的 FilePath 对应文件不存在，会渲染成 Git-only 状态：" +
+                    $"「{project.FilePath}」。");
+
+                if (!string.IsNullOrEmpty(userName))
+                {
+                    Assert.IsFalse(project.FilePath.Contains(userName, StringComparison.Ordinal),
+                        $"工程「{project.Name}」的展示路径包含当前 Windows 用户名「{userName}」：" +
+                        $"「{project.FilePath}」。");
+                }
+
+                Assert.IsFalse(project.FilePath.Contains(@"\Users\", StringComparison.OrdinalIgnoreCase),
+                    $"工程「{project.Name}」的展示路径仍位于用户目录下：「{project.FilePath}」。");
+
+                if (!string.IsNullOrEmpty(tempRoot))
+                {
+                    Assert.IsFalse(project.FilePath.Contains(tempRoot, StringComparison.OrdinalIgnoreCase),
+                        $"工程「{project.Name}」的展示路径包含 %TEMP% 路径「{tempRoot}」：" +
+                        $"「{project.FilePath}」。");
+                }
+            }
+
+            var script = projects[0].Scripts.Single();
+            Assert.AreEqual(@"C:\RepoForgeGolden\scripts\post-build.ps1", script.ScriptPath,
+                "脚本展示路径也必须固定在 golden 根下（Inspector 脚本页会显示它）。");
+        }
+        finally
+        {
+            TryDeleteDirectory(GoldenRoot);
+        }
     }
 }

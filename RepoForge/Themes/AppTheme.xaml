@@ -236,6 +236,115 @@
         <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
     </Style>
 
+    <!--
+        原生滚动条：WPF 默认模板在深色/高对比度下会画出系统亮色轨道与滑块（实测 F0F0F0 / CDCDCD），
+        在最右侧形成一条亮带。这里用简洁的 Track + Thumb 模板替代：轨道/滑块/悬停全部走 token，
+        翻页按钮透明、不进入 Tab 顺序；纵向宽 12 / 横向高 12，不在窗口里留下系统 3D chrome。
+    -->
+    <ControlTemplate x:Key="AppScrollBarThumbTemplate" TargetType="Thumb">
+        <Border x:Name="ThumbBorder"
+                Background="{DynamicResource ScrollBarThumbBrush}"
+                CornerRadius="4" Margin="2" SnapsToDevicePixels="True"/>
+        <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="ThumbBorder" Property="Background"
+                        Value="{DynamicResource ScrollBarThumbHoverBrush}"/>
+            </Trigger>
+            <Trigger Property="IsDragging" Value="True">
+                <Setter TargetName="ThumbBorder" Property="Background"
+                        Value="{DynamicResource ScrollBarThumbPressedBrush}"/>
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+
+    <Style x:Key="AppScrollBarThumbStyle" TargetType="Thumb">
+        <Setter Property="OverridesDefaultStyle" Value="True"/>
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="IsTabStop" Value="False"/>
+        <Setter Property="Template" Value="{StaticResource AppScrollBarThumbTemplate}"/>
+    </Style>
+
+    <!-- 滚动条两端的翻页命中区：透明，但仍能点击轨道翻页；不进 Tab 顺序。 -->
+    <Style x:Key="AppScrollBarPageButtonStyle" TargetType="RepeatButton">
+        <Setter Property="OverridesDefaultStyle" Value="True"/>
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="IsTabStop" Value="False"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RepeatButton">
+                    <Border Background="Transparent"/>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <ControlTemplate x:Key="AppScrollBarVerticalTemplate" TargetType="ScrollBar">
+        <Grid Background="{DynamicResource ScrollBarTrackBrush}" SnapsToDevicePixels="True">
+            <Track x:Name="PART_Track" Orientation="Vertical" IsDirectionReversed="True">
+                <Track.DecreaseRepeatButton>
+                    <RepeatButton Style="{StaticResource AppScrollBarPageButtonStyle}"
+                                  Command="{x:Static ScrollBar.PageUpCommand}"/>
+                </Track.DecreaseRepeatButton>
+                <Track.Thumb>
+                    <Thumb Style="{StaticResource AppScrollBarThumbStyle}" MinHeight="28"/>
+                </Track.Thumb>
+                <Track.IncreaseRepeatButton>
+                    <RepeatButton Style="{StaticResource AppScrollBarPageButtonStyle}"
+                                  Command="{x:Static ScrollBar.PageDownCommand}"/>
+                </Track.IncreaseRepeatButton>
+            </Track>
+        </Grid>
+    </ControlTemplate>
+
+    <ControlTemplate x:Key="AppScrollBarHorizontalTemplate" TargetType="ScrollBar">
+        <Grid Background="{DynamicResource ScrollBarTrackBrush}" SnapsToDevicePixels="True">
+            <Track x:Name="PART_Track" Orientation="Horizontal" IsDirectionReversed="False">
+                <Track.DecreaseRepeatButton>
+                    <RepeatButton Style="{StaticResource AppScrollBarPageButtonStyle}"
+                                  Command="{x:Static ScrollBar.PageLeftCommand}"/>
+                </Track.DecreaseRepeatButton>
+                <Track.Thumb>
+                    <Thumb Style="{StaticResource AppScrollBarThumbStyle}" MinWidth="28"/>
+                </Track.Thumb>
+                <Track.IncreaseRepeatButton>
+                    <RepeatButton Style="{StaticResource AppScrollBarPageButtonStyle}"
+                                  Command="{x:Static ScrollBar.PageRightCommand}"/>
+                </Track.IncreaseRepeatButton>
+            </Track>
+        </Grid>
+    </ControlTemplate>
+
+    <Style TargetType="ScrollBar">
+        <Setter Property="Background" Value="{DynamicResource ScrollBarTrackBrush}"/>
+        <Setter Property="Width" Value="12"/>
+        <Setter Property="MinWidth" Value="12"/>
+        <Setter Property="Template" Value="{StaticResource AppScrollBarVerticalTemplate}"/>
+        <Style.Triggers>
+            <Trigger Property="Orientation" Value="Horizontal">
+                <Setter Property="Width" Value="Auto"/>
+                <Setter Property="MinWidth" Value="0"/>
+                <Setter Property="Height" Value="12"/>
+                <Setter Property="MinHeight" Value="12"/>
+                <Setter Property="Template" Value="{StaticResource AppScrollBarHorizontalTemplate}"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- 分隔线：默认模板用系统 ControlDark（浅灰 CDCDCD）画亮线，深色/高对比度下统一换成 token。 -->
+    <Style TargetType="Separator">
+        <Setter Property="Background" Value="{DynamicResource SeparatorBrush}"/>
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="IsTabStop" Value="False"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Separator">
+                    <Border Background="{TemplateBinding Background}" Height="1"
+                            SnapsToDevicePixels="True"/>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- ToolTip 默认模板同样读取系统颜色；统一到主题 token，避免深色下的白色浮层。 -->
     <Style TargetType="ToolTip">
         <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>

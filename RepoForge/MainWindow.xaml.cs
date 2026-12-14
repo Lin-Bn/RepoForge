@@ -21,6 +21,7 @@ namespace RepoForge
         private readonly RunNotificationService _runNotifications;
         private DispatcherTimer? _taskbarResultResetTimer;
         private int _taskbarResultResetToken;
+        private bool _inspectorFocusPending;
 
         public MainWindow() : this(new MainViewModel()) { }
 
@@ -437,6 +438,20 @@ namespace RepoForge
                 return;
             }
 
+            if (e.PropertyName == nameof(MainViewModel.IsProjectInspectorOpen))
+            {
+                OnInspectorOpenChanged(vm.IsProjectInspectorOpen);
+                return;
+            }
+
+            if (e.PropertyName == nameof(MainViewModel.InspectorEditor))
+            {
+                // 打开时编辑会话可能晚于可见性变化出现；仅在焦点尚未落位时补一次。
+                if (vm.IsProjectInspectorOpen && _inspectorFocusPending)
+                    ScheduleInspectorFocus();
+                return;
+            }
+
             if (e.PropertyName != nameof(MainViewModel.VersionVM)) return;
 
             if (_prevVersionVM != null)
@@ -454,6 +469,42 @@ namespace RepoForge
                 };
                 MainTabControl.SelectedIndex = 3;
             }
+        }
+
+        /// <summary>
+        /// Inspector 打开后把真实键盘焦点交给编辑器首个控件，关闭后回到工程列表。
+        /// 延迟到 Render 优先级：数据绑定（可见性）与布局完成后再设焦点，避免对折叠面板设焦点。
+        /// </summary>
+        private void OnInspectorOpenChanged(bool isOpen)
+        {
+            _inspectorFocusPending = isOpen;
+            if (isOpen) ScheduleInspectorFocus();
+            else ScheduleProjectListFocus();
+        }
+
+        private void ScheduleInspectorFocus()
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() =>
+            {
+                if (!_inspectorFocusPending) return;
+                if (DataContext is not MainViewModel { IsProjectInspectorOpen: true }) return;
+
+                UpdateLayout();
+                if (InspectorEditorView.FocusFirstControl())
+                    _inspectorFocusPending = false;
+            }));
+        }
+
+        private void ScheduleProjectListFocus()
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() =>
+            {
+                if (DataContext is MainViewModel { IsProjectInspectorOpen: true }) return;
+
+                UpdateLayout();
+                if (ProjectListView.IsVisible)
+                    Keyboard.Focus(ProjectListView);
+            }));
         }
 
         private void UpdateBottomPanel()

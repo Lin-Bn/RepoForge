@@ -38,6 +38,13 @@
     <SolidColorBrush x:Key="CloseHoverBrush" Color="#FFFFFF"/>
     <SolidColorBrush x:Key="CloseHoverForegroundBrush" Color="#000000"/>
 
+    <!-- 原生 chrome：黑底 + 白色滑块/分隔线/黄色悬停，保持高对比度（而不是系统亮色轨道）。 -->
+    <SolidColorBrush x:Key="ScrollBarTrackBrush" Color="#000000"/>
+    <SolidColorBrush x:Key="ScrollBarThumbBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="ScrollBarThumbHoverBrush" Color="#FFFF00"/>
+    <SolidColorBrush x:Key="ScrollBarThumbPressedBrush" Color="#FFFF00"/>
+    <SolidColorBrush x:Key="SeparatorBrush" Color="#FFFFFF"/>
+
     <Color x:Key="InfoColor">#66D9FF</Color>
 
     <FontFamily x:Key="AppFontFamily">Segoe UI Variable Text, Segoe UI</FontFamily>
