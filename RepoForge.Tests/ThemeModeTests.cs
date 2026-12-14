@@ -764,7 +764,7 @@ public class ThemeModeTests
     {
         RunOnSta(() =>
         {
-            // 模拟 ProjectInspectorView 这类“自己合并 AppTheme 的 UserControl”：
+            // 模拟 ProjectInspectorEditorView 这类“自己合并 AppTheme 的 UserControl”：
             // 它的资源字典独立于宿主窗口，必须被单独遍历到。
             var userControl = new UserControl();
             userControl.Resources.MergedDictionaries.Add(new ResourceDictionary
