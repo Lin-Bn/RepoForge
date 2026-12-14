@@ -1,6 +1,6 @@
 # 已知缺陷清单
 
-基线：**2026-12-14**，`develop` 分支，提交 `4dcaa60` **+ 未提交的同步按钮结构**（测试总数 534）。
+基线：**2026-12-14**，`develop` 分支，提交 `92b086b`（P2 收尾，测试总数 539）。
 
 文中位置写成 `文件:行号`，代码改动后会漂移，请以符号名称为准。
 
@@ -68,7 +68,7 @@
 
 ## P1
 
-当前没有已知 P1。关闭窗口的运行中确认已补齐（见 P2-8）。
+当前没有已知 P1。关闭窗口的运行中确认已补齐。
 
 ---
 
@@ -76,9 +76,15 @@
 
 | # | 现象 | 证据（文件:行号） | 影响 | 建议修法 |
 | --- | --- | --- | --- | --- |
-| P2-9 | 混合模板“报成功但残留占位符” | `RepoForge/Services/VersionService.cs`（`TryApplyVersion` 先命中 `return "1.0.0"` 字面量分支就返回 true，不再处理 `{{ version }}`） | 同一模板同时含字面量与 Jinja 占位符时，`{{ version }}` 原样写回却报告成功，版本文件静默错误 | 两个分支都执行（先字面量后占位符），或发现混合时明确报错 |
-| P2-10 | 配置被删后脚本参数静默丢失 | `RepoForge/ViewModels/ScriptEntryViewModel.cs`（`ToScriptEntry` 只遍历当前配置行，`ScriptEntry.Arguments` 里多余键被丢弃） | 用户删过配置/外部编辑过 projects.json 后，再保存脚本会丢参数 | 回写时合并未被当前配置覆盖的原参数 |
-| P2-11 | 工作区 `Create(name, preferredId)` 不校验 id | `RepoForge/Services/WorkspaceService.cs`（`preferredId` 直接 `Path.Combine(WorkspacesDirectory, id)`，未走 `Slug`/非法字符校验） | 目前唯一调用方传 `Default`；将来接外部输入时 `..\x` 可逃出工作区目录，`a:b` 会抛异常 | 对 `preferredId` 也做 `Slug` + 保留名校验，失败回退 `workspace-<n>` |
+当前没有已知 P2。
+
+2026-12-14 收尾的 3 项 P2 与回归：
+
+| # | 原问题 | 修复后口径 | 回归 |
+| --- | --- | --- | --- |
+| P2-9 | 混合模板命中第一个标记就返回，`{{ version }}` 可能残留却报成功 | `TryApplyVersion` 依次替换 C++ `return`、Jinja 字面量、`{{ version }}`；任一命中即返回 true，混合模板全部替换 | `VersionServiceTests.TryApplyVersion_ReplacesAllMarkersInMixedTemplate` / `...RegardlessOfOrder` |
+| P2-10 | 保存脚本时丢弃界面上不可见配置的 `Arguments` | `ScriptEntryViewModel` 保留所有未展示配置的参数；清空当前行只删除该配置，其他配置原样回写 | `CoverageServicesTests.ToScriptEntry_PreservesArgumentsForConfigurationsHiddenFromTheEditor` / `...BlankVisibleRowRemovesOnlyThatConfiguration` |
+| P2-11 | `WorkspaceService.Create(name, preferredId)` 的 `preferredId` 未校验 | `preferredId` 也走 `Slug` + 保留名回退，`..\x`/`a:b`/`CON` 都不会逃出 `workspaces` 目录 | `WorkspaceServiceTests.Create_WithPreferredId_SanitizesPathSeparatorsAndTraversal` |
 
 ---
 
@@ -122,9 +128,9 @@
 
 ## 验证状态
 
-- **基线**：`develop` 分支，提交 `5e99a91` + 本批**未提交**的工作区改动（2026-12-13）。本文档不把本批修复当作"已发布版本"。
-- **构建与测试**：本清单编写后由主代理运行确认：`dotnet build` 0 警告 0 错误，`dotnet test` **534 通过 / 0 失败**（2026-12-14）。静态统计与之吻合（49 个测试文件，501 个 `[TestMethod]` + 34 个 `[DataRow]`，其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`，故用例数 = (501 − 1) + 34 = 534）。
-- **核实方式**：P0/P1/P2 与两节设计隐患的每一条都通过阅读上述 `文件:行号` 处的源码确认；没有一条来自运行期观察或日志。
+- **基线**：`develop` 分支，提交 `92b086b`（2026-12-14）。
+- **构建与测试**：本清单编写后由主代理运行确认：`dotnet build` 0 警告 0 错误，`dotnet test` **539 通过 / 0 失败**（2026-12-14）。静态统计与之吻合（49 个测试文件，506 个 `[TestMethod]` + 34 个 `[DataRow]`，其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`，故用例数 = (506 − 1) + 34 = 539）。
+- **核实方式**：P0/P1/P2 与两节设计隐患的每一条都通过阅读上述 `文件:行号` 处的源码确认；没有一条来自运行期观察或日志。P2-9/P2-10/P2-11 已在本轮修复并补回归。
 - **明确标注「待复核」的项**：
   1. 外部插件的自定义 `NodeConfig` 子类在反序列化时的具体异常类型与消息（D1）。
   2. 外部插件依赖 DLL 放在子目录时，`AssemblyLoadContext` 的解析行为（未实现 `Resolving`，实际表现未测）。
