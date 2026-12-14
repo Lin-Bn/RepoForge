@@ -102,6 +102,15 @@
 - Menu/MenuItem 改为自定义圆角浮层（白底、阴影、悬停/展开底色）；右侧菜单按弹层宽度自动右对齐，避免超出窗口。
 - 顶栏 Run/Stop/Sync/Settings 统一 30px 高、14px 固定图标位 + 5px 间距，文字起点对齐；Stop 改为实心红色方块，Sync 改为自绘 16×16 双箭头 Path（避免 MDL2 字形大小/基线不一致），并改为 Button + 自定义 ContextMenu，彻底避开 Menu 的垂直偏移；Run 下拉与更多菜单改为 MDL2 箭头/省略号图标。
 
+### Release 向导
+
+- 版本页新增「发布向导…」入口；直接应用保留为次操作。
+- 四步：发布预览 → 保存/提交/Tag → 推送确认 → 完成。
+- 预览阶段只读：显示仓库、版本、Tag、操作范围、非 Git/无版本文件警告，不写盘、不调用 git。
+- 执行阶段只做保存/提交/Tag；Push 留在下一步，必须勾选“我确认…”后「确认并推送」才执行。
+- 可跳过 Push；完成页显示成功/失败/跳过和是否推送，推送结果单独列出。
+- 入口复用版本页当前勾选与 Save/Commit/Tag/Push 开关；支持注入 `IGitService`，测试不碰真实远端。
+
 ## 4. 代码落点
 
 | 改动 | 位置 |
@@ -113,6 +122,7 @@
 | 共享输出样式 | `RepoForge/Themes/OutputPanel.xaml`（上一轮） |
 | 主题 token / 控件样式 | `RepoForge/Themes/Tokens.xaml`、`RepoForge/Themes/Controls.xaml` |
 | “下一步”卡片 / 底部折叠 | `MainViewModel.NextAction*`、`MainWindow.xaml` 的 `NextAction` 卡与 `BottomPanelRow` |
+| Release 向导 | `ViewModels/ReleaseWizardViewModel.cs`、`Views/ReleaseWizardWindow.xaml(.cs)`、版本页「发布向导…」按钮 |
 
 ## 5. 测试
 
@@ -121,11 +131,13 @@
 - `RedesignUiTests`(5)：命令栏/设置抽屉/页签/范围摘要/固定状态栏；筛选只影响可见行；构建与脚本勾选在详情卡；紧凑摘要与「明细」一键展开；「下一步」空态→就绪态与底部面板默认折叠。
 - `PipelineEditorDirtyTests`(3)：示例节点不算脏；画布/执行设置改动算脏；载入模板回到干净状态。
 - `MainViewModelScriptRunTests`：运行后 Toast、失败输出进入问题列表、问题清空。
-- 现有用例全部保留并通过；总计 **539**。
+- `ReleaseWizardViewModelTests`(6)：预览不改文件/不调 git；Start 只做 Save/Commit/Tag；Push 必须确认；跳过 Push 不碰远端；无 Push 直达完成；非 Git/保存失败。
+- `ReleaseWizardWindowTests`(1)：窗口四步壳、预览首屏、Push 确认页与步骤指示器。
+- 现有用例全部保留并通过；总计 **546**。
 
 ## 6. 本轮**没有**做（下一阶段）
 
-1. **Release 向导**：版本页仍是旧的仓库列表 + Save/Commit/Tag/Push 勾选；需要“预览 + 分步 + Push 单独确认”。
+1. ~~**Release 向导**~~ ✅ 已完成：见「Release 向导」一节。
 2. **全量中文化**：工程行里的 Build/Rebuild/Git Only、版本页、对话框仍以英文为主；下一步统一术语。
 3. **主题资源层剩余部分**：状态色、窗口图标、`StatusDot` 仍在各窗口重复。
 4. **工程管理器内联/侧滑**：仍是模态窗口。
@@ -136,4 +148,4 @@
 
 - 启动 `RepoForge.exe`，主窗口应呈现上述骨架：命令栏一行、设置抽屉默认收起、范围摘要可见、底部四个页签、选中工程详情卡。
 - 新建/切换工作区、筛选工程、运行脚本、清空问题、打开编辑器并关闭（有改动）逐项走查。
-- `dotnet test` 全绿（539）。
+- `dotnet test` 全绿（546）。
