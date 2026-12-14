@@ -126,6 +126,7 @@
 - 语义色、字号、卡片/警告卡/控制台、分隔条、标题栏按钮集中在 `Themes/Tokens.xaml` 与 `Themes/Controls.xaml`；视图只引用资源。
 - 仍有个别域特定颜色/样式留在视图，作为后续迁移项；新增控件必须先落到 Tokens/Controls，再在视图使用。
 - 守卫：`ThemeContractTests` 已禁止视图出现颜色字面量/`ControlTemplate`，要求局部基础控件 `Style` 必须 `BasedOn` 全局样式，并要求所有窗口使用 `AppWindowStyle`。
+- CheckBox 模板改为两列 Grid，方框与文本都显式垂直居中；`UnifiedThemeTests` 校验中心误差 ≤1.5px。
 
 ## 4. 代码落点
 
