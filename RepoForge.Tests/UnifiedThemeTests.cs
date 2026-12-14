@@ -98,7 +98,7 @@ public class UnifiedThemeTests
             try
             {
                 AssertSharedChrome(apply, "ApplyConfirmWindow");
-                AssertPrimary(apply, "Apply");
+                AssertPrimary(apply, "应用");
                 var applyBar = Descendants(apply).OfType<RepoForge.Controls.WindowTitleBar>().First();
                 Assert.AreEqual(Visibility.Collapsed,
                     ((Button)applyBar.FindName("MaximizeButton")).Visibility,

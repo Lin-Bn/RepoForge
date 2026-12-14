@@ -147,7 +147,7 @@ public class VersionManagerViewModelTests
         await WaitUntilAsync(() => !vm.IsRunning, "Apply 未在 5s 内结束。");
 
         Assert.AreEqual(0, git.Calls.Count, "非 git 仓库不应调用任何 git 命令。");
-        Assert.IsTrue(vm.OutputLines.Any(l => l.Contains("Not a git repository")),
+        Assert.IsTrue(vm.OutputLines.Any(l => l.Contains("非 Git 仓库")),
             "输出应说明 git 操作被跳过。");
     }
 
@@ -166,8 +166,8 @@ public class VersionManagerViewModelTests
 
         CollectionAssert.AreEqual(new[] { "Commit" }, git.Calls,
             "取消后不应继续创建 tag 或 push。");
-        Assert.IsTrue(vm.OutputLines.Any(l => l.Contains("Cancelled")),
-            "取消后应输出 Cancelled，而不是 Done。");
+        Assert.IsTrue(vm.OutputLines.Any(l => l.Contains("已取消")),
+            "取消后应输出「已取消」，而不是「完成」。");
     }
 
     [TestMethod]
@@ -181,7 +181,7 @@ public class VersionManagerViewModelTests
         await WaitUntilAsync(() => !vm.IsRunning, "异常后 Apply 未在 5s 内结束。");
 
         Assert.IsFalse(vm.IsRunning, "异常后必须复位 IsRunning（否则所有按钮永久禁用）。");
-        Assert.IsTrue(vm.OutputLines.Any(l => l.Contains("Operation failed: boom")),
+        Assert.IsTrue(vm.OutputLines.Any(l => l.Contains("操作失败：boom")),
             "异常应写入输出面板，而不是从 async void 命令里逃出去。");
     }
 
@@ -195,10 +195,10 @@ public class VersionManagerViewModelTests
         vm.ApplySelectedCommand.Execute(null);
         await WaitUntilAsync(() => !vm.IsRunning, "Apply 未在 5s 内结束。");
 
-        Assert.IsTrue(vm.OutputLines.Any(l => l.Contains("Nothing to commit")),
-            "没有可提交内容时应明确说 Nothing to commit。");
-        Assert.IsFalse(vm.OutputLines.Any(l => l.Contains("✔ Committed")),
-            "没有产生提交时不能再显示 “✔ Committed.”（P2-7）。");
+        Assert.IsTrue(vm.OutputLines.Any(l => l.Contains("无可提交内容")),
+            "没有可提交内容时应明确说「无可提交内容」。");
+        Assert.IsFalse(vm.OutputLines.Any(l => l.Contains("✔ 已提交")),
+            "没有产生提交时不能再显示「✔ 已提交」。");
     }
 
     [TestMethod]

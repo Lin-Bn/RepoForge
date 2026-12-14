@@ -356,7 +356,7 @@ public class WindowRenderSmokeTests
                 window.Show();
                 window.UpdateLayout();
 
-                Assert.AreEqual("Confirm Apply", window.Title, "窗口标题应来自 XAML。");
+                Assert.AreEqual("确认发布", window.Title, "窗口标题应来自 XAML。");
 
                 Assert.IsFalse(string.IsNullOrWhiteSpace(window.OpsText.Text),
                     "操作摘要文本不应为空（它由 operations 用 '  ·  ' 拼接）。");
@@ -365,8 +365,8 @@ public class WindowRenderSmokeTests
                 StringAssert.Contains(window.OpsText.Text, "push",
                     "操作摘要里应包含 'push'。");
 
-                StringAssert.Contains(window.HintText.Text, "1 repository",
-                    "1 个仓库时提示文案应使用单数 '1 repository'。");
+                StringAssert.Contains(window.HintText.Text, "1 个仓库",
+                    "提示文案应说明将处理 1 个仓库。");
                 Assert.AreEqual(1, window.ItemsList.Items.Count,
                     "传入 1 个 RepoApplyRow 时，ItemsControl 应渲染 1 行（RepoName/TagName 模板可用）。");
             }

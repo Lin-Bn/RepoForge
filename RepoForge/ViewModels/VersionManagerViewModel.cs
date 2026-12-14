@@ -63,7 +63,7 @@ public class VersionManagerViewModel : ViewModelBase
             var info = _selectedRepo?.Info;
             if (info == null) return string.Empty;
             var path = info.VersionFilePath ?? info.TemplatePath;
-            return path ?? "(no version file configured)";
+            return path ?? "(未配置版本文件)";
         }
     }
 
@@ -131,11 +131,11 @@ public class VersionManagerViewModel : ViewModelBase
         {
             VersionService.SaveVersion(SelectedRepo.Info);
             var dest = SelectedRepo.Info.VersionFilePath ?? SelectedRepo.Info.TemplatePath;
-            AppendOutput($"✔  Saved {SelectedRepo.Info.TagName} → {dest}");
+            AppendOutput($"✔  已保存 {SelectedRepo.Info.TagName} → {dest}");
         }
         catch (Exception ex)
         {
-            AppendOutput($"✘  Save failed: {ex.Message}");
+            AppendOutput($"✘  保存失败：{ex.Message}");
         }
     }
 
@@ -150,7 +150,7 @@ public class VersionManagerViewModel : ViewModelBase
             row.Info.Minor = src.Minor;
             row.Info.Patch = src.Patch;
         }
-        AppendOutput($"✔  Version {src.TagName} applied to {targets.Count} repo(s).");
+        AppendOutput($"✔  已将版本 {src.TagName} 应用到 {targets.Count} 个仓库。");
     }
 
     private async Task CommitVersionAsync()
@@ -164,9 +164,9 @@ public class VersionManagerViewModel : ViewModelBase
                 SelectedRepo.Info.RepoRoot, SelectedRepo.Info.VersionFilePath, msg, AppendOutput, ct);
             AppendOutput(result switch
             {
-                GitCommitResult.Committed => "✔  Committed.",
-                GitCommitResult.NothingToCommit => "ℹ  Nothing to commit (version unchanged).",
-                _ => "✘  Commit failed."
+                GitCommitResult.Committed => "✔  已提交。",
+                GitCommitResult.NothingToCommit => "ℹ  无可提交内容（版本未变化）。",
+                _ => "✘  提交失败。"
             });
         });
     }
@@ -177,10 +177,10 @@ public class VersionManagerViewModel : ViewModelBase
         await RunExclusive(async ct =>
         {
             var tag = SelectedRepo.Info.TagName;
-            AppendOutput($"🏷  Creating tag {tag} in {SelectedRepo.Info.RepoName}");
+            AppendOutput($"🏷  正在 {SelectedRepo.Info.RepoName} 创建 Tag {tag}");
             bool ok = await _gitService.CreateTagAsync(
                 SelectedRepo.Info.RepoRoot, tag, $"Release {tag}", AppendOutput, ct);
-            AppendOutput(ok ? $"✔  Tag {tag} created." : $"✘  Tag creation failed.");
+            AppendOutput(ok ? $"✔  Tag {tag} 已创建。" : $"✘  Tag 创建失败。");
         });
     }
 
@@ -190,9 +190,9 @@ public class VersionManagerViewModel : ViewModelBase
         await RunExclusive(async ct =>
         {
             var tag = SelectedRepo.Info.TagName;
-            AppendOutput($"⬆  Pushing tag {tag} ({SelectedRepo.Info.RepoName})");
+            AppendOutput($"⬆  正在推送 Tag {tag}（{SelectedRepo.Info.RepoName}）");
             bool ok = await _gitService.PushTagAsync(SelectedRepo.Info.RepoRoot, tag, AppendOutput, ct);
-            AppendOutput(ok ? $"✔  Tag {tag} pushed." : $"✘  Push failed.");
+            AppendOutput(ok ? $"✔  Tag {tag} 已推送。" : $"✘  推送失败。");
         });
     }
 
@@ -202,10 +202,10 @@ public class VersionManagerViewModel : ViewModelBase
         if (selected.Count == 0) return;
 
         var ops = new List<string>();
-        if (DoSave)   ops.Add("Save");
-        if (DoCommit) ops.Add("Commit");
-        if (DoTag)    ops.Add("Create Tag");
-        if (DoPush)   ops.Add("Push");
+        if (DoSave)   ops.Add("保存");
+        if (DoCommit) ops.Add("提交");
+        if (DoTag)    ops.Add("创建 Tag");
+        if (DoPush)   ops.Add("推送");
 
         if (ConfirmApply != null)
         {
@@ -217,7 +217,7 @@ public class VersionManagerViewModel : ViewModelBase
         await RunExclusive(async ct =>
         {
             AppendOutput(new string('─', 60));
-            AppendOutput($"Apply — {selected.Count} repo(s)   |   {string.Join(" · ", ops)}");
+            AppendOutput($"批量发布 — {selected.Count} 个仓库   |   {string.Join(" · ", ops)}");
             AppendOutput(new string('─', 60));
 
             foreach (var row in selected)
@@ -235,25 +235,25 @@ public class VersionManagerViewModel : ViewModelBase
                         try
                         {
                             VersionService.SaveVersion(repo);
-                            AppendOutput("   ✔ Version file saved.");
+                            AppendOutput("   ✔ 版本文件已保存。");
                         }
                         catch (Exception ex)
                         {
-                            AppendOutput($"   ✘ Save failed: {ex.Message}");
+                            AppendOutput($"   ✘ 保存失败：{ex.Message}");
                             AppendOutput(string.Empty);
                             continue;
                         }
                     }
                     else
                     {
-                        AppendOutput("   ⚠ No version template configured — skipping save.");
+                        AppendOutput("   ⚠ 未配置版本模板，跳过保存。");
                     }
                 }
 
                 // Skip git operations for non-git repositories
                 if (!repo.IsGitRepo)
                 {
-                    AppendOutput("   ℹ  Not a git repository — git operations skipped.");
+                    AppendOutput("   ℹ  非 Git 仓库，跳过提交/Tag。");
                     AppendOutput(string.Empty);
                     continue;
                 }
@@ -265,19 +265,19 @@ public class VersionManagerViewModel : ViewModelBase
                 {
                     if (repo.VersionFilePath != null)
                     {
-                        var msg = $"Bump version to {repo.TagName}";
+                        var msg = $"版本提升至 {repo.TagName}";
                         var committed = await _gitService.CommitAsync(
                             repo.RepoRoot, repo.VersionFilePath, msg, AppendOutput, ct);
                         AppendOutput(committed switch
                         {
-                            GitCommitResult.Committed => "   ✔ Committed.",
-                            GitCommitResult.NothingToCommit => "   ℹ Nothing to commit — tag will point at the existing commit.",
-                            _ => "   ✘ Commit failed — continuing."
+                            GitCommitResult.Committed => "   ✔ 已提交。",
+                            GitCommitResult.NothingToCommit => "   ℹ 无可提交内容 — Tag 将指向现有提交。",
+                            _ => "   ✘ 提交失败 — 继续。"
                         });
                     }
                     else
                     {
-                        AppendOutput("   ⚠ No version file — skipping commit.");
+                        AppendOutput("   ⚠ 没有版本文件，跳过提交。");
                     }
                 }
 
@@ -289,8 +289,8 @@ public class VersionManagerViewModel : ViewModelBase
                     tagCreated = await _gitService.CreateTagAsync(
                         repo.RepoRoot, repo.TagName, $"Release {repo.TagName}", AppendOutput, ct);
                     AppendOutput(tagCreated
-                        ? $"   ✔ Tag {repo.TagName} created."
-                        : $"   ✘ Tag creation failed.");
+                        ? $"   ✔ Tag {repo.TagName} 已创建。"
+                        : $"   ✘ Tag 创建失败。");
                 }
 
                 // 4. Push
@@ -300,12 +300,12 @@ public class VersionManagerViewModel : ViewModelBase
                     if (DoCommit)
                     {
                         bool pushed = await _gitService.PushCommitsAsync(repo.RepoRoot, AppendOutput, ct);
-                        AppendOutput(pushed ? "   ✔ Commits pushed." : "   ✘ Push commits failed.");
+                        AppendOutput(pushed ? "   ✔ commits 已推送。" : "   ✘ commits 推送失败。");
                     }
                     if (DoTag && tagCreated)
                     {
                         bool pushed = await _gitService.PushTagAsync(repo.RepoRoot, repo.TagName, AppendOutput, ct);
-                        AppendOutput(pushed ? $"   ✔ Tag {repo.TagName} pushed." : "   ✘ Push tag failed.");
+                        AppendOutput(pushed ? $"   ✔ Tag {repo.TagName} 已推送。" : "   ✘ Push tag failed.");
                     }
                 }
 
@@ -313,7 +313,7 @@ public class VersionManagerViewModel : ViewModelBase
             }
 
             AppendOutput(new string('─', 60));
-            AppendOutput(ct.IsCancellationRequested ? "Cancelled." : "Done.");
+            AppendOutput(ct.IsCancellationRequested ? "已取消。" : "完成。");
         });
     }
 
@@ -329,12 +329,12 @@ public class VersionManagerViewModel : ViewModelBase
         }
         catch (OperationCanceledException)
         {
-            AppendOutput("Cancelled.");
+            AppendOutput("已取消。");
         }
         catch (Exception ex)
         {
             // 批量操作的异常不能从 async void 命令里逃出去（会变成未观察异常/闪退）
-            AppendOutput($"✘ Operation failed: {ex.Message}");
+            AppendOutput($"✘ 操作失败：{ex.Message}");
         }
         finally
         {

@@ -953,8 +953,9 @@
 
                         <!-- Placeholder shown before data is loaded -->
                         <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center"
-                                   Foreground="#888888" FontSize="13" TextWrapping="Wrap" Margin="40"
-                                   Text="Select projects in the left panel, then switch to this tab to view and edit version data.">
+                                   Foreground="{StaticResource TextSecondaryBrush}" FontSize="13"
+                                   TextWrapping="Wrap" Margin="40"
+                                   Text="在左侧选择工程后，切到此页查看和编辑版本数据。">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
                                     <Style.Triggers>
@@ -996,9 +997,10 @@
                                 <!-- Output log -->
                                 <DockPanel Grid.Column="0">
                                     <Border DockPanel.Dock="Top"
-                                            Background="#EEEEEE" BorderBrush="#CCCCCC"
+                                            Background="{StaticResource SurfaceAltBrush}"
+                                            BorderBrush="{StaticResource BorderBrush}"
                                             BorderThickness="0,0,0,1" Padding="8,4">
-                                        <TextBlock Text="Output" FontWeight="SemiBold"/>
+                                        <TextBlock Text="输出" FontWeight="SemiBold"/>
                                     </Border>
                                     <ListBox x:Name="VersionOutputListBox"
                                              ItemsSource="{Binding OutputLines}"
@@ -1015,12 +1017,13 @@
                                               Style="{StaticResource AppSplitterStyle}"/>
 
                                 <!-- Detail panel -->
-                                <DockPanel Grid.Column="2" Background="#FAFAFA">
+                                <DockPanel Grid.Column="2" Background="{StaticResource SurfaceBrush}">
                                     <Border DockPanel.Dock="Top"
-                                            Background="#EEEEEE" BorderBrush="#CCCCCC"
+                                            Background="{StaticResource SurfaceAltBrush}"
+                                            BorderBrush="{StaticResource BorderBrush}"
                                             BorderThickness="0,0,0,1" Padding="8,5">
                                         <TextBlock FontWeight="SemiBold" VerticalAlignment="Center"
-                                                   Text="Repos"/>
+                                                   Text="仓库"/>
                                     </Border>
                                     <!-- 仓库选择列表 -->
                                     <ListBox DockPanel.Dock="Top"
@@ -1028,8 +1031,8 @@
                                              SelectedItem="{Binding SelectedRepo}"
                                              MaxHeight="130"
                                              BorderThickness="0,0,0,1"
-                                             BorderBrush="#CCCCCC"
-                                             Background="#FAFAFA">
+                                             BorderBrush="{StaticResource BorderBrush}"
+                                             Background="{StaticResource SurfaceBrush}">
                                         <ListBox.ItemTemplate>
                                             <DataTemplate>
                                                 <StackPanel Orientation="Horizontal" Margin="0,2">
@@ -1042,16 +1045,11 @@
                                                 </StackPanel>
                                             </DataTemplate>
                                         </ListBox.ItemTemplate>
-                                        <ListBox.ItemContainerStyle>
-                                            <Style TargetType="ListBoxItem">
-                                                <Setter Property="Padding" Value="6,2"/>
-                                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                                            </Style>
-                                        </ListBox.ItemContainerStyle>
                                     </ListBox>
                                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                                         <StackPanel Margin="10,8" IsEnabled="{Binding HasSelectedRepo}">
-                                            <TextBlock Text="Version:" FontSize="11" Foreground="#555555" Margin="0,0,0,4"/>
+                                            <TextBlock Text="版本：" FontSize="11"
+                                                       Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="52"/>
@@ -1075,13 +1073,13 @@
                                                          TextAlignment="Center" Padding="4,3"/>
                                             </Grid>
                                             <TextBlock Margin="0,8,0,0" FontSize="13" FontWeight="SemiBold">
-                                                <Run Text="Tag: " Foreground="#555555"/>
+                                                <Run Text="Tag：" Foreground="{StaticResource TextSecondaryBrush}"/>
                                                 <Run Text="{Binding SelectedRepo.Info.TagName, FallbackValue='—', Mode=OneWay}"
-                                                     Foreground="#1565C0"/>
+                                                     Foreground="{StaticResource AccentBrush}"/>
                                             </TextBlock>
                                             <!-- Version file path hint -->
                                             <TextBlock Text="{Binding VersionFilePathDisplay}"
-                                                       FontSize="10" Foreground="#888888"
+                                                       FontSize="10" Foreground="{StaticResource TextSecondaryBrush}"
                                                        TextWrapping="Wrap" Margin="0,4,0,0"
                                                        ToolTip="{Binding VersionFilePathDisplay}">
                                                 <TextBlock.Style>
@@ -1096,16 +1094,18 @@
                                             </TextBlock>
                                             <Button Command="{Binding SetVersionToCheckedCommand}"
                                                     HorizontalAlignment="Stretch" Padding="6,4" Margin="0,6,0,0"
-                                                    ToolTip="Copy this version number to all selected projects">
+                                                    ToolTip="把当前版本号应用到所有勾选仓库">
                                                 <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="📋" Margin="0,0,5,0"/>
-                                                    <TextBlock Text="Set to All Selected"/>
+                                                    <TextBlock Text="&#xE8C8;" FontFamily="{StaticResource IconFontFamily}"
+                                                               FontSize="11" Margin="0,0,5,0"/>
+                                                    <TextBlock Text="应用到所有所选"/>
                                                 </StackPanel>
                                             </Button>
                                             <Separator Margin="0,10"/>
                                             <!-- Non-git notice -->
-                                            <Border Margin="0,0,0,4" Padding="5,4" Background="#FFF3E0"
-                                                    BorderBrush="#FFB74D" BorderThickness="1">
+                                            <Border Margin="0,0,0,4" Padding="6,5" Background="#FFF7ED"
+                                                    BorderBrush="{StaticResource WarningBrush}" BorderThickness="1"
+                                                    CornerRadius="6">
                                                 <Border.Style>
                                                     <Style TargetType="Border">
                                                         <Setter Property="Visibility" Value="Collapsed"/>
@@ -1116,40 +1116,46 @@
                                                         </Style.Triggers>
                                                     </Style>
                                                 </Border.Style>
-                                                <TextBlock FontSize="10" Foreground="#E65100" TextWrapping="Wrap"
-                                                           Text="⚠ Not a git repository — Commit, Tag and Push are unavailable."/>
+                                                <TextBlock FontSize="10" Foreground="{StaticResource WarningBrush}"
+                                                           TextWrapping="Wrap"
+                                                           Text="⚠ 不是 Git 仓库：提交、Tag 和推送不可用。"/>
                                             </Border>
                                             <!-- Per-step buttons -->
                                             <Button Command="{Binding SaveVersionCommand}"
                                                     HorizontalAlignment="Stretch" Padding="6,4" Margin="0,2"
-                                                    ToolTip="Write version numbers to the version file">
+                                                    ToolTip="把版本号写入版本文件">
                                                 <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="💾" Margin="0,0,5,0"/>
-                                                    <TextBlock Text="Save to File"/>
+                                                    <TextBlock Text="&#xE74E;" FontFamily="{StaticResource IconFontFamily}"
+                                                               FontSize="11" Margin="0,0,5,0"/>
+                                                    <TextBlock Text="保存版本文件"/>
                                                 </StackPanel>
                                             </Button>
                                             <Button Command="{Binding CommitVersionCommand}"
                                                     HorizontalAlignment="Stretch" Padding="6,4" Margin="0,2"
-                                                    ToolTip="Stage and commit the version file">
+                                                    ToolTip="暂存并提交版本文件">
                                                 <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="📝" Margin="0,0,5,0"/>
-                                                    <TextBlock Text="Commit"/>
+                                                    <TextBlock Text="&#xE70F;" FontFamily="{StaticResource IconFontFamily}"
+                                                               FontSize="11" Margin="0,0,5,0"/>
+                                                    <TextBlock Text="提交"/>
                                                 </StackPanel>
                                             </Button>
                                             <Button Command="{Binding CreateTagCommand}"
                                                     HorizontalAlignment="Stretch" Padding="6,4" Margin="0,2"
-                                                    ToolTip="Create an annotated git tag with the current version">
+                                                    ToolTip="使用当前版本号创建 annotated git tag">
                                                 <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="🏷" Margin="0,0,5,0"/>
-                                                    <TextBlock Text="Create Tag"/>
+                                                    <TextBlock Text="&#xE8EC;" FontFamily="{StaticResource IconFontFamily}"
+                                                               FontSize="11" Margin="0,0,5,0"/>
+                                                    <TextBlock Text="创建 Tag"/>
                                                 </StackPanel>
                                             </Button>
                                             <Button Command="{Binding PushTagCommand}"
                                                     HorizontalAlignment="Stretch" Padding="6,4" Margin="0,2"
-                                                    ToolTip="Push the tag to the remote origin">
+                                                    ToolTip="把 Tag 推送到 origin">
                                                 <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="⬆" Foreground="#1565C0" Margin="0,0,5,0"/>
-                                                    <TextBlock Text="Push Tag"/>
+                                                    <TextBlock Text="&#xE74A;" FontFamily="{StaticResource IconFontFamily}"
+                                                               FontSize="11" Foreground="{StaticResource AccentBrush}"
+                                                               Margin="0,0,5,0"/>
+                                                    <TextBlock Text="推送 Tag"/>
                                                 </StackPanel>
                                             </Button>
                                         </StackPanel>
@@ -1159,15 +1165,17 @@
 
                             <!-- ── Bottom action bar ───────────────────── -->
                             <Border Grid.Row="1"
-                                    Background="#F5F5F5" BorderBrush="#CCCCCC"
+                                    Background="{StaticResource SurfaceAltBrush}"
+                                    BorderBrush="{StaticResource BorderBrush}"
                                     BorderThickness="0,1,0,0" Padding="8,6">
                                 <Grid>
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
-                                        <TextBlock Text="Operations:" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="#555555"/>
-                                        <CheckBox Content="Save"       IsChecked="{Binding DoSave}"   VerticalAlignment="Center" Margin="0,0,10,0"/>
-                                        <CheckBox Content="Commit"     IsChecked="{Binding DoCommit}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                                        <CheckBox Content="Create Tag" IsChecked="{Binding DoTag}"    VerticalAlignment="Center" Margin="0,0,10,0"/>
-                                        <CheckBox Content="Push"       IsChecked="{Binding DoPush}"   VerticalAlignment="Center"/>
+                                        <TextBlock Text="操作：" VerticalAlignment="Center" Margin="0,0,8,0"
+                                                   Foreground="{StaticResource TextSecondaryBrush}"/>
+                                        <CheckBox Content="保存"       IsChecked="{Binding DoSave}"   VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                        <CheckBox Content="提交"       IsChecked="{Binding DoCommit}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                        <CheckBox Content="创建 Tag"   IsChecked="{Binding DoTag}"    VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                        <CheckBox Content="推送"       IsChecked="{Binding DoPush}"   VerticalAlignment="Center"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                         <Button Click="OnOpenReleaseWizard"
@@ -1185,18 +1193,17 @@
                                                 Padding="10,5" Margin="0,0,8,0"
                                                 ToolTip="跳过向导，直接按当前勾选执行保存/提交/Tag/Push">
                                             <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="⚡" Margin="0,0,5,0"/>
                                                 <TextBlock Text="直接应用"/>
                                             </StackPanel>
                                         </Button>
                                         <Button Command="{Binding CancelCommand}"
                                                 Style="{StaticResource SecondaryButtonStyle}"
                                                 Padding="10,5"
-                                                ToolTip="Cancel the running operation">
+                                                ToolTip="取消当前运行">
                                             <StackPanel Orientation="Horizontal">
                                                 <TextBlock Text="&#xE71A;" FontFamily="{StaticResource IconFontFamily}"
                                                            Foreground="#C62828" Margin="0,0,5,0"/>
-                                                <TextBlock Text="Cancel"/>
+                                                <TextBlock Text="取消"/>
                                             </StackPanel>
                                         </Button>
                                     </StackPanel>

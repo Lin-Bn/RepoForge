@@ -1,7 +1,7 @@
 <Window x:Class="RepoForge.Views.ApplyConfirmWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Confirm Apply"
+        Title="确认发布"
         Width="460" SizeToContent="Height"
         MaxHeight="560"
         WindowStartupLocation="CenterOwner"
@@ -23,29 +23,29 @@
                     Orientation="Horizontal"
                     HorizontalAlignment="Right"
                     Margin="0,14,0,0">
-            <Button Content="Apply"
+            <Button Content="应用"
                     Style="{StaticResource PrimaryButtonStyle}"
                     Width="80" Height="28"
                     Margin="0,0,8,0"
                     IsDefault="True"
                     Click="OnApply"/>
-            <Button Content="Cancel"
+            <Button Content="取消"
                     Width="80" Height="28"
                     IsCancel="True"/>
         </StackPanel>
 
         <!-- Operations badge -->
         <Border DockPanel.Dock="Top"
-                Background="#F3F3F3"
-                BorderBrush="#CCCCCC"
+                Background="{StaticResource SurfaceAltBrush}"
+                BorderBrush="{StaticResource BorderBrush}"
                 BorderThickness="1"
-                CornerRadius="3"
+                CornerRadius="8"
                 Padding="10,7"
                 Margin="0,0,0,12">
             <StackPanel Orientation="Horizontal">
-                <TextBlock Text="Operations:"
+                <TextBlock Text="操作："
                            FontWeight="SemiBold"
-                           Foreground="#555555"
+                           Foreground="{StaticResource TextSecondaryBrush}"
                            VerticalAlignment="Center"
                            Margin="0,0,8,0"/>
                 <TextBlock x:Name="OpsText" VerticalAlignment="Center"/>
@@ -56,26 +56,26 @@
         <TextBlock x:Name="HintText"
                    DockPanel.Dock="Top"
                    Margin="0,0,0,6"
-                   Foreground="#444444"/>
+                   Foreground="{StaticResource TextSecondaryBrush}"/>
 
         <!-- Repo list -->
-        <Border BorderBrush="#CCCCCC" BorderThickness="1">
+        <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="8">
             <DockPanel>
                 <!-- Column header -->
-                <Grid DockPanel.Dock="Top" Background="#EEEEEE">
+                <Grid DockPanel.Dock="Top" Background="{StaticResource SurfaceAltBrush}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="110"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="0"
-                               Text="Repository"
+                               Text="仓库"
                                FontWeight="SemiBold"
-                               Foreground="#333333"
+                               Foreground="{StaticResource TextPrimaryBrush}"
                                Padding="8,5"/>
                     <TextBlock Grid.Column="1"
-                               Text="Version"
+                               Text="版本"
                                FontWeight="SemiBold"
-                               Foreground="#333333"
+                               Foreground="{StaticResource TextPrimaryBrush}"
                                Padding="8,5"/>
                 </Grid>
 
@@ -96,7 +96,7 @@
                                     <TextBlock Grid.Column="1"
                                                Text="{Binding TagName}"
                                                Padding="8,5"
-                                               Foreground="#1565C0"
+                                               Foreground="{StaticResource AccentBrush}"
                                                FontWeight="Medium"/>
                                 </Grid>
                             </DataTemplate>

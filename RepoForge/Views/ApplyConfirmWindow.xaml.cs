@@ -11,7 +11,7 @@ public partial class ApplyConfirmWindow : Window
     {
         InitializeComponent();
         OpsText.Text    = string.Join("  ·  ", operations);
-        HintText.Text   = $"The following {items.Count} repositor{(items.Count == 1 ? "y" : "ies")} will be processed:";
+        HintText.Text   = $"将处理以下 {items.Count} 个仓库：";
         ItemsList.ItemsSource = items;
     }
 
