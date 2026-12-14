@@ -185,9 +185,15 @@ public class UnifiedThemeTests
                         b.Template?.FindName("PART_ContentHost", b) != null),
                     "所有 TextBox 应使用统一圆角模板。");
 
-                Assert.IsTrue(Descendants(window).OfType<CheckBox>().Any(c => c.IsVisible &&
-                        c.Template?.FindName("Box", c) != null),
-                    "所有 CheckBox 应使用统一方框/蓝勾模板。");
+                var check = Descendants(window).OfType<CheckBox>().First(c => c.IsVisible);
+                var checkBox = (Border)check.Template.FindName("Box", check);
+                var checkContent = (ContentPresenter)check.Template.FindName("ContentSite", check);
+                Assert.IsNotNull(checkBox, "所有 CheckBox 应使用统一方框/蓝勾模板。");
+                Assert.IsNotNull(checkContent, "CheckBox 内容应使用公共模板。");
+                var boxCenter = checkBox.TranslatePoint(new Point(0, 0), check).Y + checkBox.ActualHeight / 2;
+                var contentCenter = checkContent.TranslatePoint(new Point(0, 0), check).Y + checkContent.ActualHeight / 2;
+                Assert.AreEqual(boxCenter, contentCenter, 1.5,
+                    $"复选框方框与文本应在同一水平线：box={boxCenter:F2}, text={contentCenter:F2}");
 
                 Assert.AreSame((Style)window.FindResource("AppSplitterStyle"),
                     Descendants(window).OfType<GridSplitter>().First().Style,

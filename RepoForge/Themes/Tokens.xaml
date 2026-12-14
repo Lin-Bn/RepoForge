@@ -6,6 +6,7 @@
     <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF"/>
     <SolidColorBrush x:Key="SurfaceAltBrush" Color="#F1F3F5"/>
     <SolidColorBrush x:Key="BorderBrush" Color="#E5E7EB"/>
+    <SolidColorBrush x:Key="InputBorderBrush" Color="#9CA3AF"/>
     <SolidColorBrush x:Key="TextPrimaryBrush" Color="#1F2937"/>
     <SolidColorBrush x:Key="TextSecondaryBrush" Color="#6B7280"/>
     <SolidColorBrush x:Key="AccentBrush" Color="#2563EB"/>
