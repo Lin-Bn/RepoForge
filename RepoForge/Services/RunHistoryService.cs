@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.IO;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -15,6 +17,27 @@ public sealed class RunHistoryEntry
     public string Status { get; init; } = string.Empty;
     public List<string> ProjectNames { get; init; } = [];
     public string ProjectNamesDisplay => string.Join(", ", ProjectNames);
+}
+
+/// <summary>运行历史导出格式。</summary>
+public enum RunHistoryExportFormat
+{
+    /// <summary>与落盘的 run-history.json 结构一致（带缩进）。</summary>
+    Json,
+
+    /// <summary>人读/表格友好的 CSV（UTF-8 BOM，逗号分隔，首行中文表头）。</summary>
+    Csv
+}
+
+/// <summary>
+/// 导出运行历史失败（目标目录不可建、路径被占用、路径是目录等）。
+/// 消息里带上用户选择的目标路径，便于界面直接展示。
+/// </summary>
+public sealed class RunHistoryExportException(string path, string message, Exception? innerException = null)
+    : Exception($"导出运行历史失败（{path}）：{message}", innerException)
+{
+    /// <summary>本次导出尝试写入的目标路径。</summary>
+    public string Path { get; } = path;
 }
 
 /// <summary>
@@ -43,6 +66,12 @@ public sealed class RunHistoryService
         WriteIndented = true,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
+
+    /// <summary>UTF-8 带 BOM：CSV 用 Excel 直接打开时中文不乱码。</summary>
+    private static readonly UTF8Encoding Utf8WithBom = new(encoderShouldEmitUTF8Identifier: true);
+
+    /// <summary>UTF-8 不带 BOM：JSON 按规范不应带 BOM，避免第三方解析器拒绝。</summary>
+    private static readonly UTF8Encoding Utf8WithoutBom = new(encoderShouldEmitUTF8Identifier: false);
 
     private readonly string _filePath;
     private readonly object _gate = new();
@@ -81,12 +110,21 @@ public sealed class RunHistoryService
             if (list.Count > MaxEntries)
                 list.RemoveRange(MaxEntries, list.Count - MaxEntries);
 
-            _dirty = true;
-            if (!_saveLoopRunning)
-            {
-                _saveLoopRunning = true;
-                _ = Task.Run(SaveLoopAsync);
-            }
+            MarkDirtyLocked();
+        }
+    }
+
+    /// <summary>
+    /// 清空全部运行历史：内存立刻为空，并调度一次防抖写盘（文件里最终是空数组 <c>[]</c>）。
+    /// 与 <see cref="Append"/> 一致，**不做同步 IO**；需要确定性落盘时（界面确认清空、
+    /// 测试、退出前）调用 <see cref="Flush"/>。清空之后 <see cref="Append"/> 仍正常工作。
+    /// </summary>
+    public void Clear()
+    {
+        lock (_gate)
+        {
+            EnsureLoadedLocked().Clear();
+            MarkDirtyLocked();
         }
     }
 
@@ -121,10 +159,56 @@ public sealed class RunHistoryService
             WriteSnapshot(snapshot, version);
     }
 
+    // ── 导出 ────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// 把当前全部历史（最新在前）导出到 <paramref name="path"/>。
+    /// 格式按扩展名推断：<c>.csv</c> → CSV，其余 → JSON。
+    /// </summary>
+    public void Export(string path)
+        => Export(path, FormatFromExtension(path));
+
+    /// <summary>把当前全部历史（最新在前）导出为指定格式。</summary>
+    public void Export(string path, RunHistoryExportFormat format)
+        => Export(path, format, Load());
+
+    /// <summary>
+    /// 把给定记录按给定格式原子导出：先写 <c>&lt;path&gt;.tmp</c> 再改名，
+    /// 失败时不留下半截文件、也不覆盖原目标文件，并抛 <see cref="RunHistoryExportException"/>。
+    /// </summary>
+    public void Export(string path, RunHistoryExportFormat format, IReadOnlyList<RunHistoryEntry> entries)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        ArgumentNullException.ThrowIfNull(entries);
+
+        var isCsv = format == RunHistoryExportFormat.Csv;
+        var text = isCsv
+            ? ToCsv(entries)
+            : JsonSerializer.Serialize(entries, JsonOpts);
+
+        WriteAtomically(path, text, isCsv ? Utf8WithBom : Utf8WithoutBom);
+    }
+
+    /// <summary>按扩展名推断导出格式：<c>.csv</c> → CSV，其余一律 JSON。</summary>
+    public static RunHistoryExportFormat FormatFromExtension(string path)
+        => string.Equals(Path.GetExtension(path), ".csv", StringComparison.OrdinalIgnoreCase)
+            ? RunHistoryExportFormat.Csv
+            : RunHistoryExportFormat.Json;
+
     // ── 内部 ────────────────────────────────────────────────────────────────
 
     private List<RunHistoryEntry> EnsureLoadedLocked()
         => _cache ??= Read();
+
+    /// <summary>标记有改动并确保防抖写盘循环在跑（调用方必须持有 <see cref="_gate"/>）。</summary>
+    private void MarkDirtyLocked()
+    {
+        _dirty = true;
+        if (_saveLoopRunning) return;
+
+        _saveLoopRunning = true;
+        _ = Task.Run(SaveLoopAsync);
+    }
 
     private List<RunHistoryEntry> Read()
     {
@@ -192,6 +276,58 @@ public sealed class RunHistoryService
                 lock (_gate) _dirty = true;
             }
         }
+    }
+
+    private static void WriteAtomically(string path, string content, Encoding encoding)
+    {
+        var temp = path + ".tmp";
+        try
+        {
+            var dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+
+            File.WriteAllText(temp, content, encoding);
+            File.Move(temp, path, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                                   or NotSupportedException or ArgumentException or PathTooLongException)
+        {
+            TryDelete(temp);
+            throw new RunHistoryExportException(path, ex.Message, ex);
+        }
+    }
+
+    private static void TryDelete(string path)
+    {
+        try { File.Delete(path); }
+        catch { /* 清理临时文件尽力而为，不遮蔽真正的导出失败原因。 */ }
+    }
+
+    private static string ToCsv(IReadOnlyList<RunHistoryEntry> entries)
+    {
+        var builder = new StringBuilder();
+        builder.Append("操作,开始时间,耗时,状态,工程\r\n");
+
+        foreach (var entry in entries)
+        {
+            builder
+                .Append(CsvField(entry.Operation)).Append(',')
+                .Append(CsvField(entry.StartedAt.ToString("O", CultureInfo.InvariantCulture))).Append(',')
+                .Append(CsvField(entry.Elapsed)).Append(',')
+                .Append(CsvField(entry.Status)).Append(',')
+                .Append(CsvField(string.Join("; ", entry.ProjectNames))).Append("\r\n");
+        }
+
+        return builder.ToString();
+    }
+
+    /// <summary>CSV 字段转义：含逗号/引号/换行时用双引号包裹，内部引号翻倍。</summary>
+    private static string CsvField(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return string.Empty;
+        if (value.IndexOfAny([',', '"', '\r', '\n']) < 0) return value;
+
+        return "\"" + value.Replace("\"", "\"\"") + "\"";
     }
 
     private static RunHistoryEntry Copy(RunHistoryEntry entry) => new()

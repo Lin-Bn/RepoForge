@@ -1,0 +1,484 @@
+<UserControl x:Class="RepoForge.Views.ProjectInspectorEditorView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="clr-namespace:RepoForge.ViewModels"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance Type=vm:ProjectInspectorViewModel}"
+             d:DesignWidth="400" d:DesignHeight="720"
+             MinWidth="360" MaxWidth="420"
+             Background="{DynamicResource SurfaceBrush}"
+             Foreground="{DynamicResource TextPrimaryBrush}"
+             FontFamily="{DynamicResource AppFontFamily}"
+             FontSize="13">
+
+    <!--
+        右侧内联 Inspector 的完整编辑视图：DataContext = ProjectInspectorViewModel。
+        只使用 Themes/Tokens + Themes/Controls 的公共资源，不写死颜色/字体。
+        编辑只落在 VM 的工作副本里；底部「保存」才写回 ProjectItem 并调用 root 注入的回调。
+    -->
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/RepoForge;component/Themes/AppTheme.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <Grid>
+        <!-- 空态：DataContext 不是 VM 时由 code-behind 切换可见性 -->
+        <TextBlock x:Name="EmptyStateText"
+                   Text="未选择工程"
+                   Margin="24"
+                   HorizontalAlignment="Center"
+                   VerticalAlignment="Center"
+                   TextAlignment="Center"
+                   TextWrapping="Wrap"
+                   AutomationProperties.Name="未选择工程"
+                   Style="{StaticResource AppMutedText}"/>
+
+        <DockPanel x:Name="EditorRoot" Margin="14,12,14,10">
+            <!-- ── 顶部：标题 + 工程身份 + 脏标记 ─────────────────────────── -->
+            <StackPanel DockPanel.Dock="Top">
+                <TextBlock Text="工程编辑" Style="{StaticResource AppSectionTitleText}"/>
+
+                <TextBlock x:Name="ProjectNameText"
+                           Text="{Binding Name}"
+                           Margin="0,4,0,0"
+                           FontSize="15"
+                           FontWeight="SemiBold"
+                           TextTrimming="CharacterEllipsis"
+                           ToolTip="{Binding Name}"/>
+
+                <TextBlock x:Name="ProjectPathText"
+                           Text="{Binding FilePath}"
+                           Margin="0,2,0,0"
+                           TextTrimming="CharacterEllipsis"
+                           ToolTip="{Binding FilePath}"
+                           Style="{StaticResource AppCaptionText}"/>
+
+                <Border x:Name="DirtyBadge"
+                        HorizontalAlignment="Left"
+                        CornerRadius="8"
+                        Padding="6,1"
+                        Margin="0,6,0,0">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Background" Value="{DynamicResource WarningSoftBrush}"/>
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsDirty}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <TextBlock Text="未保存" FontSize="10" Foreground="{DynamicResource WarningBrush}"/>
+                </Border>
+            </StackPanel>
+
+            <!-- ── 底部：错误提示 + 保存 / 取消 ───────────────────────────── -->
+            <Border DockPanel.Dock="Bottom"
+                    Margin="0,8,0,0"
+                    Padding="0,8,0,0"
+                    BorderBrush="{DynamicResource BorderBrush}"
+                    BorderThickness="0,1,0,0">
+                <StackPanel>
+                    <TextBlock x:Name="ErrorText"
+                               Text="{Binding LastError}"
+                               Margin="0,0,0,6"
+                               FontSize="11"
+                               Foreground="{DynamicResource ErrorBrush}"
+                               TextWrapping="Wrap"
+                               AutomationProperties.Name="保存错误提示"
+                               AutomationProperties.LiveSetting="Assertive">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Visible"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding LastError}" Value="{x:Null}">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock x:Name="DirtyText"
+                                   Grid.Column="0"
+                                   Text="有未保存的修改"
+                                   VerticalAlignment="Center"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource WarningBrush}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsDirty}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+
+                        <Button x:Name="CancelButton"
+                                Grid.Column="1"
+                                Content="取消"
+                                Margin="0,0,6,0"
+                                Style="{StaticResource GhostButtonStyle}"
+                                Command="{Binding CancelCommand}"
+                                ToolTip="丢弃未保存的修改"
+                                AutomationProperties.Name="取消未保存的修改"/>
+
+                        <Button x:Name="SaveButton"
+                                Grid.Column="2"
+                                Content="保存"
+                                Style="{StaticResource PrimaryButtonStyle}"
+                                Command="{Binding SaveCommand}"
+                                ToolTip="保存工程与版本模板"
+                                AutomationProperties.Name="保存工程修改"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- ── 中部：依赖 / 脚本 / 版本模板 ───────────────────────────── -->
+            <TabControl x:Name="EditorTabs"
+                        Margin="0,10,0,0"
+                        AutomationProperties.Name="工程编辑分区">
+
+                <!-- 依赖 -->
+                <TabItem Header="依赖" AutomationProperties.Name="依赖">
+                    <Grid Margin="10,10,10,10">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0"
+                                   Text="当前依赖"
+                                   FontWeight="SemiBold"
+                                   Margin="0,0,0,4"/>
+
+                        <ListBox x:Name="DependenciesList"
+                                 Grid.Row="1"
+                                 ItemsSource="{Binding Dependencies}"
+                                 SelectedItem="{Binding SelectedDependency}"
+                                 MinHeight="70"
+                                 AutomationProperties.Name="当前依赖列表"/>
+
+                        <StackPanel Grid.Row="2" Margin="0,8,0,0">
+                            <Button x:Name="RemoveDependencyButton"
+                                    Content="移除所选依赖"
+                                    HorizontalAlignment="Left"
+                                    Margin="0,0,0,10"
+                                    Command="{Binding RemoveDependencyCommand}"
+                                    AutomationProperties.Name="移除所选依赖"/>
+
+                            <TextBlock Text="添加依赖"
+                                       FontWeight="SemiBold"
+                                       Margin="0,0,0,4"/>
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+
+                                <ComboBox x:Name="AvailableDependenciesComboBox"
+                                          ItemsSource="{Binding AvailableDependencies}"
+                                          SelectedItem="{Binding SelectedAvailableDependency}"
+                                          AutomationProperties.Name="可添加的依赖"/>
+
+                                <Button x:Name="AddDependencyButton"
+                                        Grid.Column="1"
+                                        Content="添加"
+                                        Margin="6,0,0,0"
+                                        Command="{Binding AddDependencyCommand}"
+                                        AutomationProperties.Name="添加所选依赖"/>
+                            </Grid>
+
+                            <TextBlock Text="依赖顺序决定构建波次；形成循环依赖时会被拒绝。"
+                                       Margin="0,6,0,0"
+                                       FontSize="10"
+                                       TextWrapping="Wrap"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        </StackPanel>
+                    </Grid>
+                </TabItem>
+
+                <!-- 脚本 -->
+                <TabItem Header="脚本" AutomationProperties.Name="脚本">
+                    <Grid Margin="10,10,10,10">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0" Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <Button x:Name="AddScriptButton"
+                                    Grid.Column="0"
+                                    Content="+ 添加脚本"
+                                    Margin="0,0,4,0"
+                                    HorizontalAlignment="Stretch"
+                                    Command="{Binding AddScriptCommand}"
+                                    AutomationProperties.Name="添加脚本"/>
+
+                            <Button x:Name="RemoveScriptButton"
+                                    Grid.Column="1"
+                                    Content="− 移除脚本"
+                                    HorizontalAlignment="Stretch"
+                                    Command="{Binding RemoveScriptCommand}"
+                                    AutomationProperties.Name="移除所选脚本"/>
+                        </Grid>
+
+                        <ListBox x:Name="ScriptsList"
+                                 Grid.Row="1"
+                                 Height="88"
+                                 ItemsSource="{Binding Scripts}"
+                                 SelectedItem="{Binding SelectedScript}"
+                                 Margin="0,0,0,8"
+                                 AutomationProperties.Name="脚本列表">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Name}"
+                                                   FontWeight="Medium"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding ScriptPath}"
+                                                   FontSize="10"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   ToolTip="{Binding ScriptPath}"/>
+                                        <TextBlock FontSize="10">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Text" Value="构建后运行：否"/>
+                                                    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding RunAfterBuild}" Value="True">
+                                                            <Setter Property="Text" Value="构建后运行：是"/>
+                                                            <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+
+                        <Grid Grid.Row="2">
+                            <TextBlock x:Name="NoScriptSelectedText"
+                                       Text="选择或添加脚本后在此编辑。"
+                                       TextWrapping="Wrap"
+                                       VerticalAlignment="Top"
+                                       Margin="2,4,0,0">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource AppMutedText}">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding SelectedScript}" Value="{x:Null}">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+
+                            <ScrollViewer x:Name="ScriptEditorScroll"
+                                          VerticalScrollBarVisibility="Auto"
+                                          HorizontalScrollBarVisibility="Disabled"
+                                          Focusable="False">
+                                <ScrollViewer.Style>
+                                    <Style TargetType="ScrollViewer">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding SelectedScript}" Value="{x:Null}">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ScrollViewer.Style>
+
+                                <StackPanel x:Name="ScriptEditorPanel">
+                                    <TextBlock Text="名称" FontWeight="SemiBold" Margin="0,0,0,3"/>
+                                    <TextBox x:Name="ScriptNameTextBox"
+                                             Text="{Binding SelectedScript.Name, UpdateSourceTrigger=PropertyChanged}"
+                                             Margin="0,0,0,8"
+                                             AutomationProperties.Name="脚本名称"/>
+
+                                    <TextBlock Text="脚本文件" FontWeight="SemiBold" Margin="0,0,0,3"/>
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+
+                                        <TextBox x:Name="ScriptPathTextBox"
+                                                 Text="{Binding SelectedScript.ScriptPath, UpdateSourceTrigger=PropertyChanged}"
+                                                 ToolTip="脚本文件路径（.ps1、.bat、.cmd）"
+                                                 AutomationProperties.Name="脚本文件路径"/>
+
+                                        <Button x:Name="BrowseScriptPathButton"
+                                                Grid.Column="1"
+                                                Content="浏览…"
+                                                Margin="6,0,0,0"
+                                                Command="{Binding BrowseScriptPathCommand}"
+                                                AutomationProperties.Name="浏览脚本文件"/>
+                                    </Grid>
+
+                                    <CheckBox x:Name="RunAfterBuildCheckBox"
+                                              IsChecked="{Binding SelectedScript.RunAfterBuild}"
+                                              HorizontalAlignment="Left"
+                                              Margin="0,0,0,6"
+                                              Content="构建成功后自动运行"
+                                              AutomationProperties.Name="构建后自动运行"/>
+
+                                    <TextBlock Text="脚本路径为空时不会在构建后运行。"
+                                               FontSize="10"
+                                               TextWrapping="Wrap"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               Margin="0,0,0,10"/>
+
+                                    <TextBlock Text="各配置参数" FontWeight="SemiBold" Margin="0,0,0,3"/>
+                                    <TextBlock Text="参数会按当前活动配置追加到脚本命令行。"
+                                               FontSize="10"
+                                               TextWrapping="Wrap"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               Margin="0,0,0,4"/>
+
+                                    <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
+                                        <ItemsControl x:Name="ScriptArgumentsList"
+                                                      ItemsSource="{Binding SelectedScript.ConfigurationArguments}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid Margin="6,4">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="120"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                        </Grid.ColumnDefinitions>
+
+                                                        <TextBlock Text="{Binding Configuration}"
+                                                                   VerticalAlignment="Center"
+                                                                   FontFamily="{StaticResource MonospaceFontFamily}"
+                                                                   FontSize="11"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   ToolTip="{Binding Configuration}"/>
+
+                                                        <TextBox Grid.Column="1"
+                                                                 Text="{Binding Arguments, UpdateSourceTrigger=PropertyChanged}"
+                                                                 FontFamily="{StaticResource MonospaceFontFamily}"
+                                                                 FontSize="11"
+                                                                 AutomationProperties.Name="{Binding Configuration}"/>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </Border>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </Grid>
+                    </Grid>
+                </TabItem>
+
+                <!-- 版本模板 -->
+                <TabItem Header="版本模板" AutomationProperties.Name="版本模板">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled"
+                                  Focusable="False">
+                        <StackPanel Margin="10,10,10,10">
+                            <TextBlock Text="版本模板文件" FontWeight="SemiBold" Margin="0,0,0,3"/>
+                            <TextBlock Text="包含版本占位符的干净源文件，本工具不会修改它（相对仓库根目录）。"
+                                       FontSize="10"
+                                       TextWrapping="Wrap"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Margin="0,0,0,4"/>
+
+                            <TextBox x:Name="TemplateFileTextBox"
+                                     Text="{Binding TemplateFilePath, UpdateSourceTrigger=PropertyChanged}"
+                                     FontFamily="{StaticResource MonospaceFontFamily}"
+                                     FontSize="11"
+                                     AutomationProperties.Name="版本模板文件路径"/>
+
+                            <Button x:Name="BrowseTemplateFileButton"
+                                    Content="浏览模板文件…"
+                                    HorizontalAlignment="Left"
+                                    Margin="0,4,0,10"
+                                    Command="{Binding BrowseTemplateFileCommand}"
+                                    AutomationProperties.Name="浏览版本模板文件"/>
+
+                            <TextBlock Text="模板内容" FontWeight="SemiBold" Margin="0,0,0,3"/>
+                            <TextBlock Text="使用 {{ version }} 作为版本占位符；保存时写回模板文件。"
+                                       FontSize="10"
+                                       TextWrapping="Wrap"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Margin="0,0,0,4"/>
+
+                            <TextBox x:Name="TemplateContentTextBox"
+                                     Text="{Binding TemplateContent, UpdateSourceTrigger=PropertyChanged}"
+                                     AcceptsReturn="True"
+                                     AcceptsTab="True"
+                                     TextWrapping="NoWrap"
+                                     Height="150"
+                                     FontFamily="{StaticResource MonospaceFontFamily}"
+                                     FontSize="11"
+                                     VerticalScrollBarVisibility="Auto"
+                                     HorizontalScrollBarVisibility="Auto"
+                                     VerticalContentAlignment="Top"
+                                     AutomationProperties.Name="版本模板内容"/>
+
+                            <Button x:Name="LoadTemplateButton"
+                                    Content="从磁盘重新加载"
+                                    HorizontalAlignment="Left"
+                                    Margin="0,6,0,10"
+                                    Command="{Binding LoadTemplateCommand}"
+                                    AutomationProperties.Name="重新加载版本模板"/>
+
+                            <TextBlock Text="输出文件" FontWeight="SemiBold" Margin="0,0,0,3"/>
+                            <TextBlock Text="写入实际版本号后的文件；留空则原地更新模板文件。"
+                                       FontSize="10"
+                                       TextWrapping="Wrap"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Margin="0,0,0,4"/>
+
+                            <TextBox x:Name="TemplateOutputTextBox"
+                                     Text="{Binding TemplateOutputFile, UpdateSourceTrigger=PropertyChanged}"
+                                     FontFamily="{StaticResource MonospaceFontFamily}"
+                                     FontSize="11"
+                                     AutomationProperties.Name="版本输出文件路径"/>
+
+                            <Button x:Name="BrowseTemplateOutputButton"
+                                    Content="浏览输出文件…"
+                                    HorizontalAlignment="Left"
+                                    Margin="0,4,0,10"
+                                    Command="{Binding BrowseTemplateOutputCommand}"
+                                    AutomationProperties.Name="浏览版本输出文件"/>
+
+                            <TextBlock Text="无改动时保存不会写模板文件，也不会凭空创建空模板。"
+                                       FontSize="10"
+                                       TextWrapping="Wrap"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+            </TabControl>
+        </DockPanel>
+    </Grid>
+</UserControl>

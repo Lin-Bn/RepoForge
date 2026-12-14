@@ -22,6 +22,25 @@ namespace RepoForge.ViewModels;
 /// <summary>主界面「下一步」卡片的状态机。</summary>
 public enum NextActionState { NoProjects, Ready, Running, Success, Failed }
 
+/// <summary>一次运行对用户可见的结果：成功 / 失败 / 取消。</summary>
+public enum RunOutcome { Succeeded, Failed, Cancelled }
+
+/// <summary>
+/// 一次运行结束（计数完成后）对外发布的快照。任务栏、通知等宿主据此呈现结果，
+/// 与「下一步」卡片使用同一份计数，避免两处状态不一致。
+/// </summary>
+/// <param name="Kind">运行类型（构建 / 模板 / Git）。</param>
+/// <param name="Outcome">用户可见结果。</param>
+/// <param name="SucceededCount">成功的工程数（模板路径为 1 / 0）。</param>
+/// <param name="FailedCount">失败的工程数（模板路径为 1 / 0）。</param>
+/// <param name="Cancelled">运行期间是否被取消。</param>
+public sealed record RunFinishedResult(
+    RunKind Kind,
+    RunOutcome Outcome,
+    int SucceededCount,
+    int FailedCount,
+    bool Cancelled);
+
 public class MainViewModel : ViewModelBase, IDisposable
 {
     private readonly WorkspaceService _workspaceService;
@@ -36,6 +55,7 @@ public class MainViewModel : ViewModelBase, IDisposable
     private readonly object _outputLinesLock = new();
     private ProjectItem? _selectedProject;
     private bool _isProjectInspectorOpen;
+    private ProjectInspectorViewModel? _inspectorEditor;
     private bool _isBuilding;
     private bool _isGitRunning;
     private string _globalConfiguration = "Debug";
@@ -55,6 +75,8 @@ public class MainViewModel : ViewModelBase, IDisposable
     private bool _lastRunCancelled;
     private int _lastRunSucceededCount;
     private int _lastRunFailedCount;
+    private RunKind _activeRunKind = RunKind.Build;
+    private RunFinishedResult? _lastRunResult;
     private bool _suppressSettingsSave;
     private bool _suppressProjectSave;
     private bool _persistWarningShown;
@@ -248,14 +270,60 @@ public class MainViewModel : ViewModelBase, IDisposable
     public ProjectItem? SelectedProject
     {
         get => _selectedProject;
-        set { _selectedProject = value; OnPropertyChanged(); SyncVersionSelectedRepo(); }
+        set
+        {
+            if (ReferenceEquals(_selectedProject, value)) return;
+
+            if (_inspectorEditor is { IsDirty: true } &&
+                !ReferenceEquals(value, _inspectorEditor.Project) &&
+                !ConfirmDiscardInspectorEdits())
+            {
+                // 绑定已经把 ListView 的选中项改掉了；通知回旧值，让界面与 ViewModel 保持一致。
+                OnPropertyChanged();
+                return;
+            }
+
+            if (_inspectorEditor is { IsDirty: true })
+                _inspectorEditor.Cancel();
+
+            _selectedProject = value;
+            OnPropertyChanged();
+            SyncVersionSelectedRepo();
+            RebuildInspectorEditor();
+        }
     }
 
     /// <summary>是否展开右侧的内联工程详情面板（不阻塞主窗口其他操作）。</summary>
     public bool IsProjectInspectorOpen
     {
         get => _isProjectInspectorOpen;
-        set => SetField(ref _isProjectInspectorOpen, value);
+        set
+        {
+            if (_isProjectInspectorOpen == value) return;
+            if (!value && !ConfirmDiscardInspectorEdits())
+            {
+                OnPropertyChanged();
+                return;
+            }
+
+            _isProjectInspectorOpen = value;
+            OnPropertyChanged();
+            if (!value && _inspectorEditor is { IsDirty: true })
+                _inspectorEditor.Cancel();
+            RebuildInspectorEditor();
+        }
+    }
+
+    /// <summary>右侧完整编辑器的当前编辑会话；未打开或未选工程时为 null。</summary>
+    public ProjectInspectorViewModel? InspectorEditor
+    {
+        get => _inspectorEditor;
+        private set
+        {
+            if (ReferenceEquals(_inspectorEditor, value)) return;
+            _inspectorEditor = value;
+            OnPropertyChanged();
+        }
     }
 
     public bool IsBuilding
@@ -394,6 +462,24 @@ public class MainViewModel : ViewModelBase, IDisposable
     /// <summary>「下一步」卡片请求宿主切到问题/输出页。</summary>
     public event Action? ShowProblemsRequested;
     public event Action? ShowOutputRequested;
+
+    /// <summary>
+    /// 一次运行结束且成功/失败计数已落定后触发一次（Build / Template / Git 三条路径统一）。
+    /// 取消也走这里（<see cref="RunOutcome.Cancelled"/>）；运行以异常中断时不触发。
+    /// </summary>
+    public event Action<RunFinishedResult>? RunFinished;
+
+    /// <summary>最近一次运行的结果快照；新一次运行开始时复位为 <c>null</c>。</summary>
+    public RunFinishedResult? LastRunResult
+    {
+        get => _lastRunResult;
+        private set
+        {
+            if (ReferenceEquals(_lastRunResult, value)) return;
+            _lastRunResult = value;
+            OnPropertyChanged();
+        }
+    }
     public ICommand NewWorkspaceCommand { get; }
     public ICommand RenameWorkspaceCommand { get; }
     public ICommand DeleteWorkspaceCommand { get; }
@@ -1444,6 +1530,8 @@ public class MainViewModel : ViewModelBase, IDisposable
     private void OnRunStarted(RunKind kind)
     {
         _lastRunCompleted = false;
+        _activeRunKind = kind;
+        LastRunResult = null;   // 新一次运行开始：上一次的结果不再代表当前状态
         if (kind == RunKind.Git) IsGitRunning = true;
         else IsBuilding = true;
         OnRunStatusChanged();
@@ -1505,8 +1593,11 @@ public class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(NextActionSecondaryText));
     }
 
-    /// <summary>记录一次运行的结果，供「下一步」卡片展示；失败/取消自动展开问题面板。</summary>
-    private void CompleteRunSummary(int succeeded, int failed, bool cancelled)
+    /// <summary>
+    /// 记录一次运行的结果，供「下一步」卡片展示；失败/取消自动展开问题面板。
+    /// 计数落定后统一发布一次 <see cref="RunFinished"/>，任务栏等宿主在同一个点收尾。
+    /// </summary>
+    internal void CompleteRunSummary(int succeeded, int failed, bool cancelled)
     {
         _lastRunCompleted = true;
         _lastRunCancelled = cancelled;
@@ -1514,6 +1605,15 @@ public class MainViewModel : ViewModelBase, IDisposable
         _lastRunFailedCount = failed;
         if (failed > 0 || cancelled) IsBottomPanelExpanded = true;
         NotifyNextAction();
+
+        // 与 NextAction 的判定保持一致：取消优先，其次有失败工程；否则成功。
+        var outcome = cancelled ? RunOutcome.Cancelled
+            : failed > 0 ? RunOutcome.Failed
+            : RunOutcome.Succeeded;
+        var result = new RunFinishedResult(
+            _activeRunKind, outcome, succeeded, failed, cancelled);
+        LastRunResult = result;
+        RunFinished?.Invoke(result);
     }
 
     private void ExecuteNextAction()
@@ -1804,6 +1904,41 @@ public class MainViewModel : ViewModelBase, IDisposable
     {
         if (e.PropertyName == nameof(ProjectItem.IsSelected) && IsVersionTabActive)
             _ = LoadVersionDataAsync();
+    }
+
+    /// <summary>打开/重建右侧完整编辑会话；关闭或未选工程时清空。</summary>
+    private void RebuildInspectorEditor()
+    {
+        if (!_isProjectInspectorOpen || _selectedProject == null)
+        {
+            InspectorEditor = null;
+            return;
+        }
+
+        InspectorEditor = new ProjectInspectorViewModel(
+            _selectedProject,
+            Projects,
+            new ProjectInspectorEditorOptions
+            {
+                SaveCallback = _ => SaveProjects()
+            });
+    }
+
+    /// <summary>
+    /// 切换工程/收起 Inspector 前确认放弃未保存修改。无 Application 的测试环境默认放行，
+    /// 由编辑器自身的保存/取消测试覆盖具体语义。
+    /// </summary>
+    private bool ConfirmDiscardInspectorEdits()
+    {
+        if (_inspectorEditor is not { IsDirty: true }) return true;
+        if (Application.Current is null) return true;
+
+        return AppMessageBox.Show(
+            Application.Current.MainWindow,
+            "当前工程有未保存的修改。\n\n放弃修改并继续吗？",
+            "未保存的工程修改",
+            AppMessageSeverity.Warning,
+            AppMessageButtons.YesNo) == AppMessageResult.Primary;
     }
 
     public void OpenProjectDetail()

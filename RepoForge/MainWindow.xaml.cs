@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using RepoForge.Services;
 using RepoForge.ViewModels;
 using RepoForge.Views;
@@ -17,6 +18,8 @@ namespace RepoForge
         private readonly List<int> _searchResults = [];
         private int _searchIndex = -1;
         private readonly TaskbarProgressService _taskbarProgress = new();
+        private DispatcherTimer? _taskbarResultResetTimer;
+        private int _taskbarResultResetToken;
 
         public MainWindow() : this(new MainViewModel()) { }
 
@@ -27,6 +30,7 @@ namespace RepoForge
             DataContext = vm;
             _taskbarProgress.Attach(this);
             _taskbarProgress.SetRunning(vm.IsOperationRunning);
+            vm.RunFinished += OnRunFinished;
             vm.OutputLines.CollectionChanged += OnOutputLinesChanged;
             vm.SummaryEntries.CollectionChanged += OnSummaryEntriesChanged;
             vm.PropertyChanged += OnVmPropertyChanged;
@@ -49,7 +53,91 @@ namespace RepoForge
             SearchCloseButton.Click += (_, _) => HideSearch();
             MainTabControl.SelectionChanged += OnMainTabControlSelectionChanged;
             Closing += OnWindowClosing;
-            Closed += (_, _) => _taskbarProgress.Dispose();
+            Closed += OnWindowClosed;
+        }
+
+        // ── 任务栏结果（成功 / 失败 / 取消） ─────────────────────────────────
+
+        /// <summary>成功 / 失败结果在任务栏上停留的时长；默认约 2 秒。</summary>
+        internal TimeSpan TaskbarResultResetDelay { get; set; } = TimeSpan.FromSeconds(2);
+
+        /// <summary>
+        /// 测试注入：安排一次结果复位回调（时长由 <see cref="TaskbarResultResetDelay"/> 决定）。
+        /// 为 <c>null</c> 时使用 <see cref="DispatcherTimer"/>；连续运行靠自增令牌丢弃过期回调。
+        /// </summary>
+        internal Action<Action>? TaskbarResultResetScheduler { get; set; }
+
+        /// <summary>运行结束：成功显示完成、失败显示错误、取消直接清除；成功/失败短暂停留后复位。</summary>
+        private void OnRunFinished(RunFinishedResult result)
+        {
+            if (!Dispatcher.CheckAccess())
+            {
+                Dispatcher.BeginInvoke(new Action(() => OnRunFinished(result)));
+                return;
+            }
+
+            switch (result.Outcome)
+            {
+                case RunOutcome.Failed:
+                    _taskbarProgress.SetError();
+                    ScheduleTaskbarResultReset();
+                    break;
+                case RunOutcome.Succeeded:
+                    _taskbarProgress.SetCompleted();
+                    ScheduleTaskbarResultReset();
+                    break;
+                default:
+                    CancelTaskbarResultReset();
+                    _taskbarProgress.SetRunning(false);
+                    break;
+            }
+        }
+
+        /// <summary>安排一次结果复位；每次调度自增令牌，旧回调不会清掉后一次运行的状态。</summary>
+        private void ScheduleTaskbarResultReset()
+        {
+            var token = ++_taskbarResultResetToken;
+            if (TaskbarResultResetScheduler != null)
+            {
+                TaskbarResultResetScheduler(() => ResetTaskbarResult(token));
+                return;
+            }
+
+            if (_taskbarResultResetTimer == null)
+            {
+                _taskbarResultResetTimer = new DispatcherTimer();
+                _taskbarResultResetTimer.Tick += (_, _) =>
+                {
+                    _taskbarResultResetTimer?.Stop();
+                    ResetTaskbarResult(_taskbarResultResetToken);
+                };
+            }
+
+            _taskbarResultResetTimer.Stop();
+            _taskbarResultResetTimer.Interval = TaskbarResultResetDelay;
+            _taskbarResultResetTimer.Start();
+        }
+
+        /// <summary>令牌仍是最新时才复位，避免过期计时器/注入回调造成残留。</summary>
+        private void ResetTaskbarResult(int token)
+        {
+            if (token != _taskbarResultResetToken) return;
+            _taskbarProgress.SetRunning(false);
+        }
+
+        /// <summary>取消待执行的结果复位，并让已排队的旧回调失效。</summary>
+        private void CancelTaskbarResultReset()
+        {
+            _taskbarResultResetToken++;
+            _taskbarResultResetTimer?.Stop();
+        }
+
+        private void OnWindowClosed(object? sender, EventArgs e)
+        {
+            if (DataContext is MainViewModel vm)
+                vm.RunFinished -= OnRunFinished;
+            CancelTaskbarResultReset();
+            _taskbarProgress.Dispose();
         }
 
         private void OnMainTabControlSelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -313,7 +401,16 @@ namespace RepoForge
 
             if (e.PropertyName == nameof(MainViewModel.IsOperationRunning))
             {
-                _taskbarProgress.SetRunning(vm.IsOperationRunning);
+                if (vm.IsOperationRunning)
+                {
+                    // 新一次运行开始：上一次结果还没到复位时间也必须让位给不确定进度
+                    CancelTaskbarResultReset();
+                    _taskbarProgress.SetRunning(true);
+                }
+                else
+                {
+                    _taskbarProgress.SetRunning(false);
+                }
                 return;
             }
 

@@ -3,7 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:RepoForge.ViewModels"
         Title="运行历史"
-        Width="700" Height="420"
+        Width="820" Height="500"
+        MinWidth="640" MinHeight="360"
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False"
         Icon="pack://application:,,,/RepoForge;component/Assets/AppIcon.ico"
@@ -21,35 +22,152 @@
 
     <DockPanel Margin="20">
         <!-- Header -->
-        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,0,0,6">
                 <TextBlock Text="运行历史" FontSize="18" FontWeight="Bold"
                            VerticalAlignment="Center" Margin="0,0,10,0"/>
-                <TextBlock Text="{Binding Entries.Count, StringFormat='（{0} 条记录）'}"
+                <TextBlock Text="{Binding FilteredCount, StringFormat='（{0} 条记录）'}"
                            FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
             </StackPanel>
             <Separator/>
         </StackPanel>
 
-        <!-- Empty state -->
+        <!-- Toolbar：搜索 + 状态筛选 + 清空/导出 -->
+        <Grid DockPanel.Dock="Top" Margin="0,10,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <Grid Grid.Column="0" MinWidth="200">
+                <TextBox x:Name="SearchBox"
+                         Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                         Height="30"
+                         ToolTip="按操作、状态或工程名搜索；用空格分隔多个关键词（AND）"/>
+                <TextBlock Text="搜索操作 / 状态 / 工程…"
+                           Margin="9,0,0,0" VerticalAlignment="Center"
+                           FontSize="12" IsHitTestVisible="False"
+                           Foreground="{DynamicResource TextSecondaryBrush}">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding SearchText}" Value="">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </Grid>
+
+            <ComboBox x:Name="StatusFilterBox"
+                      Grid.Column="1"
+                      Width="130" Height="30"
+                      Margin="8,0,0,0"
+                      ItemsSource="{Binding StatusFilters}"
+                      SelectedItem="{Binding SelectedStatusFilter}"
+                      ToolTip="按原始运行状态筛选">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding Name}"/>
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+
+            <Button x:Name="ClearButton"
+                    Grid.Column="2"
+                    Content="清空"
+                    Height="30" Margin="8,0,0,0"
+                    Padding="14,0"
+                    Command="{Binding ClearCommand}"
+                    ToolTip="清空当前工作区的全部运行历史（需确认）"/>
+
+            <Button x:Name="ExportButton"
+                    Grid.Column="3"
+                    Content="导出…"
+                    Height="30" Margin="8,0,0,0"
+                    Padding="14,0"
+                    Command="{Binding ExportCommand}"
+                    ToolTip="把当前可见记录导出为 JSON / CSV"/>
+        </Grid>
+
+        <!-- 错误提示 -->
         <TextBlock DockPanel.Dock="Top"
+                   Text="{Binding LastError}"
+                   Margin="0,0,0,8"
+                   FontSize="12" TextWrapping="Wrap"
+                   Foreground="{DynamicResource ErrorBrush}">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding HasError}" Value="True">
+                            <Setter Property="Visibility" Value="Visible"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
+
+        <!-- 导出成功提示 -->
+        <TextBlock DockPanel.Dock="Top"
+                   Text="{Binding LastExportedPath, StringFormat='已导出到 {0}'}"
+                   Margin="0,0,0,8"
+                   FontSize="12" TextWrapping="Wrap"
+                   Foreground="{DynamicResource TextSecondaryBrush}">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding HasExportResult}" Value="True">
+                            <Setter Property="Visibility" Value="Visible"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
+
+        <!-- 无任何历史时的空态 -->
+        <TextBlock x:Name="EmptyHistoryText"
+                   DockPanel.Dock="Top"
                    HorizontalAlignment="Center" Margin="0,30,0,0"
                    Text="暂无运行历史。执行构建、Git 拉取或 Git 获取后会在此显示。"
                    Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13">
             <TextBlock.Style>
                 <Style TargetType="TextBlock">
+                    <Setter Property="Visibility" Value="Collapsed"/>
                     <Style.Triggers>
-                        <DataTrigger Binding="{Binding Entries.Count}" Value="0">
+                        <DataTrigger Binding="{Binding IsEmpty}" Value="True">
                             <Setter Property="Visibility" Value="Visible"/>
                         </DataTrigger>
                     </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
+
+        <!-- 有历史但当前搜索/筛选无匹配时的空态 -->
+        <TextBlock x:Name="NoMatchText"
+                   DockPanel.Dock="Top"
+                   HorizontalAlignment="Center" Margin="0,30,0,0"
+                   Text="没有匹配的运行记录。请调整搜索词或状态筛选。"
+                   Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock">
                     <Setter Property="Visibility" Value="Collapsed"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding HasNoMatches}" Value="True">
+                            <Setter Property="Visibility" Value="Visible"/>
+                        </DataTrigger>
+                    </Style.Triggers>
                 </Style>
             </TextBlock.Style>
         </TextBlock>
 
         <!-- Main list -->
-        <ListView ItemsSource="{Binding Entries}"
+        <ListView ItemsSource="{Binding FilteredEntries}"
                   BorderThickness="0"
                   HorizontalContentAlignment="Stretch"
                   ScrollViewer.HorizontalScrollBarVisibility="Disabled">

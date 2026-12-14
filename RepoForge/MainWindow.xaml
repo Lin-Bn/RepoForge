@@ -1183,18 +1183,21 @@
             </Grid>
 
             <!-- 右侧内联工程详情：不打断工程列表/输出/汇总；关闭由底部按钮或标题栏“详情”控制 -->
-            <Border Grid.Column="2" Width="360" HorizontalAlignment="Right"
+            <Border Grid.Column="2" Width="420" HorizontalAlignment="Right"
                     Panel.ZIndex="20"
                     Background="{DynamicResource SurfaceBrush}"
                     BorderBrush="{DynamicResource BorderBrush}"
                     BorderThickness="1,0,0,0"
                     Visibility="{Binding IsProjectInspectorOpen, Converter={StaticResource BoolToVisibility}}">
-                <views:ProjectInspectorView
-                    DataContext="{Binding SelectedProject}"
-                    EditProjectCommand="{Binding DataContext.OpenProjectManagerCommand,
-                        RelativeSource={RelativeSource AncestorType=Window}}"
-                    CloseCommand="{Binding DataContext.CloseProjectInspectorCommand,
-                        RelativeSource={RelativeSource AncestorType=Window}}"/>
+                <Grid>
+                    <views:ProjectInspectorEditorView DataContext="{Binding InspectorEditor}"/>
+                    <Button Content="&#xE711;" FontFamily="{StaticResource IconFontFamily}"
+                            HorizontalAlignment="Right" VerticalAlignment="Top"
+                            Margin="0,6,8,0" Padding="4,0"
+                            Command="{Binding DataContext.CloseProjectInspectorCommand,
+                                RelativeSource={RelativeSource AncestorType=Window}}"
+                            ToolTip="关闭工程详情"/>
+                </Grid>
             </Border>
         </Grid>
     </DockPanel>
