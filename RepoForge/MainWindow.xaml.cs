@@ -242,7 +242,7 @@ namespace RepoForge
                 ? new GridLength(1, GridUnitType.Star)
                 : new GridLength(0);
             MainTabControl.Visibility = vm.IsBottomPanelExpanded ? Visibility.Visible : Visibility.Collapsed;
-            BottomArrow.Text = vm.IsBottomPanelExpanded ? "▾" : "▸";
+            BottomArrow.Text = vm.IsBottomPanelExpanded ? "\uE70D" : "\uE76C";
         }
 
         private void SelectBottomTab(int index)

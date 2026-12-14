@@ -82,7 +82,8 @@ public class RedesignUiTests
 
             var settings = window.FindName("SettingsToggle") as ToggleButton;
             Assert.IsNotNull(settings, "命令栏应有「设置」抽屉开关。");
-            Assert.AreEqual("⚙ 设置", settings!.Content?.ToString());
+            Assert.IsTrue(Descendants(settings!).OfType<TextBlock>().Any(t => t.Text == "设置"),
+                "设置开关应显示文字「设置」+ Fluent 齿轮图标。");
 
             settings.IsChecked = true;
             window.UpdateLayout();
@@ -345,7 +346,7 @@ public class RedesignUiTests
                 vm.IsBottomPanelExpanded = true;
                 window.UpdateLayout();
                 Assert.AreEqual(Visibility.Visible, window.MainTabControl.Visibility);
-                StringAssert.Contains(window.BottomArrow.Text, "▾");
+                Assert.AreEqual("\uE70D", window.BottomArrow.Text);
 
                 var project = Path.Combine(root, "App.csproj");
                 File.WriteAllText(project, "<Project Sdk=\"Microsoft.NET.Sdk\" />");

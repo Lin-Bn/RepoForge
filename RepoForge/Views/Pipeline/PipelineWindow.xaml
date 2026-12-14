@@ -37,30 +37,41 @@
             <Button Command="{Binding ExecuteCommand}" Style="{StaticResource PrimaryButtonStyle}"
                     Padding="10,5" Margin="0,0,4,0">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="▶" Margin="0,0,4,0" Foreground="#4CAF50"/>
+                    <TextBlock Text="&#xE768;" FontFamily="{StaticResource IconFontFamily}"
+                               FontSize="11" Margin="0,0,5,0" Foreground="White"/>
                     <TextBlock Text="运行流水线"/>
                 </StackPanel>
             </Button>
             <Button Command="{Binding RunSelectedCommand}" Padding="8,3"
                     ToolTip="只运行画布上选中的节点及其下游（便于调试单条链路）">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="▶" Margin="0,0,4,0" Foreground="#2E7D32"/>
+                    <TextBlock Text="&#xE768;" FontFamily="{StaticResource IconFontFamily}"
+                               FontSize="11" Margin="0,0,5,0" Foreground="{StaticResource AccentBrush}"/>
                     <TextBlock Text="仅所选"/>
                 </StackPanel>
             </Button>
             <Button Command="{Binding StopCommand}" IsEnabled="{Binding IsExecuting}" Padding="8,3"
                     ToolTip="取消当前运行（取消不算成功）">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="⏹" Margin="0,0,4,0" Foreground="#C62828"/>
+                    <TextBlock Text="&#xE71A;" FontFamily="{StaticResource IconFontFamily}"
+                               FontSize="11" Margin="0,0,5,0" Foreground="#C62828"/>
                     <TextBlock Text="停止"/>
                 </StackPanel>
             </Button>
             <Separator/>
             <Button Command="{Binding SaveCommand}" Padding="8,3" Margin="0,0,4,0">
-                <TextBlock Text="保存"/>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE74E;" FontFamily="{StaticResource IconFontFamily}"
+                               FontSize="11" Margin="0,0,5,0"/>
+                    <TextBlock Text="保存"/>
+                </StackPanel>
             </Button>
             <Button Command="{Binding LoadCommand}" Padding="8,3" Margin="0,0,12,0">
-                <TextBlock Text="载入"/>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE8E5;" FontFamily="{StaticResource IconFontFamily}"
+                               FontSize="11" Margin="0,0,5,0"/>
+                    <TextBlock Text="载入"/>
+                </StackPanel>
             </Button>
             <Separator/>
             <TextBlock Text="模式:" VerticalAlignment="Center" Margin="4,0,4,0" Foreground="#555"/>
@@ -88,7 +99,11 @@
                       ToolTip="某节点失败后是否继续执行同层其余节点（无界 Parallel 下只能拦住尚未启动的节点）"/>
             <Separator/>
             <Button Command="{Binding ClearOutputCommand}" Padding="8,3" Margin="8,0,0,0">
-                <TextBlock Text="清空日志"/>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE74D;" FontFamily="{StaticResource IconFontFamily}"
+                               FontSize="11" Margin="0,0,5,0"/>
+                    <TextBlock Text="清空日志"/>
+                </StackPanel>
             </Button>
             <Separator/>
             <TextBlock Text="{Binding StatusText}" Foreground="#555" VerticalAlignment="Center"

@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Shell;
 using RepoForge.Plugins;
 using RepoForge.ViewModels;
 using RepoForge.ViewModels.Pipeline;
@@ -50,6 +51,12 @@ public class UnifiedThemeTests
         window.UpdateLayout();
 
         Assert.IsNotNull(window.Icon, $"{name} 应使用统一的窗口图标。");
+        Assert.IsTrue(Descendants(window).OfType<RepoForge.Controls.WindowTitleBar>().Any(),
+            $"{name} 应使用自绘标题栏。");
+        Assert.AreEqual(WindowStyle.None, window.WindowStyle,
+            $"{name} 不应再使用系统标题栏。");
+        Assert.IsNotNull(WindowChrome.GetWindowChrome(window),
+            $"{name} 应保留 WindowChrome 的拖动/缩放区域。");
         var background = (window.Background as SolidColorBrush)?.Color;
         Assert.AreEqual(Color.FromRgb(0xF6, 0xF7, 0xF9), background,
             $"{name} 应使用统一的 Quiet Workspace 背景。");
@@ -77,6 +84,10 @@ public class UnifiedThemeTests
             {
                 AssertSharedChrome(manager, "ProjectManagerWindow");
                 AssertPrimary(manager, "OK");
+                var managerBar = Descendants(manager).OfType<RepoForge.Controls.WindowTitleBar>().First();
+                Assert.AreEqual(Visibility.Visible,
+                    ((Button)managerBar.FindName("MaximizeButton")).Visibility,
+                    "可缩放窗口应显示最大化按钮。");
             }
             finally { manager.Close(); }
 
@@ -87,6 +98,10 @@ public class UnifiedThemeTests
             {
                 AssertSharedChrome(apply, "ApplyConfirmWindow");
                 AssertPrimary(apply, "Apply");
+                var applyBar = Descendants(apply).OfType<RepoForge.Controls.WindowTitleBar>().First();
+                Assert.AreEqual(Visibility.Collapsed,
+                    ((Button)applyBar.FindName("MaximizeButton")).Visibility,
+                    "不可缩放的对话框应隐藏最大化/最小化按钮。");
             }
             finally { apply.Close(); }
 
@@ -149,6 +164,13 @@ public class UnifiedThemeTests
             {
                 window.Show();
                 window.UpdateLayout();
+
+                Assert.AreEqual(WindowStyle.None, window.WindowStyle,
+                    "主窗口也应使用自绘标题栏，而不是系统标题栏。");
+                var titleBar = Descendants(window).OfType<RepoForge.Controls.WindowTitleBar>().FirstOrDefault();
+                Assert.IsNotNull(titleBar, "主窗口应渲染 WindowTitleBar。");
+                Assert.AreEqual(1d, titleBar!.TranslatePoint(new Point(0, 0), window).Y,
+                    "自绘标题栏应位于窗口最顶部（不存在系统标题栏）。");
 
                 var combo = Descendants(window).OfType<ComboBox>().First();
                 Assert.IsNotNull(combo.Template.FindName("PART_Popup", combo),
