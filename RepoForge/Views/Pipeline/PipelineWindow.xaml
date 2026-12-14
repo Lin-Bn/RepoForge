@@ -134,9 +134,46 @@
 
             <!-- Center: Canvas -->
             <Border Grid.Column="1" Grid.Row="0" ClipToBounds="True">
-                <local:PipelineCanvasView x:Name="CanvasView"
-                                          DataContext="{Binding Canvas}"
-                                          Background="{DynamicResource SurfaceBrush}"/>
+                <Grid>
+                    <!-- 变换层（缩放/平移）留在 PipelineCanvasView 内部；空态是它的同级覆盖层，
+                         因此不会被画布的缩放/平移带着跑。 -->
+                    <local:PipelineCanvasView x:Name="CanvasView"
+                                              DataContext="{Binding Canvas}"
+                                              Background="{DynamicResource SurfaceBrush}"/>
+
+                    <!-- 空态引导：Nodes.Count == 0 时显示。
+                         IsHitTestVisible=False 让它完全不参与命中测试 ——
+                         否则这一层会吃掉画布的右键菜单与工具箱拖放（用户就永远加不上第一个节点）。 -->
+                    <Grid x:Name="EmptyCanvasHint" IsHitTestVisible="False">
+                        <Grid.Style>
+                            <Style TargetType="Grid">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Canvas.Nodes.Count}" Value="0">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Grid.Style>
+
+                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock Text="&#xE7C3;"
+                                       FontFamily="{StaticResource IconFontFamily}"
+                                       FontSize="36"
+                                       HorizontalAlignment="Center"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Opacity="0.5"/>
+                            <TextBlock Text="画布为空"
+                                       Style="{StaticResource AppSectionTitleText}"
+                                       FontSize="16"
+                                       HorizontalAlignment="Center"
+                                       Margin="0,10,0,4"/>
+                            <TextBlock Text="从左侧工具箱拖入节点，或右键画布添加"
+                                       Style="{StaticResource AppMutedText}"
+                                       HorizontalAlignment="Center"/>
+                        </StackPanel>
+                    </Grid>
+                </Grid>
             </Border>
 
             <!-- Right: Properties -->

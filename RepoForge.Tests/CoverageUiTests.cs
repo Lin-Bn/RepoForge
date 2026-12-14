@@ -821,7 +821,10 @@ public class CoverageUiTests
                 Assert.AreSame(vm.Canvas.Nodes, nodesControl.ItemsSource,
                     "画布 ItemsControl 应绑定 Canvas.Nodes。");
 
-                var buildNode = vm.Canvas.Nodes.First(n => n.Kind == PipelineNodeKind.MSBuild);
+                // 生产构造是空画布（addDemoNodes 默认 false）：显式建一个 MSBuild 节点，
+                // 验证节点头部颜色仍来自节点类型元数据（不依赖已删除的示例节点默认值）。
+                var buildNode = vm.Canvas.AddNode(PipelineNodeKind.MSBuild, 100, 80);
+                window.UpdateLayout();
                 Assert.AreEqual(msToolboxItem.Color, buildNode.Color,
                     "画布节点颜色应来自节点类型元数据，与工具箱同源。");
 
@@ -916,9 +919,15 @@ public class CoverageUiTests
                 window.UpdateLayout();
 
                 var vm = (PipelineWindowViewModel)window.DataContext;
-                var buildNode = vm.Canvas.Nodes.First(n => n.Kind == PipelineNodeKind.MSBuild);
+
+                // 生产构造是空画布（addDemoNodes 默认 false）：显式建两个节点并连线，
+                // 保留「删节点时连带清边」的原断言意图。
+                var buildNode = vm.Canvas.AddNode(PipelineNodeKind.MSBuild, 100, 80);
+                var scriptNode = vm.Canvas.AddNode(PipelineNodeKind.Script, 320, 160);
+                vm.Canvas.Connect(buildNode.Id, scriptNode.Id);
+                window.UpdateLayout();
                 Assert.IsTrue(vm.Canvas.Edges.Any(e => e.SourceNodeId == buildNode.Id),
-                    "前置条件：示例节点之间应已有连线，才能验证删节点时清边。");
+                    "前置条件：两个节点之间应已有连线，才能验证删节点时清边。");
 
                 vm.Canvas.SelectedNode = buildNode;
                 window.UpdateLayout();

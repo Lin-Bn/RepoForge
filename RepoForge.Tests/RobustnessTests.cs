@@ -57,7 +57,7 @@ public class RobustnessTests
         File.WriteAllText(projectFile, "<Project />");
         var built = ProjectWithScripts(projectFile);
 
-        var selected = MainViewModel.ScriptProjectsFor([built]);
+        var selected = BuildPlanner.ScriptProjectsFor([built]);
 
         Assert.AreEqual(1, selected.Count,
             "既构建又配了 RunAfterBuild 脚本的项目必须执行脚本 —— 它此前只出现在确认框里。");
@@ -75,7 +75,7 @@ public class RobustnessTests
         var noPath = new ProjectItem { FilePath = projectFile };
         noPath.Scripts.Add(new ScriptEntry { Name = "blank", ScriptPath = "   ", RunAfterBuild = true });
 
-        var selected = MainViewModel.ScriptProjectsFor([gitOnly, disabled, noPath]);
+        var selected = BuildPlanner.ScriptProjectsFor([gitOnly, disabled, noPath]);
 
         Assert.AreEqual(0, selected.Count);
     }
@@ -85,13 +85,13 @@ public class RobustnessTests
     {
         var project = new ProjectItem { Name = "P", FilePath = @"C:\repo\App.csproj" };
 
-        MainViewModel.ApplyBuildStatus(project, OperationStatus.Succeeded);
+        BuildPlanner.ApplyBuildStatus(project, OperationStatus.Succeeded);
         Assert.AreEqual(BuildStatus.Success, project.BuildStatus);
 
-        MainViewModel.ApplyBuildStatus(project, OperationStatus.Failed);
+        BuildPlanner.ApplyBuildStatus(project, OperationStatus.Failed);
         Assert.AreEqual(BuildStatus.Failed, project.BuildStatus);
 
-        MainViewModel.ApplyBuildStatus(project, OperationStatus.Running);
+        BuildPlanner.ApplyBuildStatus(project, OperationStatus.Running);
         Assert.AreEqual(BuildStatus.Building, project.BuildStatus);
     }
 

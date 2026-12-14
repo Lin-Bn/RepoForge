@@ -76,9 +76,13 @@ public class PipelineWindowViewModel : ViewModelBase
     private CancellationTokenSource? _cts;
 
     /// <param name="pluginLoader">测试用：注入插件加载器（此时不注册内置插件、不扫描 plugins 目录）。</param>
-    /// <param name="addDemoNodes">测试用：是否注入三个示例节点。</param>
+    /// <param name="addDemoNodes">
+    /// 测试用：为 true 时注入三个示例节点（Build / Script / Git Pull）。
+    /// 生产路径必须保持 false —— 真实用户打开编辑器应是空画布，由空态引导提示如何添加节点；
+    /// 示例节点只是可视化样例、未配置前不可执行，注入进产品会让用户误以为模板已就绪。
+    /// </param>
     public PipelineWindowViewModel(string? templateDirectory = null,
-        PluginLoader? pluginLoader = null, bool addDemoNodes = true)
+        PluginLoader? pluginLoader = null, bool addDemoNodes = false)
     {
         _templateDirectory = string.IsNullOrWhiteSpace(templateDirectory) ? null : templateDirectory;
         // 画布显示名可能与节点名不同（同名节点也必须能分别显示），由投影器统一取显示名

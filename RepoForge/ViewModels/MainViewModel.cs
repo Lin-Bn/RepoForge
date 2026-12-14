@@ -1084,37 +1084,26 @@ public class MainViewModel : ViewModelBase, IDisposable
     private async Task BuildAsync()
     {
         var allSelected = Projects.Where(p => p.IsSelected).ToList();
-        var toBuild = allSelected.Where(p => !p.GitOnly && (p.DoBuild || p.DoRebuild)).ToList();
-        var scriptsOnly = allSelected
-            .Where(p => !p.GitOnly && !p.DoBuild && !p.DoRebuild &&
-                        p.Scripts.Any(s => s.RunAfterBuild && !string.IsNullOrWhiteSpace(s.ScriptPath)))
-            .ToList();
-        // 所有需要跑「构建后脚本」的项目：既包含只跑脚本的项目，也包含**既构建又配了脚本**的项目。
-        // 后者此前只出现在确认框的 "Post-build Scripts" 列里，从未真正执行过。
-        var scriptProjects = ScriptProjectsFor(allSelected);
-
-        if (toBuild.Count == 0 && scriptProjects.Count == 0)
-        {
-            AppendOutput("No projects selected for build or scripts.");
-            return;
-        }
-
-        List<ProjectItem> ordered;
+        BuildPlan plan;
         try
         {
-            // 同名工程（不同目录）不应让构建直接崩溃：按名字分组取首个，依赖关系按名字匹配
-            var projectMap = Projects
-                .GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
-            ordered = TopologicalSorter.Sort(toBuild, p =>
-                p.DependencyNames
-                    .Where(d => projectMap.ContainsKey(d))
-                    .Select(d => projectMap[d])
-                    .Where(toBuild.Contains));
+            plan = BuildPlanner.Create(Projects, allSelected);
         }
         catch (InvalidOperationException ex)
         {
             AppendOutput($"[ERROR] {ex.Message}");
+            return;
+        }
+
+        var toBuild = plan.ToBuild;
+        var ordered = plan.Ordered;
+        var scriptsOnly = plan.ScriptsOnly;
+        // 所有需要跑「构建后脚本」的项目：既包含只跑脚本的项目，也包含**既构建又配了脚本**的项目。
+        var scriptProjects = plan.ScriptProjects;
+
+        if (toBuild.Count == 0 && scriptProjects.Count == 0)
+        {
+            AppendOutput("No projects selected for build or scripts.");
             return;
         }
 
@@ -1168,7 +1157,7 @@ public class MainViewModel : ViewModelBase, IDisposable
             OnProjectBuildOutput = AppendProjectBuildOutput,
             OnProjectScriptOutput = AppendProjectScriptOutput,
             // 脚本节点用这个回调上报项目级状态；缺了它，"只跑脚本"的项目在收尾统计里永远是 0
-            OnProjectStatus = ApplyBuildStatus,
+            OnProjectStatus = BuildPlanner.ApplyBuildStatus,
             Projects = [.. Projects]
         };
 
@@ -1176,10 +1165,7 @@ public class MainViewModel : ViewModelBase, IDisposable
 
         if (ordered.Count > 0)
         {
-            var projectMap = ordered
-                .GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
-            var waves = BuildWaves(ordered, projectMap);
+            var waves = plan.Waves;
 
             if (waves.Count == 1)
             {
@@ -1284,52 +1270,6 @@ public class MainViewModel : ViewModelBase, IDisposable
             Project = p
         };
     }
-
-    /// <summary>
-    /// 将已拓扑排序的项目列表再分层：每一波内的项目互相无依赖，可并行执行。
-    /// </summary>
-    internal static List<List<ProjectItem>> BuildWaves(
-        IReadOnlyList<ProjectItem> ordered,
-        IReadOnlyDictionary<string, ProjectItem> projectMap)
-    {
-        var waves = new List<List<ProjectItem>>();
-        var assigned = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var p in ordered)
-        {
-            int waveIndex = p.DependencyNames
-                .Where(dep => assigned.ContainsKey(dep))
-                .Select(dep => assigned[dep])
-                .DefaultIfEmpty(-1)
-                .Max() + 1;
-
-            if (waveIndex >= waves.Count)
-                waves.Add([]);
-            waves[waveIndex].Add(p);
-            assigned[p.Name] = waveIndex;
-        }
-        return waves;
-    }
-
-    /// <summary>
-    /// 需要在本次运行中执行 <c>RunAfterBuild</c> 脚本的项目（与是否参与构建无关）。
-    /// 单独抽成纯函数以便锁住「既构建又配脚本的项目必须执行脚本」这一行为。
-    /// </summary>
-    internal static List<ProjectItem> ScriptProjectsFor(IEnumerable<ProjectItem> selected)
-        => [.. selected.Where(p => !p.GitOnly &&
-                                   p.Scripts.Any(s => s.RunAfterBuild && !string.IsNullOrWhiteSpace(s.ScriptPath)))];
-
-    /// <summary>脚本节点的项目级状态 → 左列表使用的 <see cref="BuildStatus"/>。</summary>
-    internal static void ApplyBuildStatus(ProjectItem project, OperationStatus status)
-        => project.BuildStatus = status switch
-        {
-            OperationStatus.Pending => BuildStatus.Pending,
-            OperationStatus.Running => BuildStatus.Building,
-            OperationStatus.Succeeded => BuildStatus.Success,
-            OperationStatus.Failed => BuildStatus.Failed,
-            OperationStatus.Cancelled => BuildStatus.Skipped,
-            _ => project.BuildStatus
-        };
 
     /// <summary>
     /// Git 操作的运行时上下文：注入项目集合（供 <c>ProjectsInRepo</c> 按仓库分组）

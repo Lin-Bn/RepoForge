@@ -1,5 +1,5 @@
 using RepoForge.Models;
-using RepoForge.ViewModels;
+using RepoForge.Services;
 
 namespace RepoForge.Tests;
 
@@ -16,7 +16,7 @@ public class BuildWavesTests
     [TestMethod]
     public void BuildWaves_EmptyInput_ReturnsEmptyList()
     {
-        var result = MainViewModel.BuildWaves(
+        var result = BuildPlanner.BuildWaves(
             new List<ProjectItem>(),
             new Dictionary<string, ProjectItem>(StringComparer.OrdinalIgnoreCase));
 
@@ -29,7 +29,7 @@ public class BuildWavesTests
         var a = MakeProject("A");
         var map = new Dictionary<string, ProjectItem>(StringComparer.OrdinalIgnoreCase) { ["A"] = a };
 
-        var result = MainViewModel.BuildWaves(new List<ProjectItem> { a }, map);
+        var result = BuildPlanner.BuildWaves(new List<ProjectItem> { a }, map);
 
         Assert.AreEqual(1, result.Count);
         Assert.AreEqual("A", result[0][0].Name);
@@ -47,7 +47,7 @@ public class BuildWavesTests
         };
         var ordered = new List<ProjectItem> { a, b, c };
 
-        var result = MainViewModel.BuildWaves(ordered, map);
+        var result = BuildPlanner.BuildWaves(ordered, map);
 
         Assert.AreEqual(3, result.Count);
         Assert.AreEqual("A", result[0][0].Name);
@@ -67,7 +67,7 @@ public class BuildWavesTests
         };
         var ordered = new List<ProjectItem> { a, b, c };
 
-        var result = MainViewModel.BuildWaves(ordered, map);
+        var result = BuildPlanner.BuildWaves(ordered, map);
 
         Assert.AreEqual(1, result.Count);
         Assert.AreEqual(3, result[0].Count);
@@ -86,7 +86,7 @@ public class BuildWavesTests
         };
         var ordered = new List<ProjectItem> { a, b, c, d };
 
-        var result = MainViewModel.BuildWaves(ordered, map);
+        var result = BuildPlanner.BuildWaves(ordered, map);
 
         Assert.AreEqual(3, result.Count);
         Assert.AreEqual("A", result[0][0].Name);
@@ -109,7 +109,7 @@ public class BuildWavesTests
         };
         var ordered = new List<ProjectItem> { a, c, b, d };
 
-        var result = MainViewModel.BuildWaves(ordered, map);
+        var result = BuildPlanner.BuildWaves(ordered, map);
 
         Assert.AreEqual(2, result.Count);
         Assert.AreEqual(2, result[0].Count);
