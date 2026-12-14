@@ -38,32 +38,32 @@
                     Padding="10,5" Margin="0,0,4,0">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="▶" Margin="0,0,4,0" Foreground="#4CAF50"/>
-                    <TextBlock Text="Run Pipeline"/>
+                    <TextBlock Text="运行流水线"/>
                 </StackPanel>
             </Button>
             <Button Command="{Binding RunSelectedCommand}" Padding="8,3"
                     ToolTip="只运行画布上选中的节点及其下游（便于调试单条链路）">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="▶" Margin="0,0,4,0" Foreground="#2E7D32"/>
-                    <TextBlock Text="Selected"/>
+                    <TextBlock Text="仅所选"/>
                 </StackPanel>
             </Button>
             <Button Command="{Binding StopCommand}" IsEnabled="{Binding IsExecuting}" Padding="8,3"
                     ToolTip="取消当前运行（取消不算成功）">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="⏹" Margin="0,0,4,0" Foreground="#C62828"/>
-                    <TextBlock Text="Stop"/>
+                    <TextBlock Text="停止"/>
                 </StackPanel>
             </Button>
             <Separator/>
             <Button Command="{Binding SaveCommand}" Padding="8,3" Margin="0,0,4,0">
-                <TextBlock Text="💾 Save"/>
+                <TextBlock Text="保存"/>
             </Button>
             <Button Command="{Binding LoadCommand}" Padding="8,3" Margin="0,0,12,0">
-                <TextBlock Text="📂 Load"/>
+                <TextBlock Text="载入"/>
             </Button>
             <Separator/>
-            <TextBlock Text="Mode:" VerticalAlignment="Center" Margin="4,0,4,0" Foreground="#555"/>
+            <TextBlock Text="模式:" VerticalAlignment="Center" Margin="4,0,4,0" Foreground="#555"/>
             <ComboBox ItemsSource="{Binding Canvas.AvailableExecutionModes}"
                       SelectedItem="{Binding Canvas.ExecutionMode}"
                       Width="140" VerticalAlignment="Center"
@@ -82,13 +82,13 @@
                          Width="36" VerticalAlignment="Center" TextAlignment="Center" Padding="3,2"
                          ToolTip="Parallel (limited) 的最大并发数"/>
             </StackPanel>
-            <CheckBox Content="Continue on failure"
+            <CheckBox Content="失败后继续"
                       IsChecked="{Binding Canvas.ContinueOnFailure}"
                       VerticalAlignment="Center" Margin="8,0,0,0"
                       ToolTip="某节点失败后是否继续执行同层其余节点（无界 Parallel 下只能拦住尚未启动的节点）"/>
             <Separator/>
             <Button Command="{Binding ClearOutputCommand}" Padding="8,3" Margin="8,0,0,0">
-                <TextBlock Text="🗑 Clear Log"/>
+                <TextBlock Text="清空日志"/>
             </Button>
             <Separator/>
             <TextBlock Text="{Binding StatusText}" Foreground="#555" VerticalAlignment="Center"
@@ -113,7 +113,7 @@
             <Border Grid.Column="0" Grid.Row="0" Background="#F5F5F5"
                     BorderBrush="#DDD" BorderThickness="0,0,1,0">
                 <StackPanel Margin="8,10">
-                    <TextBlock Text="Node Types" FontWeight="Bold" FontSize="13"
+                    <TextBlock Text="节点类型" FontWeight="Bold" FontSize="13"
                                Margin="0,0,0,10" Foreground="#333"/>
 
                     <ItemsControl ItemsSource="{Binding Canvas.ToolboxItems}">
@@ -159,7 +159,7 @@
             <!-- Bottom: Output log + Summary tree -->
             <TabControl Grid.Column="0" Grid.Row="2" Grid.ColumnSpan="3"
                         BorderBrush="#DDD" BorderThickness="0,1,0,0">
-                <TabItem Header="Output">
+                <TabItem Header="输出">
                     <ListView ItemsSource="{Binding OutputLines}"
                               Background="#1E1E1E" BorderThickness="0"
                               Foreground="#D4D4D4" FontFamily="Consolas" FontSize="12"
@@ -172,7 +172,7 @@
                     </ListView>
                 </TabItem>
 
-                <TabItem Header="Summary">
+                <TabItem Header="汇总">
                     <TreeView ItemsSource="{Binding SummaryEntries}"
                               BorderThickness="0" Background="#FAFAFA" FontSize="12">
                         <TreeView.Resources>

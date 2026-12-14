@@ -288,7 +288,7 @@
                           ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                           MouseDoubleClick="OnProjectDoubleClick">
                     <ListView.ItemContainerStyle>
-                        <Style TargetType="ListViewItem">
+                        <Style TargetType="ListViewItem" BasedOn="{StaticResource AppListViewItemStyle}">
                             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
                             <Setter Property="Padding" Value="6,4"/>
                         </Style>
@@ -689,7 +689,7 @@
                     </Style>
                 </TabControl.Resources>
 <TabItem>
-                    <TabItem.Header><TextBlock Text="⚠  问题"/></TabItem.Header>
+                    <TabItem.Header><TextBlock Text="问题"/></TabItem.Header>
                     <DockPanel>
                         <Border DockPanel.Dock="Top" Background="#FAFAFA" BorderBrush="#DDDDDD"
                                 BorderThickness="0,0,0,1" Padding="8,4">
@@ -729,7 +729,7 @@
                 </TabItem>
 
                 <TabItem>
-                    <TabItem.Header><TextBlock Text="🌳  汇总"/></TabItem.Header>                <TreeView x:Name="SummaryTreeView"
+                    <TabItem.Header><TextBlock Text="汇总"/></TabItem.Header>                <TreeView x:Name="SummaryTreeView"
                           ItemsSource="{Binding SummaryEntries}"
                           BorderThickness="0"
                           Background="#FAFAFA"
@@ -813,7 +813,7 @@
                 <!-- ── Build Output ──────────────────────────────────── -->
                 <TabItem>
                     <TabItem.Header>
-                        <TextBlock Text="🔨  构建输出"/>
+                        <TextBlock Text="构建输出"/>
                     </TabItem.Header>
                     <DockPanel>
                         <!-- Search bar (Ctrl+F) -->
@@ -883,7 +883,7 @@
                 <!-- ── Version / Tag ──────────────────────────────────── -->
                 <TabItem>
                     <TabItem.Header>
-                        <TextBlock Text="🏷  发布 / 版本"/>
+                        <TextBlock Text="发布 / 版本"/>
                     </TabItem.Header>
                     <Grid>
 

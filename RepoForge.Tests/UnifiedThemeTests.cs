@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -129,6 +130,43 @@ public class UnifiedThemeTests
                     "“Run Pipeline”应是主操作按钮。");
             }
             finally { window.Close(); }
+        });
+    }
+
+    [TestMethod]
+    public void MainWindow_Inputs_UseThemedTemplates()
+    {
+        RunOnSta(() =>
+        {
+            var root = Path.Combine(Path.GetTempPath(), "repoforge-tests", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Path.Combine(root, "legacy"));
+            var window = new MainWindow(new MainViewModel(new RepoForge.Services.WorkspaceService(
+                root, Path.Combine(root, "legacy"))))
+            {
+                ShowActivated = false
+            };
+            try
+            {
+                window.Show();
+                window.UpdateLayout();
+
+                var combo = Descendants(window).OfType<ComboBox>().First();
+                Assert.IsNotNull(combo.Template.FindName("PART_Popup", combo),
+                    "所有 ComboBox 应使用统一圆角模板（而不是系统默认 3D 外观）。");
+
+                Assert.IsTrue(Descendants(window).OfType<TextBox>().Any(b => b.IsVisible &&
+                        b.Template?.FindName("PART_ContentHost", b) != null),
+                    "所有 TextBox 应使用统一圆角模板。");
+
+                Assert.IsTrue(Descendants(window).OfType<CheckBox>().Any(c => c.IsVisible &&
+                        c.Template?.FindName("Box", c) != null),
+                    "所有 CheckBox 应使用统一方框/蓝勾模板。");
+            }
+            finally
+            {
+                if (window.IsLoaded) window.Close();
+                try { Directory.Delete(root, recursive: true); } catch { }
+            }
         });
     }
 }

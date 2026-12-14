@@ -96,8 +96,8 @@ public class RedesignUiTests
             var headers = window.MainTabControl.Items.OfType<TabItem>()
                 .Select(t => (t.Header as TextBlock)?.Text ?? string.Empty)
                 .ToList();
-            CollectionAssert.Contains(headers, "⚠  问题");
-            CollectionAssert.Contains(headers, "🌳  汇总");
+            CollectionAssert.Contains(headers, "问题");
+            CollectionAssert.Contains(headers, "汇总");
 
             Assert.IsTrue(
                 Descendants(window).OfType<TextBlock>().Any(t => t.Text.Contains("已选")),

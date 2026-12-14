@@ -49,7 +49,7 @@
             <!-- Left: project list -->
             <DockPanel Grid.Column="0">
                 <TextBlock DockPanel.Dock="Top"
-                           Text="Projects"
+                           Text="工程"
                            FontWeight="SemiBold"
                            Margin="0,0,0,5"/>
                 <StackPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
@@ -66,7 +66,7 @@
                                 Command="{Binding AddProjectCommand}"
                                 ToolTip="Add a .sln / .csproj / .vcxproj project file">
                             <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="📄 Add Project"
+                                <TextBlock Text="添加工程"
                                            FontSize="11" FontWeight="SemiBold"
                                            HorizontalAlignment="Center"/>
                                 <TextBlock Text=".sln · .csproj · .vcxproj"
@@ -80,7 +80,7 @@
                                 Command="{Binding AddGitRepoCommand}"
                                 ToolTip="Add a folder as a Git-only entry (pull only, no build)">
                             <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="⎇  Add Git Repo"
+                                <TextBlock Text="添加 Git 仓库"
                                            FontSize="11" FontWeight="SemiBold"
                                            HorizontalAlignment="Center"/>
                                 <TextBlock Text="folder · pull only"
@@ -92,7 +92,7 @@
                     <Button Height="26"
                             Command="{Binding RemoveProjectCommand}"
                             ToolTip="Remove selected project">
-                        <TextBlock Text="− Remove Selected"/>
+                        <TextBlock Text="移除所选"/>
                     </Button>
                 </StackPanel>
                 <ListBox ItemsSource="{Binding Projects}"
@@ -142,7 +142,7 @@
             <TabControl Grid.Column="2">
 
                 <!-- ── General ── -->
-                <TabItem Header="General">
+                <TabItem Header="常规">
                     <ContentControl Content="{Binding SelectedProject}">
                         <ContentControl.ContentTemplate>
                             <DataTemplate DataType="{x:Type vm:ProjectManagerItemViewModel}">
@@ -229,7 +229,7 @@
                 </TabItem>
 
                 <!-- ── Dependencies ── -->
-                <TabItem Header="Dependencies">
+                <TabItem Header="依赖">
                     <Grid Margin="12,10,12,10">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
@@ -288,7 +288,7 @@
                 </TabItem>
 
                 <!-- ── Scripts ── -->
-                <TabItem Header="Scripts">
+                <TabItem Header="脚本">
                     <ContentControl Content="{Binding SelectedProject}">
                         <ContentControl.ContentTemplate>
                             <DataTemplate DataType="{x:Type vm:ProjectManagerItemViewModel}">
@@ -458,7 +458,7 @@
                 </TabItem>
 
                 <!-- ── Version ── -->
-                <TabItem Header="Version">
+                <TabItem Header="版本">
                     <ContentControl Content="{Binding SelectedProject}">
                         <ContentControl.ContentTemplate>
                             <DataTemplate DataType="{x:Type vm:ProjectManagerItemViewModel}">
