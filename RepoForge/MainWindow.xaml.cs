@@ -362,6 +362,13 @@ namespace RepoForge
         {
             if (DataContext is not MainViewModel vm) return;
 
+            // 内联工程详情可能有未保存修改：先确认，取消则整个窗口不关闭。
+            if (!_closeConfirmed && !vm.TryCloseProjectInspector())
+            {
+                e.Cancel = true;
+                return;
+            }
+
             // 运行中直接关窗会让 msbuild/git/脚本变成孤儿进程：先确认
             if (!_closeConfirmed && vm.IsBusy)
             {

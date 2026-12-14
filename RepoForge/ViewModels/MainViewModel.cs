@@ -326,6 +326,9 @@ public class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
+    /// <summary>测试/宿主可注入未保存修改的确认逻辑；为空时使用 Fluent 对话框。</summary>
+    internal Func<bool>? ConfirmInspectorDiscard { get; set; }
+
     public bool IsBuilding
     {
         get => _isBuilding;
@@ -778,6 +781,14 @@ public class MainViewModel : ViewModelBase, IDisposable
             AppendOutput("[WARN] 有任务正在运行，已取消切换工作区；请先取消或等待完成。");
             return false;
         }
+
+        if (_inspectorEditor is { IsDirty: true } && !ConfirmDiscardInspectorEdits())
+        {
+            AppendOutput("[WARN] 工程详情有未保存的修改，已取消切换工作区。");
+            return false;
+        }
+        if (_inspectorEditor is { IsDirty: true })
+            _inspectorEditor.Cancel();
 
         ApplyWorkspace(target);
         return true;
@@ -1931,6 +1942,7 @@ public class MainViewModel : ViewModelBase, IDisposable
     private bool ConfirmDiscardInspectorEdits()
     {
         if (_inspectorEditor is not { IsDirty: true }) return true;
+        if (ConfirmInspectorDiscard != null) return ConfirmInspectorDiscard();
         if (Application.Current is null) return true;
 
         return AppMessageBox.Show(
@@ -1939,6 +1951,16 @@ public class MainViewModel : ViewModelBase, IDisposable
             "未保存的工程修改",
             AppMessageSeverity.Warning,
             AppMessageButtons.YesNo) == AppMessageResult.Primary;
+    }
+
+    /// <summary>窗口关闭/收起 Inspector 前的守卫：确认放弃后才收起，返回是否允许继续。</summary>
+    public bool TryCloseProjectInspector()
+    {
+        if (!ConfirmDiscardInspectorEdits()) return false;
+        if (_inspectorEditor is { IsDirty: true })
+            _inspectorEditor.Cancel();
+        IsProjectInspectorOpen = false;
+        return true;
     }
 
     public void OpenProjectDetail()
