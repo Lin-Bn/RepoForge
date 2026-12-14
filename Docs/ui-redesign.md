@@ -82,10 +82,11 @@
   - 普通按钮白底细边框，主操作显式 `PrimaryButtonStyle`（蓝底白字）；
   - 输入框/下拉统一边框、内边距、焦点色；
   - 复选框 16px 圆角、选中蓝底白勾；
-  - 页签改为下划线式，不再使用默认灰色方块。
+- 页签改为下划线式，不再使用默认灰色方块。
+- ComboBox / TextBox 使用自定义圆角模板（含下拉浮层、焦点边框、勾选方框），不再混用系统 3D 外观；ListViewItem/ListBoxItem 也统一为柔和悬停/选中底。
 - Project Manager / Pipeline Editor / Run History / About / Project Detail / 确认对话框都合并同一个主题字典，并补齐窗口图标；确认类窗口的 Apply/Confirm/OK/确定 统一为主按钮。
 - Pipeline Editor 的 WPF `ToolBar`（系统灰底/抓手）替换为与主窗口一致的自定义命令栏。
-- 回归：`UnifiedThemeTests` 验证窗口背景/字体/图标、主按钮样式和 Pipeline 无系统 ToolBar。
+- 回归：`UnifiedThemeTests` 验证窗口背景/字体/图标、主按钮样式、Pipeline 无系统 ToolBar，以及 ComboBox/TextBox/CheckBox 的模板标记。
 
 ## 4. 代码落点
 
@@ -106,7 +107,7 @@
 - `RedesignUiTests`(5)：命令栏/设置抽屉/页签/范围摘要/固定状态栏；筛选只影响可见行；构建与脚本勾选在详情卡；紧凑摘要与「明细」一键展开；「下一步」空态→就绪态与底部面板默认折叠。
 - `PipelineEditorDirtyTests`(3)：示例节点不算脏；画布/执行设置改动算脏；载入模板回到干净状态。
 - `MainViewModelScriptRunTests`：运行后 Toast、失败输出进入问题列表、问题清空。
-- 现有用例全部保留并通过；总计 **531**。
+- 现有用例全部保留并通过；总计 **534**。
 
 ## 6. 本轮**没有**做（下一阶段）
 
