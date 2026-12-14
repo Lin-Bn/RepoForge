@@ -79,6 +79,9 @@ public class VersionManagerViewModel : ViewModelBase
     public bool DoTag    { get => _doTag;    set => SetField(ref _doTag,    value); }
     public bool DoPush   { get => _doPush;   set => SetField(ref _doPush,   value); }
 
+    /// <summary>供发布向导复用同一个 git 实现（测试可注入假实现）。</summary>
+    internal IGitService GitService => _gitService;
+
     // Individual commands — operate on SelectedRepo only
     public ICommand SaveVersionCommand   { get; }
     public ICommand CommitVersionCommand { get; }

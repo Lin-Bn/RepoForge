@@ -64,6 +64,24 @@ namespace RepoForge
             menu.IsOpen = true;
         }
 
+        private void OnOpenReleaseWizard(object sender, RoutedEventArgs e)
+        {
+            if (DataContext is not MainViewModel { VersionVM: { } version }) return;
+            var repos = version.Repos.Where(r => r.IsChecked).Select(r => r.Info).ToList();
+            if (repos.Count == 0)
+            {
+                MessageBox.Show(this, "请至少勾选一个仓库。", "发布向导",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            var wizard = new ReleaseWizardViewModel(
+                repos,
+                new ReleaseOptions(version.DoSave, version.DoCommit, version.DoTag, version.DoPush),
+                version.GitService);
+            new ReleaseWizardWindow(wizard) { Owner = this }.ShowDialog();
+        }
+
         private void OnProjectDoubleClick(object sender, MouseButtonEventArgs e)
         {
             if (e.OriginalSource is not DependencyObject source) return;

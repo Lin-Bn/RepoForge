@@ -1170,15 +1170,27 @@
                                         <CheckBox Content="Push"       IsChecked="{Binding DoPush}"   VerticalAlignment="Center"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                        <Button Command="{Binding ApplySelectedCommand}"
+                                        <Button Click="OnOpenReleaseWizard"
+                                                Style="{StaticResource PrimaryButtonStyle}"
                                                 Padding="10,5" Margin="0,0,8,0"
-                                                ToolTip="Apply to all selected projects: save version → commit → create tag → push">
+                                                ToolTip="打开发布向导：预览 → 保存/提交/Tag → 单独确认 Push">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE8A7;" FontFamily="{StaticResource IconFontFamily}"
+                                                           FontSize="11" Margin="0,0,5,0"/>
+                                                <TextBlock Text="发布向导…"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Command="{Binding ApplySelectedCommand}"
+                                                Style="{StaticResource SecondaryButtonStyle}"
+                                                Padding="10,5" Margin="0,0,8,0"
+                                                ToolTip="跳过向导，直接按当前勾选执行保存/提交/Tag/Push">
                                             <StackPanel Orientation="Horizontal">
                                                 <TextBlock Text="⚡" Margin="0,0,5,0"/>
-                                                <TextBlock Text="Apply to Selected"/>
+                                                <TextBlock Text="直接应用"/>
                                             </StackPanel>
                                         </Button>
                                         <Button Command="{Binding CancelCommand}"
+                                                Style="{StaticResource SecondaryButtonStyle}"
                                                 Padding="10,5"
                                                 ToolTip="Cancel the running operation">
                                             <StackPanel Orientation="Horizontal">
