@@ -69,6 +69,7 @@ public class MainViewModel : ViewModelBase, IDisposable
     private StageExecutionMode _gitExecutionMode = StageExecutionMode.Parallel;
     private int _gitMaxParallelism = 4;
     private int _gitTimeoutSeconds;
+    private int _buildTimeoutSeconds;
     private bool _autoMigrateDuplicateNames = true;
     private bool _confirmBeforeRun;
     private bool _notifyOnRunComplete;
@@ -294,6 +295,20 @@ public class MainViewModel : ViewModelBase, IDisposable
         {
             var clamped = Math.Clamp(value, 0, 3600);
             if (SetField(ref _gitTimeoutSeconds, clamped)) SaveSettings();
+        }
+    }
+
+    /// <summary>
+    /// 主窗口程序化构建（MSBuild）的超时秒数；0 = 不超时（默认，避免长时间构建被 300s 误杀）。
+    /// 节点编排里的 MSBuild 节点使用各自节点配置，不受此项影响。
+    /// </summary>
+    public int BuildTimeoutSeconds
+    {
+        get => _buildTimeoutSeconds;
+        set
+        {
+            var clamped = Math.Clamp(value, 0, 3600);
+            if (SetField(ref _buildTimeoutSeconds, clamped)) SaveSettings();
         }
     }
 
@@ -791,6 +806,7 @@ public class MainViewModel : ViewModelBase, IDisposable
         _gitExecutionMode    = settings.GitExecutionMode;
         _gitMaxParallelism   = settings.GitMaxParallelism;
         _gitTimeoutSeconds   = Math.Clamp(settings.GitTimeoutSeconds, 0, 3600);
+        _buildTimeoutSeconds = Math.Clamp(settings.BuildTimeoutSeconds, 0, 3600);
         _autoMigrateDuplicateNames = settings.AutoMigrateDuplicateProjectNames;
         _confirmBeforeRun = settings.ConfirmBeforeRun;
         _notifyOnRunComplete = settings.NotifyOnRunComplete;
@@ -808,6 +824,7 @@ public class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(GitExecutionMode));
         OnPropertyChanged(nameof(GitMaxParallelism));
         OnPropertyChanged(nameof(GitTimeoutSeconds));
+        OnPropertyChanged(nameof(BuildTimeoutSeconds));
         OnPropertyChanged(nameof(ConfirmBeforeRun));
         OnPropertyChanged(nameof(NotifyOnRunComplete));
         OnPropertyChanged(nameof(ExpandProjectDetails));
@@ -1381,7 +1398,7 @@ public class MainViewModel : ViewModelBase, IDisposable
     /// 把工程状态映射为 MSBuild 节点配置。
     /// P1-b：直接挂上运行时活对象（<see cref="MSBuildNodeConfig.Project"/>），保留其勾选/依赖等状态。
     /// </summary>
-    private static MSBuildNodeConfig BuildConfigFor(ProjectItem p)
+    internal MSBuildNodeConfig BuildConfigFor(ProjectItem p)
     {
         var parts = p.SelectedConfiguration.Split('|');
         return new MSBuildNodeConfig
@@ -1391,6 +1408,7 @@ public class MainViewModel : ViewModelBase, IDisposable
             Configuration = parts[0].Trim(),
             Platform = parts.Length > 1 ? parts[1].Trim() : "Any CPU",
             Target = p.DoRebuild ? "Rebuild" : "Build",
+            TimeoutSeconds = _buildTimeoutSeconds,
             Project = p
         };
     }
@@ -1879,6 +1897,7 @@ public class MainViewModel : ViewModelBase, IDisposable
             GitExecutionMode     = _gitExecutionMode,
             GitMaxParallelism    = _gitMaxParallelism,
             GitTimeoutSeconds    = _gitTimeoutSeconds,
+            BuildTimeoutSeconds  = _buildTimeoutSeconds,
             AutoMigrateDuplicateProjectNames = _autoMigrateDuplicateNames,
             ConfirmBeforeRun      = _confirmBeforeRun,
             NotifyOnRunComplete   = _notifyOnRunComplete,

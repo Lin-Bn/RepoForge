@@ -44,6 +44,12 @@ public class AppSettings
     public int GitTimeoutSeconds { get; set; }
 
     /// <summary>
+    /// 主窗口程序化构建（MSBuild）的超时秒数；<c>0</c> = 不超时（默认）。
+    /// 节点编排里的 MSBuild 节点仍使用自己的 TimeoutSeconds 配置。
+    /// </summary>
+    public int BuildTimeoutSeconds { get; set; }
+
+    /// <summary>
     /// 载入 projects.json 时是否自动把重名工程改成唯一名字（并重映射依赖）。
     /// 默认开启；设为 false 可保留旧名字（依赖仍可能按名字串台）。
     /// </summary>

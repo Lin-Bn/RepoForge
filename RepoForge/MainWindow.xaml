@@ -266,6 +266,12 @@
                          AutomationProperties.Name="Git 超时秒数"
                          AutomationProperties.AutomationId="MainGitTimeoutTextBox"
                          ToolTip="0 = 不超时"/>
+                <TextBlock Text="构建超时(秒)" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                <TextBox Text="{Binding BuildTimeoutSeconds, UpdateSourceTrigger=PropertyChanged}"
+                         Width="64" Margin="0,0,14,0" TextAlignment="Center" Padding="3,2"
+                         AutomationProperties.Name="构建超时秒数"
+                         AutomationProperties.AutomationId="MainBuildTimeoutTextBox"
+                         ToolTip="0 = 不超时（主窗口程序化 MSBuild 构建；默认 0）"/>
                 <TextBlock Text="全局配置" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource TextSecondaryBrush}"/>
                 <ComboBox ItemsSource="{Binding GlobalConfigurations}" SelectedItem="{Binding GlobalConfiguration}"
                           Width="140" Margin="0,0,14,0" VerticalAlignment="Center"

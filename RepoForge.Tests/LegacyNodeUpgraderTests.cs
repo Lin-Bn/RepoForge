@@ -105,7 +105,7 @@ public class LegacyNodeUpgraderTests
         Assert.AreEqual("Debug", cfg.Configuration);
         Assert.AreEqual("Build", cfg.Target);
         Assert.AreEqual("minimal", cfg.Verbosity);
-        Assert.AreEqual(300, cfg.TimeoutSeconds);
+        Assert.AreEqual(0, cfg.TimeoutSeconds);
     }
 
     // ── 未迁移 Kind：保持原样 ───────────────────────────────────────────────

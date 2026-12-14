@@ -31,7 +31,7 @@ public sealed class MSBuildNodeType : INodeType
         Platform = "Any CPU",
         Target = "Build",
         Verbosity = "minimal",
-        TimeoutSeconds = 300
+        TimeoutSeconds = 0
     };
 
     public IReadOnlyList<ParameterGroup> ParameterGroups { get; } =
@@ -152,8 +152,8 @@ public sealed class MSBuildNodeType : INodeType
                     DisplayName = "Timeout (seconds)",
                     ValueType = PropertyValueType.Number,
                     Order = 5,
-                    DefaultValue = 300,
-                    MinValue = 10,
+                    DefaultValue = 0,
+                    MinValue = 0,
                     MaxValue = 3600,
                     // 步长由用户直接输入决定（Number 编辑器是文本框）
                 }
@@ -193,7 +193,7 @@ public sealed class MSBuildNodeType : INodeType
         Target = string.IsNullOrWhiteSpace(node.Target) ? "Build" : node.Target,
         ExtraArguments = node.ExtraArgs,
         Verbosity = string.IsNullOrWhiteSpace(node.Verbosity) ? "minimal" : node.Verbosity,
-        TimeoutSeconds = node.TimeoutSeconds is > 0 ? node.TimeoutSeconds.Value : 300
+        TimeoutSeconds = node.TimeoutSeconds is > 0 ? node.TimeoutSeconds.Value : 0
     };
 
     // ── 动态选项：Configuration / Platform 由所选工程文件解析（不写死） ──────

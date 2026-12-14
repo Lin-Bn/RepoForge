@@ -71,7 +71,7 @@ public class ParameterPanelTests
 
         item.Value = "not-a-number";
 
-        Assert.AreEqual("300", item.Value, "无法解析时应回退到 ParameterDef.DefaultValue。");
+        Assert.AreEqual("0", item.Value, "无法解析时应回退到 ParameterDef.DefaultValue（0 = 不超时）。");
     }
 
     [TestMethod]

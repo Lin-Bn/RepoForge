@@ -45,7 +45,7 @@ public class MSBuildNodeTypeTests
         Assert.AreEqual("Any CPU", cfg.Platform);
         Assert.AreEqual("Build", cfg.Target);
         Assert.AreEqual("minimal", cfg.Verbosity);
-        Assert.AreEqual(300, cfg.TimeoutSeconds);
+        Assert.AreEqual(0, cfg.TimeoutSeconds);
         Assert.AreEqual(string.Empty, cfg.ProjectPath);
         Assert.IsNull(cfg.Project, "默认配置不应携带运行时对象。");
     }

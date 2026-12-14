@@ -129,7 +129,7 @@ public class RobustnessTests
 
         item.Value = "-5";
 
-        Assert.AreEqual("10", item.Value, "TimeoutSeconds 的下限是 10，越界值必须被夹紧。");
+        Assert.AreEqual("0", item.Value, "TimeoutSeconds 的下限是 0（0 = 不超时），越界值必须被夹紧。");
     }
 
     [TestMethod]
@@ -149,7 +149,7 @@ public class RobustnessTests
 
         item.Value = "not-a-number";
 
-        Assert.AreEqual("300", item.Value, "无法解析时应回退到 DefaultValue，且它本身在范围内。");
+        Assert.AreEqual("0", item.Value, "无法解析时应回退到 DefaultValue（0 = 不超时），且它本身在范围内。");
     }
 
     // ── A5：持久化容错 ──────────────────────────────────────────────────────

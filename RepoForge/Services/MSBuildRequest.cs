@@ -32,7 +32,8 @@ public sealed record MSBuildRequest
     public string? OutputDirectory { get; init; }
 
     /// <summary>超时秒数；<c>&lt;= 0</c> 表示不限制。</summary>
-    public int TimeoutSeconds { get; init; } = 300;
+    /// <summary>0 = 不超时（默认）；正整数时由 BuildService 在超时后结束进程树。</summary>
+    public int TimeoutSeconds { get; init; }
 
     /// <summary>按上述参数拼装 MSBuild 命令行。</summary>
     public string ToArguments()

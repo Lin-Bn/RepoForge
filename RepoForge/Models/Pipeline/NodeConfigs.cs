@@ -10,7 +10,8 @@ public sealed class MSBuildNodeConfig : NodeConfig
     public string Target { get; set; } = "Build";
     public string? ExtraArguments { get; set; }
     public string Verbosity { get; set; } = "minimal";
-    public int TimeoutSeconds { get; set; } = 300;
+    /// <summary>0 = 不超时（默认）；正整数时必须 10..3600 秒。</summary>
+    public int TimeoutSeconds { get; set; }
     public string? OutputDirectory { get; set; }
 
     /// <summary>常用布尔开关的**多选**结果（如 <c>/m</c>、<c>/restore</c>、<c>/bl</c>）。</summary>
@@ -28,7 +29,7 @@ public sealed class MSBuildNodeConfig : NodeConfig
         var errors = new List<string>();
         if (string.IsNullOrWhiteSpace(ProjectPath))
             errors.Add("Project path is required.");
-        if (TimeoutSeconds < 10 || TimeoutSeconds > 3600)
+        if (TimeoutSeconds != 0 && (TimeoutSeconds < 10 || TimeoutSeconds > 3600))
             errors.Add("Timeout must be between 10 and 3600 seconds.");
         return errors.Count == 0 ? ValidationResult.Ok() : ValidationResult.FailMany(errors);
     }
