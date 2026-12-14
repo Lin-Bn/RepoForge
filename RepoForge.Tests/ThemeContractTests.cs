@@ -34,6 +34,9 @@ public class ThemeContractTests
     {
         var colorLiteral = new Regex(@"#[0-9A-Fa-f]{6}");
         var controlTemplate = new Regex(@"<ControlTemplate\b", RegexOptions.IgnoreCase);
+        var localBaseStyle = new Regex(
+            @"<Style\b[^>]*TargetType=""(Button|TextBox|ComboBox|CheckBox|ToggleButton|TabItem)""[^>]*>",
+            RegexOptions.IgnoreCase);
         var violations = new List<string>();
 
         foreach (var file in ViewXamlFiles())
@@ -44,10 +47,13 @@ public class ThemeContractTests
                 violations.Add($"{relative}: 颜色字面量 {match.Value}");
             if (controlTemplate.IsMatch(text))
                 violations.Add($"{relative}: 本地 ControlTemplate");
+            foreach (Match match in localBaseStyle.Matches(text))
+                if (!match.Value.Contains("BasedOn=", StringComparison.Ordinal))
+                    violations.Add($"{relative}: 局部基础控件 Style 缺少 BasedOn -> {match.Value.Trim()}");
         }
 
         Assert.AreEqual(0, violations.Count,
-            "视图 XAML 必须使用 Themes 中的资源；请把颜色/控件模板移到 Tokens/Controls：" +
+            "视图 XAML 必须使用 Themes 中的资源；请把颜色/控件模板移到 Tokens/Controls，局部样式必须 BasedOn 全局样式：" +
             Environment.NewLine + string.Join(Environment.NewLine, violations));
     }
 

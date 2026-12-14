@@ -315,7 +315,7 @@
                                     Margin="0,0,2,0" Padding="4,0" FontSize="10"
                                     Background="Transparent" BorderThickness="0" ToolTip="清除筛选">
                                 <Button.Style>
-                                    <Style TargetType="Button">
+                                    <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
                                         <Setter Property="Visibility" Value="Visible"/>
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding ProjectFilter}" Value="">
@@ -473,7 +473,7 @@
                                               FontSize="10"
                                               Padding="3,1">
                                         <ComboBox.Style>
-                                            <Style TargetType="ComboBox">
+                                            <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding GitOnly}" Value="True">
                                                         <Setter Property="Visibility" Value="Collapsed"/>
@@ -488,7 +488,7 @@
                                                   Margin="0,0,4,0"
                                                   ToolTip="Include this project in build">
                                             <CheckBox.Style>
-                                                <Style TargetType="CheckBox">
+                                                <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding GitOnly}" Value="True">
                                                             <Setter Property="Visibility" Value="Collapsed"/>
@@ -503,7 +503,7 @@
                                                   Margin="0,0,4,0"
                                                   ToolTip="Clean and rebuild this project (instead of incremental build)">
                                             <CheckBox.Style>
-                                                <Style TargetType="CheckBox">
+                                                <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding GitOnly}" Value="True">
                                                             <Setter Property="Visibility" Value="Collapsed"/>
