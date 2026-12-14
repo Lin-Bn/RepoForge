@@ -99,7 +99,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          foreach ($script in @('scripts/verify-version.ps1', 'scripts/publish.ps1', 'scripts/smoke.ps1', 'scripts/sign.ps1')) {
+          foreach ($script in @('scripts/verify-version.ps1', 'scripts/publish.ps1', 'scripts/publish-single.ps1', 'scripts/smoke.ps1', 'scripts/sign.ps1')) {
             if (-not (Test-Path -LiteralPath $script)) {
               throw "缺少 $script：版本治理 / 打包脚本尚未落地，拒绝发布。"
             }
@@ -163,6 +163,16 @@ jobs:
           REPOFORGE_SIGN_CERT_PASSWORD: ${{ secrets.REPOFORGE_SIGN_CERT_PASSWORD }}
         run: ./scripts/publish.ps1 -Version $env:PACKAGE_VERSION
 
+      # 可选分发格式：单文件 EXE。目录 ZIP 仍是默认产物（便于诊断/插件/文档），
+      # 单文件同时作为 Release 资产提供；没有证书时同样保持未签名。
+      - name: Publish single-file EXE (optional distribution)
+        shell: pwsh
+        env:
+          PACKAGE_VERSION: ${{ steps.meta.outputs.version }}
+          REPOFORGE_SIGN_CERT_BASE64: ${{ secrets.REPOFORGE_SIGN_CERT_BASE64 }}
+          REPOFORGE_SIGN_CERT_PASSWORD: ${{ secrets.REPOFORGE_SIGN_CERT_PASSWORD }}
+        run: ./scripts/publish-single.ps1 -Version $env:PACKAGE_VERSION
+
       # 对发布产物本身再校验一次版本元数据（FileVersion / InformationalVersion / AssemblyVersion），
       # 与 Docs/release.md 的发布清单一致：tag、props、产物三者必须是同一个版本。
       - name: Verify published artifact metadata
@@ -182,7 +192,9 @@ jobs:
           name: repoforge-release-${{ steps.meta.outputs.tag }}
           path: |
             artifacts/*.zip
+            artifacts/*.exe
             artifacts/SHA256SUMS.txt
+            artifacts/SHA256SUMS-single.txt
           if-no-files-found: warn
           retention-days: 14
 
@@ -193,7 +205,9 @@ jobs:
           name: RepoForge ${{ steps.meta.outputs.version }}
           files: |
             artifacts/*.zip
+            artifacts/*.exe
             artifacts/SHA256SUMS.txt
+            artifacts/SHA256SUMS-single.txt
           generate_release_notes: true
           fail_on_unmatched_files: true
           token: ${{ secrets.GITHUB_TOKEN }}

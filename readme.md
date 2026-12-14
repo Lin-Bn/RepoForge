@@ -43,6 +43,8 @@ pwsh scripts/verify-version.ps1 -Tag v1.0.0 -AssemblyPath RepoForge\bin\Release\
 
 完整的发布前检查、打包、可选签名、SHA256、上传与回滚步骤见 [`Docs/release.md`](Docs/release.md)；版本摘要见 [`CHANGELOG.md`](CHANGELOG.md)；许可证见 [`LICENSE`](LICENSE)（专有软件，保留所有权利，未获开源授权，不得再分发）。
 
+默认发布物是自包含目录 ZIP；如果只需要一个文件，可运行 `pwsh scripts/publish-single.ps1 -Version 1.0.0` 生成单文件 EXE（约 72–76 MB，首次启动稍慢，外部文档/插件仍需放在同目录）。
+
 ## 主要能力
 
 - **9 种节点类型**：MSBuild、Git（pull / fetch）、Git Commit、Git Tag、Git Push、Script、Version Save / Version Read / Version Bump。元数据、参数面板、校验、建节点全部由节点类型自己声明，宿主里没有节点专属代码（RepoForge\Pipeline\INodeType.cs:9）。

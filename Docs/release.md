@@ -85,6 +85,21 @@ pwsh scripts/publish.ps1 -Version 1.0.0
 WPF 依赖反射/BAML 资源与同目录程序集探测，发布包**刻意保持目录形态**（`PublishTrimmed=false`、
 `PublishSingleFile=false`），不要为了「只有一个 exe」改成裁剪或单文件。
 
+### 单文件 EXE（可选分发）
+
+如果需要真正的一个文件，可单独生成单文件自包含 EXE：
+
+```powershell
+pwsh scripts/publish-single.ps1 -Version 1.0.0
+```
+
+- 产物：`artifacts\RepoForge-1.0.0-win-x64-single.exe`（约 72～76 MB，未签名时需注意 SmartScreen）。
+- 使用 `PublishSingleFile + IncludeNativeLibrariesForSelfExtract + EnableCompressionInSingleFile`；
+  WPF 原生库会进 EXE，首次启动解压到临时目录，本机实测启动约 1.1s（目录版约 0.9s）。
+- 外层文档（readme/CHANGELOG/LICENSE/release.md）不能塞进 EXE，仍需发布页单独提供。
+- 外部插件仍放 EXE 同目录的 `plugins\`；宿主按 BaseDirectory 扫描。
+- 单文件是**可选分发格式**；目录 ZIP 仍作为官方默认产物，便于诊断、替换运行库和插件。
+
 手工等价步骤：
 
 ```powershell
@@ -211,6 +226,8 @@ gh release create v1.0.0 `
 5. **未签名包的 SmartScreen 提示**：不配置代码签名证书时，Windows 会提示未知发布者；这是预期行为，
    不是包损坏。需要消除提示请按第 3 节签名。
 6. **仅支持 Windows 桌面**：目标框架 `net10.0-windows`（WPF），发布包不支持 Linux / macOS。
+7. **单文件 EXE 的额外代价**：首次启动解压原生库、体积约 72～76 MB、杀毒/SmartScreen 对单文件更敏感；
+   且不能把外部文档塞进同一个 EXE。需要排障时优先使用目录 ZIP。
 
 ## 8. 发布后记录
 
