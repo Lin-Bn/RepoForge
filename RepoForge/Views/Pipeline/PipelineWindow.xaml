@@ -12,6 +12,7 @@
         MinWidth="800" MinHeight="500"
         WindowStartupLocation="CenterOwner"
         Icon="pack://application:,,,/RepoForge;component/Assets/AppIcon.ico"
+        KeyboardNavigation.TabNavigation="Cycle"
         Style="{DynamicResource AppWindowStyle}">
 
     <Window.Resources>
@@ -33,26 +34,36 @@
             <controls:IconTextButton Command="{Binding ExecuteCommand}"
                                      Style="{StaticResource PrimaryIconTextButtonStyle}"
                                      Icon="&#xE768;" Content="运行流水线"
+                                     AutomationProperties.Name="运行流水线"
+                                     AutomationProperties.AutomationId="RunPipelineButton"
                                      Height="28" Padding="10,4" Margin="0,0,4,0"/>
             <controls:IconTextButton Command="{Binding RunSelectedCommand}"
                                      Style="{StaticResource IconTextButtonStyle}"
                                      Icon="&#xE768;" IconBrush="{DynamicResource AccentBrush}"
                                      Content="仅所选" Height="28" Padding="10,4" Margin="0,0,4,0"
+                                     AutomationProperties.Name="仅运行所选节点"
+                                     AutomationProperties.AutomationId="RunSelectedButton"
                                      ToolTip="只运行画布上选中的节点及其下游（便于调试单条链路）"/>
             <controls:IconTextButton Command="{Binding StopCommand}"
                                      Style="{StaticResource IconTextButtonStyle}"
                                      Icon="&#xE71A;" IconBrush="{DynamicResource DangerBrush}"
                                      Content="停止" Height="28" Padding="10,4" Margin="0,0,4,0"
                                      IsEnabled="{Binding IsExecuting}"
+                                     AutomationProperties.Name="停止流水线"
+                                     AutomationProperties.AutomationId="StopPipelineButton"
                                      ToolTip="取消当前运行（取消不算成功）"/>
             <Separator/>
             <controls:IconTextButton Command="{Binding SaveCommand}"
                                      Style="{StaticResource IconTextButtonStyle}"
                                      Icon="&#xE74E;" Content="保存"
+                                     AutomationProperties.Name="保存流水线模板"
+                                     AutomationProperties.AutomationId="SavePipelineButton"
                                      Height="28" Padding="10,4" Margin="0,0,4,0"/>
             <controls:IconTextButton Command="{Binding LoadCommand}"
                                      Style="{StaticResource IconTextButtonStyle}"
                                      Icon="&#xE8E5;" Content="载入"
+                                     AutomationProperties.Name="载入流水线模板"
+                                     AutomationProperties.AutomationId="LoadPipelineButton"
                                      Height="28" Padding="10,4" Margin="0,0,12,0"/>
             <Separator/>
             <TextBlock Text="模式:" Style="{StaticResource AppMutedText}"
@@ -60,6 +71,9 @@
             <ComboBox ItemsSource="{Binding Canvas.AvailableExecutionModes}"
                       SelectedItem="{Binding Canvas.ExecutionMode}"
                       Width="160" VerticalAlignment="Center"
+                      AutomationProperties.Name="执行模式"
+                      AutomationProperties.AutomationId="ExecutionModeBox"
+                      FocusVisualStyle="{StaticResource AppFocusVisualStyle}"
                       ToolTip="每个拓扑层的执行模式（随模板保存）">
                 <ComboBox.ItemTemplate>
                     <DataTemplate>
@@ -73,16 +87,24 @@
                 <TextBlock Text="×" VerticalAlignment="Center" Margin="0,0,3,0" Foreground="{DynamicResource TextSecondaryBrush}"/>
                 <TextBox Text="{Binding Canvas.MaxParallelism, UpdateSourceTrigger=PropertyChanged}"
                          Width="36" VerticalAlignment="Center" TextAlignment="Center" Padding="3,2"
+                         AutomationProperties.Name="最大并行数"
+                         AutomationProperties.AutomationId="MaxParallelismBox"
+                         FocusVisualStyle="{StaticResource AppFocusVisualStyle}"
                          ToolTip="有界并行的最大并发数"/>
             </StackPanel>
             <CheckBox Content="失败后继续"
                       IsChecked="{Binding Canvas.ContinueOnFailure}"
                       VerticalAlignment="Center" Margin="8,0,0,0"
+                      AutomationProperties.Name="失败后继续"
+                      AutomationProperties.AutomationId="ContinueOnFailureCheckBox"
+                      FocusVisualStyle="{StaticResource AppFocusVisualStyle}"
                       ToolTip="某节点失败后是否继续执行同层其余节点（无界并行下只能拦住尚未启动的节点）"/>
             <Separator/>
             <controls:IconTextButton Command="{Binding ClearOutputCommand}"
                                      Style="{StaticResource IconTextButtonStyle}"
                                      Icon="&#xE74D;" Content="清空日志"
+                                     AutomationProperties.Name="清空日志"
+                                     AutomationProperties.AutomationId="ClearPipelineLogButton"
                                      Height="28" Padding="10,4" Margin="8,0,0,0"/>
             <Separator/>
             <TextBlock Text="{Binding StatusText}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"

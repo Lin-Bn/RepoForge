@@ -37,6 +37,12 @@ public class AppSettings
     /// <summary>运行前是否弹出确认表格；默认关闭（高频操作不应被确认打断）。</summary>
     public bool ConfirmBeforeRun { get; set; }
 
+    /// <summary>
+    /// 运行完成后是否在窗口不在前台（或已最小化）时弹出系统通知；默认关闭。
+    /// 按工作区持久化，与其他设置一起写入 settings.json。
+    /// </summary>
+    public bool NotifyOnRunComplete { get; set; }
+
     /// <summary>左侧工程列表是否展开每行的明细（构建方式 / 脚本勾选）；默认紧凑。</summary>
     public bool ExpandProjectDetails { get; set; }
 

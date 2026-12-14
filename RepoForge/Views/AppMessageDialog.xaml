@@ -7,6 +7,8 @@
         ShowInTaskbar="False"
         Icon="pack://application:,,,/RepoForge;component/Assets/AppIcon.ico"
         ResizeMode="NoResize"
+        KeyboardNavigation.TabNavigation="Cycle"
+        FocusManager.FocusedElement="{Binding ElementName=PrimaryButton}"
         Style="{DynamicResource AppWindowStyle}">
     <Window.Resources>
         <ResourceDictionary>
@@ -48,13 +50,19 @@
             <Button x:Name="SecondaryButton" Width="88" Height="30" Margin="0,0,8,0"
                     Visibility="Collapsed"
                     Command="{Binding SecondaryCommand}"
+                    AutomationProperties.Name="次要操作"
+                    AutomationProperties.AutomationId="MessageDialogSecondaryButton"
                     Style="{StaticResource SecondaryButtonStyle}"/>
             <Button x:Name="CancelButton" Width="88" Height="30" Margin="0,0,8,0"
                     Visibility="Collapsed"
                     Command="{Binding CancelCommand}"
+                    AutomationProperties.Name="取消"
+                    AutomationProperties.AutomationId="MessageDialogCancelButton"
                     Style="{StaticResource SecondaryButtonStyle}"/>
             <Button x:Name="PrimaryButton" Width="96" Height="30" IsDefault="True"
                     Command="{Binding PrimaryCommand}"
+                    AutomationProperties.Name="确认"
+                    AutomationProperties.AutomationId="MessageDialogPrimaryButton"
                     Style="{StaticResource PrimaryButtonStyle}"/>
         </StackPanel>
     </Grid>

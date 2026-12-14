@@ -69,6 +69,7 @@ public class MainViewModel : ViewModelBase, IDisposable
     private int _gitTimeoutSeconds;
     private bool _autoMigrateDuplicateNames = true;
     private bool _confirmBeforeRun;
+    private bool _notifyOnRunComplete;
     private bool _expandProjectDetails;
     private bool _expandBottomPanel;
     private bool _lastRunCompleted;
@@ -193,6 +194,16 @@ public class MainViewModel : ViewModelBase, IDisposable
     {
         get => _confirmBeforeRun;
         set { if (SetField(ref _confirmBeforeRun, value)) SaveSettings(); }
+    }
+
+    /// <summary>
+    /// 运行完成后，若主窗口不在前台或已最小化，弹出一条系统通知（默认关闭）。
+    /// 窗口在前台时始终不打扰——运行结果已经由窗口内 Toast 与任务栏进度呈现。
+    /// </summary>
+    public bool NotifyOnRunComplete
+    {
+        get => _notifyOnRunComplete;
+        set { if (SetField(ref _notifyOnRunComplete, value)) SaveSettings(); }
     }
 
     /// <summary>左侧工程列表的“明细”模式：展开每行的构建方式与脚本勾选。</summary>
@@ -754,6 +765,7 @@ public class MainViewModel : ViewModelBase, IDisposable
         _gitTimeoutSeconds   = Math.Clamp(settings.GitTimeoutSeconds, 0, 3600);
         _autoMigrateDuplicateNames = settings.AutoMigrateDuplicateProjectNames;
         _confirmBeforeRun = settings.ConfirmBeforeRun;
+        _notifyOnRunComplete = settings.NotifyOnRunComplete;
         _expandProjectDetails = settings.ExpandProjectDetails;
         _expandBottomPanel = settings.ExpandBottomPanel;
         // 历史设置里可能存了 null（旧版本的 Clear() 回写缺陷造成）—— 必须兜底，否则整个下拉会失去选中项
@@ -768,6 +780,7 @@ public class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(GitMaxParallelism));
         OnPropertyChanged(nameof(GitTimeoutSeconds));
         OnPropertyChanged(nameof(ConfirmBeforeRun));
+        OnPropertyChanged(nameof(NotifyOnRunComplete));
         OnPropertyChanged(nameof(ExpandProjectDetails));
         OnPropertyChanged(nameof(IsBottomPanelExpanded));
         OnPropertyChanged(nameof(GlobalConfiguration));
@@ -1835,6 +1848,7 @@ public class MainViewModel : ViewModelBase, IDisposable
             GitTimeoutSeconds    = _gitTimeoutSeconds,
             AutoMigrateDuplicateProjectNames = _autoMigrateDuplicateNames,
             ConfirmBeforeRun      = _confirmBeforeRun,
+            NotifyOnRunComplete   = _notifyOnRunComplete,
             ExpandProjectDetails  = _expandProjectDetails,
             ExpandBottomPanel     = _expandBottomPanel
         });

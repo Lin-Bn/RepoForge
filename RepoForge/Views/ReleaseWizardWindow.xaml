@@ -6,6 +6,7 @@
         Width="900" Height="640" MinWidth="720" MinHeight="520"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         Icon="pack://application:,,,/RepoForge;component/Assets/AppIcon.ico"
+        KeyboardNavigation.TabNavigation="Cycle"
         Style="{DynamicResource AppWindowStyle}">
     <Window.Resources>
         <ResourceDictionary>
@@ -139,29 +140,43 @@
                            FontSize="11" VerticalAlignment="Center"/>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button Content="取消" Command="{Binding CancelCommand}"
+                            AutomationProperties.Name="取消发布"
+                            AutomationProperties.AutomationId="PreviewCancelButton"
                             Style="{StaticResource WizardFooterButton}"
                             Visibility="{Binding IsPreviewStep, Converter={StaticResource BoolToVis}}"/>
                     <Button Content="开始发布" Command="{Binding StartCommand}"
+                            AutomationProperties.Name="开始发布"
+                            AutomationProperties.AutomationId="StartReleaseButton"
                             Style="{StaticResource PrimaryButtonStyle}" MinWidth="100" Margin="8,0,0,0"
                             IsEnabled="{Binding CanStart}"
                             Visibility="{Binding IsPreviewStep, Converter={StaticResource BoolToVis}}"/>
 
                     <Button Content="取消运行" Command="{Binding CancelCommand}"
+                            AutomationProperties.Name="取消运行"
+                            AutomationProperties.AutomationId="CancelRunButton"
                             Style="{StaticResource WizardFooterButton}"
                             Visibility="{Binding IsExecuteStep, Converter={StaticResource BoolToVis}}"/>
 
                     <Button Content="取消" Command="{Binding CancelCommand}"
+                            AutomationProperties.Name="取消推送"
+                            AutomationProperties.AutomationId="PushCancelButton"
                             Style="{StaticResource WizardFooterButton}"
                             Visibility="{Binding IsPushStep, Converter={StaticResource BoolToVis}}"/>
                     <Button Content="跳过推送" Command="{Binding SkipPushCommand}"
+                            AutomationProperties.Name="跳过推送"
+                            AutomationProperties.AutomationId="SkipPushButton"
                             Style="{StaticResource WizardFooterButton}"
                             Visibility="{Binding IsPushStep, Converter={StaticResource BoolToVis}}"/>
                     <Button Content="确认并推送" Command="{Binding ConfirmPushCommand}"
+                            AutomationProperties.Name="确认并推送"
+                            AutomationProperties.AutomationId="ConfirmPushButton"
                             Style="{StaticResource PrimaryButtonStyle}" MinWidth="100" Margin="8,0,0,0"
                             IsEnabled="{Binding CanConfirmPush}"
                             Visibility="{Binding IsPushStep, Converter={StaticResource BoolToVis}}"/>
 
                     <Button Content="关闭" Command="{Binding CloseCommand}"
+                            AutomationProperties.Name="关闭发布向导"
+                            AutomationProperties.AutomationId="CloseWizardButton"
                             Style="{StaticResource PrimaryButtonStyle}" MinWidth="88" Margin="8,0,0,0"
                             Visibility="{Binding IsDoneStep, Converter={StaticResource BoolToVis}}"/>
                 </StackPanel>
@@ -232,6 +247,9 @@
                 </ScrollViewer>
                 <CheckBox Grid.Row="2" IsChecked="{Binding PushConfirmed}"
                           Content="我已确认上述 commits/tags，并同意推送到远端"
+                          AutomationProperties.Name="同意推送到远端"
+                          AutomationProperties.AutomationId="PushConfirmedCheckBox"
+                          FocusVisualStyle="{StaticResource AppFocusVisualStyle}"
                           VerticalAlignment="Center"/>
             </Grid>
 

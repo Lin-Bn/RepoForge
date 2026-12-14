@@ -18,6 +18,7 @@ namespace RepoForge
         private readonly List<int> _searchResults = [];
         private int _searchIndex = -1;
         private readonly TaskbarProgressService _taskbarProgress = new();
+        private readonly RunNotificationService _runNotifications;
         private DispatcherTimer? _taskbarResultResetTimer;
         private int _taskbarResultResetToken;
 
@@ -30,6 +31,11 @@ namespace RepoForge
             DataContext = vm;
             _taskbarProgress.Attach(this);
             _taskbarProgress.SetRunning(vm.IsOperationRunning);
+            // 通知默认关闭；只有用户打开开关、且窗口不在前台/已最小化时才真正创建托盘资源。
+            _runNotifications = new RunNotificationService(
+                () => RunNotificationSinkFactory?.Invoke() ?? new NotifyIconRunNotificationSink(),
+                isEnabled: () => vm.NotifyOnRunComplete,
+                shouldNotify: () => !IsActive || WindowState == WindowState.Minimized);
             vm.RunFinished += OnRunFinished;
             vm.OutputLines.CollectionChanged += OnOutputLinesChanged;
             vm.SummaryEntries.CollectionChanged += OnSummaryEntriesChanged;
@@ -91,7 +97,16 @@ namespace RepoForge
                     _taskbarProgress.SetRunning(false);
                     break;
             }
+
+            // 可选的系统通知：服务内部再判断「开关 + 窗口是否在后台」，失败不影响任务栏/结果。
+            _runNotifications.Notify(result);
         }
+
+        /// <summary>
+        /// 测试注入点：通知落地 sink 的懒工厂（默认创建真实 <see cref="NotifyIconRunNotificationSink"/>）。
+        /// 在构造后、第一次触发通知前赋值即可，测试用它避免创建真实托盘图标。
+        /// </summary>
+        internal Func<IRunNotificationSink>? RunNotificationSinkFactory { get; set; }
 
         /// <summary>安排一次结果复位；每次调度自增令牌，旧回调不会清掉后一次运行的状态。</summary>
         private void ScheduleTaskbarResultReset()
@@ -138,6 +153,7 @@ namespace RepoForge
                 vm.RunFinished -= OnRunFinished;
             CancelTaskbarResultReset();
             _taskbarProgress.Dispose();
+            _runNotifications.Dispose();
         }
 
         private void OnMainTabControlSelectionChanged(object sender, SelectionChangedEventArgs e)

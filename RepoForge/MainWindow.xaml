@@ -199,6 +199,9 @@
                           Width="140" Margin="0,0,14,0" VerticalAlignment="Center"/>
                 <CheckBox Content="运行前确认" IsChecked="{Binding ConfirmBeforeRun}"
                           VerticalAlignment="Center" ToolTip="打开后每次运行会先弹出确认表格"/>
+                <CheckBox Content="运行完成后系统通知" IsChecked="{Binding NotifyOnRunComplete}"
+                          VerticalAlignment="Center" Margin="14,0,0,0"
+                          ToolTip="窗口不在前台或已最小化时，运行结束弹出系统托盘通知；默认关闭"/>
             </WrapPanel>
         </Border>
 

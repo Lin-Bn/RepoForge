@@ -9,6 +9,7 @@
         ShowInTaskbar="False"
         Icon="pack://application:,,,/RepoForge;component/Assets/AppIcon.ico"
         ResizeMode="CanResize"
+        KeyboardNavigation.TabNavigation="Cycle"
         Style="{DynamicResource AppWindowStyle}">
 
     <Window.Resources>
@@ -45,6 +46,9 @@
                 <TextBox x:Name="SearchBox"
                          Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
                          Height="30"
+                         AutomationProperties.Name="搜索运行历史"
+                         AutomationProperties.AutomationId="SearchBox"
+                         FocusVisualStyle="{StaticResource AppFocusVisualStyle}"
                          ToolTip="按操作、状态或工程名搜索；用空格分隔多个关键词（AND）"/>
                 <TextBlock Text="搜索操作 / 状态 / 工程…"
                            Margin="9,0,0,0" VerticalAlignment="Center"
@@ -69,6 +73,9 @@
                       Margin="8,0,0,0"
                       ItemsSource="{Binding StatusFilters}"
                       SelectedItem="{Binding SelectedStatusFilter}"
+                      AutomationProperties.Name="运行状态筛选"
+                      AutomationProperties.AutomationId="StatusFilterBox"
+                      FocusVisualStyle="{StaticResource AppFocusVisualStyle}"
                       ToolTip="按原始运行状态筛选">
                 <ComboBox.ItemTemplate>
                     <DataTemplate>
@@ -83,6 +90,8 @@
                     Height="30" Margin="8,0,0,0"
                     Padding="14,0"
                     Command="{Binding ClearCommand}"
+                    AutomationProperties.Name="清空运行历史"
+                    AutomationProperties.AutomationId="ClearHistoryButton"
                     ToolTip="清空当前工作区的全部运行历史（需确认）"/>
 
             <Button x:Name="ExportButton"
@@ -91,6 +100,8 @@
                     Height="30" Margin="8,0,0,0"
                     Padding="14,0"
                     Command="{Binding ExportCommand}"
+                    AutomationProperties.Name="导出运行历史"
+                    AutomationProperties.AutomationId="ExportHistoryButton"
                     ToolTip="把当前可见记录导出为 JSON / CSV"/>
         </Grid>
 

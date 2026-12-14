@@ -9,6 +9,7 @@
         Title="{Binding Name, StringFormat='{}{0} — RepoForge Detail'}"
         Height="500" Width="750" MinHeight="300" MinWidth="400"
         WindowStartupLocation="CenterScreen"
+        KeyboardNavigation.TabNavigation="Cycle"
         Style="{DynamicResource AppWindowStyle}">
 
     <Window.Resources>
@@ -70,7 +71,9 @@
                     <Border DockPanel.Dock="Top" Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}"
                             BorderThickness="0,0,0,1" Padding="4,3">
                         <Button Command="{Binding ClearBuildOutputCommand}" Padding="6,2"
-                                HorizontalAlignment="Left">
+                                HorizontalAlignment="Left"
+                                AutomationProperties.Name="清空构建输出"
+                                AutomationProperties.AutomationId="ClearBuildOutputButton">
                             <TextBlock Text="清空"/>
                         </Button>
                     </Border>
@@ -95,7 +98,9 @@
                     <Border DockPanel.Dock="Top" Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}"
                             BorderThickness="0,0,0,1" Padding="4,3">
                         <Button Command="{Binding ClearScriptOutputCommand}" Padding="6,2"
-                                HorizontalAlignment="Left">
+                                HorizontalAlignment="Left"
+                                AutomationProperties.Name="清空脚本输出"
+                                AutomationProperties.AutomationId="ClearScriptOutputButton">
                             <TextBlock Text="清空"/>
                         </Button>
                     </Border>
@@ -120,7 +125,9 @@
                     <Border DockPanel.Dock="Top" Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}"
                             BorderThickness="0,0,0,1" Padding="4,3">
                         <Button Command="{Binding ClearGitOutputCommand}" Padding="6,2"
-                                HorizontalAlignment="Left">
+                                HorizontalAlignment="Left"
+                                AutomationProperties.Name="清空 Git 输出"
+                                AutomationProperties.AutomationId="ClearGitOutputButton">
                             <TextBlock Text="清空"/>
                         </Button>
                     </Border>

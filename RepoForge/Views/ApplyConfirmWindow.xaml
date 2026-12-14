@@ -8,6 +8,7 @@
         ShowInTaskbar="False"
         Icon="pack://application:,,,/RepoForge;component/Assets/AppIcon.ico"
         ResizeMode="NoResize"
+        KeyboardNavigation.TabNavigation="Cycle"
         Style="{DynamicResource AppWindowStyle}">
     <Window.Resources>
         <ResourceDictionary>
@@ -28,10 +29,14 @@
                     Width="80" Height="28"
                     Margin="0,0,8,0"
                     IsDefault="True"
+                    AutomationProperties.Name="应用发布"
+                    AutomationProperties.AutomationId="ApplyConfirmButton"
                     Click="OnApply"/>
             <Button Content="取消"
                     Width="80" Height="28"
-                    IsCancel="True"/>
+                    IsCancel="True"
+                    AutomationProperties.Name="取消发布"
+                    AutomationProperties.AutomationId="ApplyCancelButton"/>
         </StackPanel>
 
         <!-- Operations badge -->

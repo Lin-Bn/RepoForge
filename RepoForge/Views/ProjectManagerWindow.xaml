@@ -13,6 +13,7 @@
         WindowStartupLocation="CenterOwner"
         Icon="pack://application:,,,/RepoForge;component/Assets/AppIcon.ico"
         ShowInTaskbar="False"
+        KeyboardNavigation.TabNavigation="Cycle"
         Style="{DynamicResource AppWindowStyle}">
     <Window.Resources>
         <ResourceDictionary>
@@ -33,10 +34,14 @@
                     Width="80" Height="28"
                     Margin="0,0,8,0"
                     IsDefault="True"
+                    AutomationProperties.Name="确定工程设置"
+                    AutomationProperties.AutomationId="ProjectManagerOkButton"
                     Click="OnOK"/>
             <Button Content="取消"
                     Width="80" Height="28"
-                    IsCancel="True"/>
+                    IsCancel="True"
+                    AutomationProperties.Name="取消工程设置"
+                    AutomationProperties.AutomationId="ProjectManagerCancelButton"/>
         </StackPanel>
 
         <Grid>
@@ -64,6 +69,8 @@
                                 Height="40"
                                 Padding="4,2"
                                 Command="{Binding AddProjectCommand}"
+                                AutomationProperties.Name="添加工程"
+                                AutomationProperties.AutomationId="AddProjectButton"
                                 ToolTip="添加 .sln / .csproj / .vcxproj 工程文件">
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="添加工程"
@@ -78,6 +85,8 @@
                                 Height="40"
                                 Padding="4,2"
                                 Command="{Binding AddGitRepoCommand}"
+                                AutomationProperties.Name="添加 Git 仓库"
+                                AutomationProperties.AutomationId="AddGitRepoButton"
                                 ToolTip="添加一个文件夹作为仅 Git 条目（只拉取，不构建）">
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="添加 Git 仓库"
@@ -91,12 +100,16 @@
                     </Grid>
                     <Button Height="26"
                             Command="{Binding RemoveProjectCommand}"
+                            AutomationProperties.Name="移除所选工程"
+                            AutomationProperties.AutomationId="RemoveProjectButton"
                             ToolTip="移除所选工程">
                         <TextBlock Text="移除所选"/>
                     </Button>
                 </StackPanel>
                 <ListBox ItemsSource="{Binding Projects}"
                          SelectedItem="{Binding SelectedProject}"
+                         AutomationProperties.Name="工程列表"
+                         AutomationProperties.AutomationId="ProjectListBox"
                          BorderBrush="{DynamicResource BorderBrush}"
                          BorderThickness="1">
                     <ListBox.ItemContainerStyle>
@@ -180,6 +193,8 @@
                                         <TextBlock Text="名称：" FontWeight="SemiBold" Margin="0,0,0,3"/>
                                         <TextBox Text="{Binding Name, Mode=OneWay}"
                                                  IsReadOnly="True"
+                                                 AutomationProperties.Name="工程名称（只读）"
+                                                 FocusVisualStyle="{StaticResource AppFocusVisualStyle}"
                                                  Background="{DynamicResource SurfaceAltBrush}"
                                                  Height="30" VerticalContentAlignment="Center"
                                                  Margin="0,0,0,10"/>
@@ -198,6 +213,8 @@
                                         </TextBlock>
                                         <TextBox Text="{Binding FilePath, Mode=OneWay}"
                                                  IsReadOnly="True"
+                                                 AutomationProperties.Name="工程文件路径（只读）"
+                                                 FocusVisualStyle="{StaticResource AppFocusVisualStyle}"
                                                  Background="{DynamicResource SurfaceAltBrush}"
                                                  Height="30" VerticalContentAlignment="Center"
                                                  ToolTip="{Binding FilePath}"
@@ -217,6 +234,9 @@
                                             <TextBlock Text="构建配置：" FontWeight="SemiBold" Margin="0,0,0,3"/>
                                             <ComboBox ItemsSource="{Binding AvailableConfigurations}"
                                                       SelectedItem="{Binding SelectedConfiguration}"
+                                                      AutomationProperties.Name="构建配置"
+                                                      AutomationProperties.AutomationId="BuildConfigurationBox"
+                                                      FocusVisualStyle="{StaticResource AppFocusVisualStyle}"
                                                       Height="30"
                                                       HorizontalAlignment="Left"
                                                       MinWidth="220"/>
@@ -264,7 +284,8 @@
 
                             <ListBox Grid.Column="0" Grid.Row="1"
                                      ItemsSource="{Binding AvailableDependencies}"
-                                     SelectedItem="{Binding SelectedAvailable}"/>
+                                     SelectedItem="{Binding SelectedAvailable}"
+                                     AutomationProperties.Name="可添加的依赖工程"/>
 
                             <StackPanel Grid.Column="1" Grid.Row="1"
                                         VerticalAlignment="Center"
@@ -273,16 +294,21 @@
                                         Width="44" Height="28"
                                         Margin="0,0,0,8"
                                         Command="{Binding AddDependencyCommand}"
+                                        AutomationProperties.Name="添加依赖"
+                                        AutomationProperties.AutomationId="AddDependencyButton"
                                          ToolTip="添加为依赖"/>
                                 <Button Content="←"
                                         Width="44" Height="28"
                                         Command="{Binding RemoveDependencyCommand}"
+                                        AutomationProperties.Name="移除依赖"
+                                        AutomationProperties.AutomationId="RemoveDependencyButton"
                                          ToolTip="移除依赖"/>
                             </StackPanel>
 
                             <ListBox Grid.Column="2" Grid.Row="1"
                                      ItemsSource="{Binding SelectedProject.Dependencies}"
-                                     SelectedItem="{Binding SelectedDependent}"/>
+                                     SelectedItem="{Binding SelectedDependent}"
+                                     AutomationProperties.Name="已配置的依赖工程"/>
                         </Grid>
                     </Grid>
                 </TabItem>
@@ -310,14 +336,19 @@
                                             <Button Grid.Column="0" Content="+ 添加"
                                                     Height="26" Margin="0,0,4,0"
                                                     HorizontalAlignment="Stretch"
+                                                    AutomationProperties.Name="添加脚本"
+                                                    AutomationProperties.AutomationId="AddScriptButton"
                                                     Command="{Binding AddScriptCommand}"/>
                                             <Button Grid.Column="1" Content="− 移除"
                                                     Height="26"
                                                     HorizontalAlignment="Stretch"
+                                                    AutomationProperties.Name="移除脚本"
+                                                    AutomationProperties.AutomationId="RemoveScriptButton"
                                                     Command="{Binding RemoveScriptCommand}"/>
                                         </Grid>
                                         <ListBox ItemsSource="{Binding Scripts}"
                                                  SelectedItem="{Binding SelectedScript}"
+                                                 AutomationProperties.Name="脚本列表"
                                                  BorderBrush="{DynamicResource BorderBrush}"
                                                  BorderThickness="1">
                                             <ListBox.ItemContainerStyle>
@@ -368,6 +399,8 @@
 
                                                         <TextBlock Text="名称：" FontWeight="SemiBold" Margin="0,0,0,3"/>
                                                         <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
+                                                                 AutomationProperties.Name="脚本名称"
+                                                                 FocusVisualStyle="{StaticResource AppFocusVisualStyle}"
                                                                  Height="30" VerticalContentAlignment="Center"
                                                                  Margin="0,0,0,10"/>
 
@@ -378,17 +411,24 @@
                                                                 <ColumnDefinition Width="Auto"/>
                                                             </Grid.ColumnDefinitions>
                                                             <TextBox Text="{Binding ScriptPath, UpdateSourceTrigger=PropertyChanged}"
+                                                                     AutomationProperties.Name="脚本文件路径"
+                                                                     FocusVisualStyle="{StaticResource AppFocusVisualStyle}"
                                                                      Height="30" VerticalContentAlignment="Center"
                                                                      ToolTip="脚本文件路径（.ps1、.bat、.cmd）"/>
                                                             <Button Grid.Column="1"
                                                                     Content="浏览…"
                                                                     Width="72" Height="26"
                                                                     Margin="6,0,0,0"
+                                                                    AutomationProperties.Name="浏览脚本文件"
+                                                                    AutomationProperties.AutomationId="BrowseScriptButton"
                                                                     Command="{Binding BrowseCommand}"/>
                                                         </Grid>
 
                                                         <CheckBox IsChecked="{Binding RunAfterBuild}"
                                                                   HorizontalAlignment="Left"
+                                                                  AutomationProperties.Name="构建后自动运行脚本"
+                                                                  AutomationProperties.AutomationId="RunAfterBuildCheckBox"
+                                                                  FocusVisualStyle="{StaticResource AppFocusVisualStyle}"
                                                                   Margin="0,0,0,12">
                                                             <CheckBox.Content>
                                                                 <TextBlock>
@@ -440,6 +480,8 @@
                                                                                            FontFamily="{StaticResource MonospaceFontFamily}" FontSize="11"/>
                                                                                 <TextBox Grid.Column="1"
                                                                                          Text="{Binding Arguments, UpdateSourceTrigger=PropertyChanged}"
+                                                                                         AutomationProperties.Name="配置参数"
+                                                                                         FocusVisualStyle="{StaticResource AppFocusVisualStyle}"
                                                                                          FontFamily="{StaticResource MonospaceFontFamily}" FontSize="11"
                                                                                          VerticalContentAlignment="Center"
                                                                                          Padding="3,2"/>
@@ -483,9 +525,13 @@
                                                 <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
                                             <TextBox Text="{Binding TemplateFilePath, UpdateSourceTrigger=PropertyChanged}"
+                                                     AutomationProperties.Name="版本模板文件路径"
+                                                     FocusVisualStyle="{StaticResource AppFocusVisualStyle}"
                                                      FontFamily="{StaticResource MonospaceFontFamily}" Height="30" VerticalContentAlignment="Center"/>
                                                 <Button Grid.Column="1" Content="浏览…"
                                                     Width="72" Height="26" Margin="6,0,0,0"
+                                                    AutomationProperties.Name="浏览版本模板文件"
+                                                    AutomationProperties.AutomationId="BrowseTemplateFileButton"
                                                     Command="{Binding BrowseTemplateFileCommand}"/>
                                         </Grid>
                                     </StackPanel>
@@ -504,6 +550,8 @@
                                         <TextBox Text="{Binding TemplateContent, UpdateSourceTrigger=PropertyChanged}"
                                                  AcceptsReturn="True" AcceptsTab="True"
                                                  TextWrapping="NoWrap"
+                                                 AutomationProperties.Name="版本模板内容"
+                                                 FocusVisualStyle="{StaticResource AppFocusVisualStyle}"
                                                  FontFamily="{StaticResource MonospaceFontFamily}" FontSize="11"
                                                  Height="130"
                                                  VerticalScrollBarVisibility="Auto"
@@ -526,9 +574,13 @@
                                                 <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
                                             <TextBox Text="{Binding TemplateOutputFile, UpdateSourceTrigger=PropertyChanged}"
+                                                     AutomationProperties.Name="版本输出文件路径"
+                                                     FocusVisualStyle="{StaticResource AppFocusVisualStyle}"
                                                      FontFamily="{StaticResource MonospaceFontFamily}" Height="30" VerticalContentAlignment="Center"/>
                                                 <Button Grid.Column="1" Content="浏览…"
                                                     Width="72" Height="26" Margin="6,0,0,0"
+                                                    AutomationProperties.Name="浏览版本输出文件"
+                                                    AutomationProperties.AutomationId="BrowseTemplateOutputButton"
                                                     Command="{Binding BrowseTemplateOutputCommand}"/>
                                         </Grid>
                                     </StackPanel>
