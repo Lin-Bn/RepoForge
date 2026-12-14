@@ -2,7 +2,7 @@
 
 RepoForge 是一个 Windows 桌面工具（.NET 10 / WPF），把「多个工程批量编译 + Git 同步 + 版本号写入 + 构建后脚本」编排成一条可重复执行的流水线。
 
-`net10.0-windows` · WPF · MSTest ｜ 版本 0.2.1（Directory.Build.props）
+`net10.0-windows` · WPF · MSTest ｜ 版本 0.2.2（Directory.Build.props）
 现状：构建 0 警告、749 个测试通过（2026-12-14，develop 分支）
 
 > 定位：个人 / 小团队自用的 Windows 桌面工具；发布流程、产物校验与已知限制见 `Docs/release.md`、`Docs/known-issues.md`。
@@ -38,7 +38,7 @@ dotnet test  RepoForge.slnx
 ```powershell
 dotnet build RepoForge.slnx -c Release -warnaserror
 dotnet test  RepoForge.slnx -c Release
-pwsh scripts/verify-version.ps1 -Tag v0.2.1 -AssemblyPath RepoForge\bin\Release\net10.0-windows\RepoForge.dll
+pwsh scripts/verify-version.ps1 -Tag v0.2.2 -AssemblyPath RepoForge\bin\Release\net10.0-windows\RepoForge.dll
 ```
 
 完整的发布前检查、打包、可选签名、SHA256、上传与回滚步骤见 [`Docs/release.md`](Docs/release.md)；版本摘要见 [`CHANGELOG.md`](CHANGELOG.md)；许可证见 [`LICENSE`](LICENSE)（专有软件，保留所有权利，未获开源授权，不得再分发）。
