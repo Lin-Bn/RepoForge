@@ -3,6 +3,8 @@
 > 范围：`develop` @ `33b6b0d`，137 个 C# 文件（约 23k 行）、12 个 XAML（约 2.7k 行）、42 个测试文件 / 439 用例。
 > 方式：独立只读评审 + 结构度量；结论按「先修什么」排序，而不是罗列所有可改点。
 
+> **2026-12-14 后续进展**：`BuildPlanner` 已从 `MainViewModel` 抽出（`Services/BuildPlanner.cs`），`MainViewModel` 约 1906 行；编辑器生产路径默认空画布（示例节点仅测试 opt-in）；已加单实例保护。本文下方的 1796 行、示例节点行为等度量保留为当时评审快照。
+
 ## 1. 总体判断
 
 **执行内核是合格的声明式插件化设计**：`INodeType` 一份声明同时驱动工具箱、属性面板、校验、建节点与序列化；`NodeConfigRegistry` 支持动态 `$type` 与旧模板别名；`PipelineExecutor` 的阶段/波次/取消语义清晰；测试密度（真实 WPF 窗口、真实 `cmd`/`git` 进程、STA 渲染）高于同规模工具项目。
@@ -52,7 +54,7 @@
 ### 低
 
 - 文档漂移：`Docs/architecture.md` §8 步骤 6 仍写“两处组合根”；`known-issues.md` 基线需随提交更新（本轮已修）。
-- `PipelineWindowViewModel(addDemoNodes = true)`：真实用户打开编辑器会看到 3 个示例节点（测试脚手架泄漏成产品行为）。
+- ~~`PipelineWindowViewModel(addDemoNodes = true)`~~ ✅ 已修复（2026-12-14）：生产默认空画布，示例节点仅测试显式 opt-in。
 - `NodeConfigRegistry` 静态构造 9 条内置登记与 `PluginLoader.RegisterConfigType` 重复（先登记者胜）。
 
 ## 4. 本轮已落地

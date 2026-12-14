@@ -333,15 +333,16 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 
 ## 9. 测试策略
 
-现状：57 个测试文件、**571 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
+现状：60 个测试文件、**589 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
 
-用例数怎么来的：538 个 `[TestMethod]` 方法 + 34 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 4 个 `[DataTestMethod]`。因此 `(538 − 1) + 34 = 571`。
+用例数怎么来的：556 个 `[TestMethod]` 方法 + 34 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 4 个 `[DataTestMethod]`。因此 `(556 − 1) + 34 = 589`。
 
 分类概览：
 
 | 分类 | 文件（用例数） |
 | --- | --- |
 | 执行引擎与编排 | `PipelineExecutorTests`(12)、`TopologicalSorterTests`(8)、`BuildWavesTests`(6) |
+| 构建规划 | `BuildPlannerTests`(8)：GitOnly 排除、仅脚本、构建+脚本、依赖波次、同名大小写、环异常、空选择 |
 | 节点类型行为 | `GitNodeTypeTests`(38)、`VersionNodeTypeTests`(25)、`ScriptNodeTypeTests`(19)、`MSBuildNodeTypeTests`(16)、`GitBranchOptionsTests`(17)、`MSBuildParameterWiringTests`(9)、`DynamicParameterOptionsTests`(9) |
 | 画布与属性面板 | `PipelineCanvasViewModelTests`(26)（含节点颜色元数据绑定）、`ParameterPanelTests`(8)、`PanelRenderDiagnosticTests`(5)、`PanelSelectionTests`(3) |
 | 契约 / 序列化 / 升级 | `PipelineNodeConfigTests`(12)、`LegacyNodeUpgraderTests`(11)、`NodeCreationContextTests`(7)、`NodeTypeCatalogTests`(6) |
@@ -369,6 +370,8 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 | 状态样式 | `StatusStyleTests`(5)：公共 StatusDot/BuildStatusDot/RunStatusBadge/RunStatusTemplate；六种 BuildStatus 与四种历史状态颜色 |
 | 运行历史显示 | `RunHistoryDisplayTests`(2)：旧英文操作/状态到中文的转换与未知值透传 |
 | DPI/视觉回归 | `VisualDpiTests`(5)：MainWindow/ReleaseWizard/Pipeline/Apply/Operation 在 96/120/144 DPI 渲染、像素尺寸缩放、关键控件边界 |
+| 空画布 | `PipelineEmptyCanvasTests`(3)：生产构造零节点、空态可见且不拦截命中、显式示例节点时隐藏空态 |
+| 单实例 | `SingleInstanceGuardTests`(7)：同名互斥、Dispose 重获、名称隔离、幂等、启动路径守卫 |
 | 版本页批量 | `VersionManagerViewModelTests`(7)：Save→Commit→Tag→Push 顺序、DoSave=false、非 git 仓库、提交中取消不再打 tag、异常不逃出 async void、确认取消不执行、无改动提交不谎报 |
 | 子进程兜底 | `ChildProcessRegistryTests`(3)：登记后 KillAll 终止、Untrack 后不被误杀、已退出进程安全忽略 |
 | 插件扩展 | `NodeConfigRegistryTests`(15)：内置判别符解析、幂等/冲突注册、插件自动登记配置类型、外部配置往返、未知/缺失 `$type` 报错 |

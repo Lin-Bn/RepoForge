@@ -3,7 +3,7 @@
 RepoForge 是一个 Windows 桌面工具（.NET 10 / WPF），把「多个工程批量编译 + Git 同步 + 版本号写入 + 构建后脚本」编排成一条可重复执行的流水线。
 
 `net10.0-windows` · WPF · MSTest ｜ 版本 0.2.1（RepoForge/RepoForge.csproj:5、:10）
-现状：构建 0 警告、571 个测试通过（2026-12-14，develop 分支，提交 9e4c247）
+现状：构建 0 警告、589 个测试通过（2026-12-14，develop 分支，提交 f0c86b1）
 
 > 定位：个人 / 小团队自用工具，**不是生产级产品**。设计取舍与已知缺陷见 `Docs/known-issues.md`。
 
@@ -35,6 +35,7 @@ dotnet test  RepoForge.slnx
 
 - **9 种节点类型**：MSBuild、Git（pull / fetch）、Git Commit、Git Tag、Git Push、Script、Version Save / Version Read / Version Bump。元数据、参数面板、校验、建节点全部由节点类型自己声明，宿主里没有节点专属代码（RepoForge\Pipeline\INodeType.cs:9）。
 - **画布编辑器**：工具箱拖拽建节点、连线成阶段、按拓扑分层执行；检测到环时拒绝运行，而不是静默乱序；支持「Run Selected」只跑选中节点及其下游（RepoForge\ViewModels\Pipeline\PipelineCanvasViewModel.cs）。
+- **空白启动**：生产环境打开编辑器是空画布（不再注入示例节点），中央空态引导从工具箱/右键菜单添加第一个节点。
 - **属性面板**：参数与动态选项全部由节点类型声明；慢速选项（如 Git 分支枚举）在后台加载，选中节点不再阻塞 UI（RepoForge\ViewModels\Pipeline\ParameterItemViewModel.cs）。
 - **模板可执行**：模板里的执行设置（Sequential / Parallel / ParallelBounded、并发数、失败是否继续）随模板保存；主窗口工具栏「▶ 模板」可直接载入 `.pipeline.json` 运行，不必先开编辑器（RepoForge\ViewModels\MainViewModel.cs:RunTemplateFileAsync）。
 - **程序化编排**：主界面的 Build / Git Pull / Git Fetch 把勾选的工程按依赖排序、再分波执行；波次之间串行，波内可选 Sequential / Parallel / ParallelBounded，并可在主界面配置；程序化 pull/fetch 可设置超时（默认 0 = 不超时）（RepoForge\ViewModels\MainViewModel.cs）。
@@ -43,6 +44,8 @@ dotnet test  RepoForge.slnx
 - **运行历史**：每次运行记录操作类型、开始时间、耗时、状态与涉及工程，最多保留 200 条；按工作区隔离，写入在后台防抖合并（不阻塞界面），切换工作区/退出前会强制落盘（RepoForge\Services\RunHistoryService.cs）。
 - **版本管理**：批量读取 / 设置版本号，渲染版本模板文件，然后提交、打 tag、push（RepoForge\ViewModels\VersionManagerViewModel.cs:190）。画布上的 `Version Read → Version Bump → Version Save` 通过 `PipelineContext` 串成一条链，Save 节点填 `VersionInputKey` 即可消费上游结果（RepoForge\Models\Pipeline\NodeConfigs.cs:207-213）。
 - **插件**：4 个内置插件由 `PluginHost` 统一加载一次，主窗口与编辑器共用同一份类型目录；`plugins\` 下的外部 DLL 也只加载一次。外部插件可通过 `INodeType.ConfigType` 声明自己的配置类型，模板里的 `$type` 会被动态注册表解析，**新增配置类型不需要改宿主代码**。
+- **单实例保护**：同一 Windows 登录会话只允许一个 RepoForge；第二实例提示后退出，避免两个窗口同时写同一工作区（RepoForge\Services\SingleInstanceGuard.cs）。
+- **构建规划独立**：`BuildPlanner` 负责勾选分类、依赖排序与波次，`MainViewModel` 只保留确认、建节点、执行与收尾（RepoForge\Services\BuildPlanner.cs）。
 
 ## 数据文件在哪
 
@@ -76,7 +79,7 @@ RepoForge/                 主程序（WPF，net10.0-windows）
   Services/                无 UI 依赖的服务：MSBuild、Git、脚本、版本、配置与历史读写
   ViewModels/              MVVM 视图模型（主窗口、项目管理、版本管理、画布、属性面板）
   Views/                   XAML 窗口与控件
-RepoForge.Tests/           MSTest 测试（57 个文件，571 个用例；含真实窗口、真实进程、真实 git、旧数据迁移、主界面重设计与 DPI 渲染的用例）
+RepoForge.Tests/           MSTest 测试（60 个文件，589 个用例；含真实窗口、真实进程、真实 git、旧数据迁移、主界面重设计与 DPI 渲染的用例）
 CI/                        目标仓库的 CI 目录样例（projects.json / version.h.j2），不是本程序的配置
 Docs/                      架构与缺陷文档
 plan/                      历史设计笔记（背景资料，不代表当前实现）
@@ -97,4 +100,4 @@ plan/                      历史设计笔记（背景资料，不代表当前�
 2. 画布编辑器已支持并行执行设置、外部插件、Summary 面板与运行中取消（Stop），与主窗口能力基本对齐。
 3. 版本文件必须包含三种可识别标记之一（`return "x.y.z"`、`{{ 'x.y.z' }}`、`{{ version }}`），否则写盘会明确失败而不是静默成功。
 4. 项目管理对话框里的模板编辑只在内容**确有改动**时写盘，也不会凭空创建空模板；但它以「打开对话框时读到的内容」为基准，编辑期间被外部工具改动同一文件时不会合并。
-5. 不校验「同一工作区被另一个 RepoForge 实例同时使用」：两个实例同时打开同一工作区时，后保存的一方会覆盖先保存的一方（与旧版单文件行为一致）。
+5. 单实例保护按 Windows 登录会话生效：第二实例只提示并退出，不会前置/激活已打开的窗口；不同登录会话（如 RDP）仍可各运行一个。
