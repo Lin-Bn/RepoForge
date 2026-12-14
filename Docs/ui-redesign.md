@@ -125,6 +125,7 @@
 - 图标+文字按钮统一用 `Controls/IconTextButton` + `IconTextButtonStyle` / `PrimaryIconTextButtonStyle`，窗口不再手拼图标 StackPanel。
 - 语义色、字号、卡片/警告卡/控制台、分隔条、标题栏按钮集中在 `Themes/Tokens.xaml` 与 `Themes/Controls.xaml`；视图只引用资源。
 - 仍有个别域特定颜色/样式留在视图，作为后续迁移项；新增控件必须先落到 Tokens/Controls，再在视图使用。
+- 守卫：`ThemeContractTests` 已禁止视图出现颜色字面量/`ControlTemplate`，并要求所有窗口使用 `AppWindowStyle`。
 
 ## 4. 代码落点
 
@@ -148,7 +149,7 @@
 - `MainViewModelScriptRunTests`：运行后 Toast、失败输出进入问题列表、问题清空。
 - `ReleaseWizardViewModelTests`(6)：预览不改文件/不调 git；Start 只做 Save/Commit/Tag；Push 必须确认；跳过 Push 不碰远端；无 Push 直达完成；非 Git/保存失败。
 - `ReleaseWizardWindowTests`(1)：窗口四步壳、预览首屏、Push 确认页与步骤指示器。
-- 现有用例全部保留并通过；总计 **546**。
+- 现有用例全部保留并通过；总计 **549**。
 
 ## 6. 本轮**没有**做（下一阶段）
 
@@ -163,4 +164,4 @@
 
 - 启动 `RepoForge.exe`，主窗口应呈现上述骨架：命令栏一行、设置抽屉默认收起、范围摘要可见、底部四个页签、选中工程详情卡。
 - 新建/切换工作区、筛选工程、运行脚本、清空问题、打开编辑器并关闭（有改动）逐项走查。
-- `dotnet test` 全绿（546）。
+- `dotnet test` 全绿（549）。

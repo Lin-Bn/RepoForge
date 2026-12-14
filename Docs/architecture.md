@@ -333,9 +333,9 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 
 ## 9. 测试策略
 
-现状：51 个测试文件、**546 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
+现状：52 个测试文件、**549 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
 
-用例数怎么来的：513 个 `[TestMethod]` 方法 + 34 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 4 个 `[DataTestMethod]`。因此 `(513 − 1) + 34 = 546`。
+用例数怎么来的：516 个 `[TestMethod]` 方法 + 34 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 4 个 `[DataTestMethod]`。因此 `(516 − 1) + 34 = 549`。
 
 分类概览：
 
@@ -364,6 +364,7 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 | Summary 投影 | `PipelineProjectorTests`(9)：主窗口/编辑器同序列结果一致、画布状态映射、Pending/Running 结算、Clear/共享集合 |
 | 主界面重设计 | `RedesignUiTests`(5)：命令栏/设置抽屉/四页签/范围摘要/固定状态栏；筛选只影响可见行；详情卡与紧凑摘要/明细展开；「下一步」空态→就绪态与底部面板默认折叠。`PipelineEditorDirtyTests`(3)：编辑器脏状态与载入复位 |
 | 全局主题 | `UnifiedThemeTests`(3)：所有窗口共享背景/字体/图标；对话框主操作使用 PrimaryButtonStyle；Pipeline 去掉系统 ToolBar；ComboBox/TextBox/CheckBox 使用统一模板 |
+| 控件契约 | `ThemeContractTests`(3)：视图禁止颜色字面量/ControlTemplate；公共控件键齐全；所有窗口使用 AppWindowStyle |
 | 版本页批量 | `VersionManagerViewModelTests`(7)：Save→Commit→Tag→Push 顺序、DoSave=false、非 git 仓库、提交中取消不再打 tag、异常不逃出 async void、确认取消不执行、无改动提交不谎报 |
 | 子进程兜底 | `ChildProcessRegistryTests`(3)：登记后 KillAll 终止、Untrack 后不被误杀、已退出进程安全忽略 |
 | 插件扩展 | `NodeConfigRegistryTests`(15)：内置判别符解析、幂等/冲突注册、插件自动登记配置类型、外部配置往返、未知/缺失 `$type` 报错 |
@@ -387,7 +388,7 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 
 - 窗口 XAML 不再定义 `ControlTemplate`，也不手拼“图标 + 文字”按钮；需要图标按钮时用 `controls:IconTextButton` + `IconTextButtonStyle` / `PrimaryIconTextButtonStyle`。
 - 新颜色/字号先加到 Tokens，新控件变体先加到 Controls；视图只引用 `{StaticResource ...}`。
-- 当前仍有个别域特定样式（节点配色、状态点、少量窗口内联色值）留在视图里，属于下一轮迁移项；迁移时按“先建 token/style，再替换引用”的方式做。
+- 当前视图 XAML 的颜色字面量与 `ControlTemplate` 已清零；剩余的局部 `Style` 只用于状态点、节点画布、列表行等域特定展示，不定义基础控件外观。`ThemeContractTests` 会阻止新增颜色字面量/模板。
 
 1. **STA 真渲染测试**。`PanelRenderDiagnosticTests` 在专用 STA 线程上真实 `new Window{...}.Show()` + `UpdateLayout()`（`RepoForge.Tests/PanelRenderDiagnosticTests.cs:21-36`），用 20 秒 `Join` 超时把"渲染期死循环"变成失败而不是挂住测试进程；并且断言渲染过程**不会改写**配置（如 `:74-76`），这正是数据驱动面板最容易出的问题。
 2. **反射元测试：参数 Key 必须对应配置属性**。属性面板靠 `Config.GetType().GetProperty(def.Key)` 反射读写（`ParameterItemViewModel.cs:148-154`），Key 拼错只会"静默失效"而不报错。所以每个节点类型都有一条守护测试：`MSBuildNodeTypeTests.cs:55-71`、`GitNodeTypeTests.cs:38-54`（覆盖全部 Git 类型）、`ScriptNodeTypeTests.cs:47-63`。新增节点类型时**必须补上这条**。
