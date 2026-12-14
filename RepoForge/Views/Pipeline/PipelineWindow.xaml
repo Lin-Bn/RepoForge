@@ -77,7 +77,7 @@
             <TextBlock Text="模式:" VerticalAlignment="Center" Margin="4,0,4,0" Foreground="#555"/>
             <ComboBox ItemsSource="{Binding Canvas.AvailableExecutionModes}"
                       SelectedItem="{Binding Canvas.ExecutionMode}"
-                      Width="140" VerticalAlignment="Center"
+                      Width="160" VerticalAlignment="Center"
                       ToolTip="每个拓扑层的执行模式（随模板保存）">
                 <ComboBox.ItemTemplate>
                     <DataTemplate>
@@ -168,7 +168,8 @@
 
             <!-- Splitter -->
             <GridSplitter Grid.Column="0" Grid.Row="1" Grid.ColumnSpan="3"
-                          Height="4" Background="#DDD" HorizontalAlignment="Stretch"
+                          Height="4" HorizontalAlignment="Stretch"
+                          Style="{StaticResource AppSplitterStyle}"
                           ResizeDirection="Rows"/>
 
             <!-- Bottom: Output log + Summary tree -->

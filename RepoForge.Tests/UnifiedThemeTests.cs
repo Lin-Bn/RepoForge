@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Controls.Primitives;
 using System.Windows.Shell;
 using RepoForge.Plugins;
 using RepoForge.ViewModels;
@@ -175,6 +176,10 @@ public class UnifiedThemeTests
                 var combo = Descendants(window).OfType<ComboBox>().First();
                 Assert.IsNotNull(combo.Template.FindName("PART_Popup", combo),
                     "所有 ComboBox 应使用统一圆角模板（而不是系统默认 3D 外观）。");
+                combo.IsDropDownOpen = true;
+                window.UpdateLayout();
+                Assert.IsTrue(((Popup)combo.Template.FindName("PART_Popup", combo)).IsOpen,
+                    "ComboBox 下拉必须能打开（自定义模板不能破坏 Popup 绑定）。");
 
                 Assert.IsTrue(Descendants(window).OfType<TextBox>().Any(b => b.IsVisible &&
                         b.Template?.FindName("PART_ContentHost", b) != null),
@@ -183,6 +188,10 @@ public class UnifiedThemeTests
                 Assert.IsTrue(Descendants(window).OfType<CheckBox>().Any(c => c.IsVisible &&
                         c.Template?.FindName("Box", c) != null),
                     "所有 CheckBox 应使用统一方框/蓝勾模板。");
+
+                Assert.AreSame((Style)window.FindResource("AppSplitterStyle"),
+                    Descendants(window).OfType<GridSplitter>().First().Style,
+                    "可拖动分隔条应使用 Fluent 细线样式，而不是系统灰色粗条。");
             }
             finally
             {

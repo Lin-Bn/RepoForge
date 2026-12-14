@@ -53,7 +53,7 @@
                     <ComboBox ItemsSource="{Binding Workspaces}"
                               SelectedItem="{Binding CurrentWorkspace}"
                               DisplayMemberPath="Name"
-                              Width="150" VerticalAlignment="Center"
+                              Width="230" VerticalAlignment="Center"
                               ToolTip="切换工作区（运行中不可切换）"/>
                     <Menu Background="Transparent" Padding="0" VerticalAlignment="Center">
                         <MenuItem Header="⋯" Padding="7,2" ToolTip="新建 / 重命名 / 打开目录 / 删除工作区">
@@ -131,7 +131,7 @@
             <WrapPanel VerticalAlignment="Center">
                 <TextBlock Text="构建模式" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="#555"/>
                 <ComboBox ItemsSource="{Binding AvailableExecutionModes}" SelectedItem="{Binding BuildExecutionMode}"
-                          Width="120" Margin="0,0,12,0" VerticalAlignment="Center"
+                          Width="140" Margin="0,0,12,0" VerticalAlignment="Center"
                           ToolTip="Sequential / Parallel / ParallelBounded">
                     <ComboBox.ItemTemplate>
                         <DataTemplate><TextBlock Text="{Binding Converter={StaticResource ExecModeConverter}}"/></DataTemplate>
@@ -139,24 +139,24 @@
                 </ComboBox>
                 <TextBlock Text="并发" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="#555"/>
                 <TextBox Text="{Binding BuildMaxParallelism, UpdateSourceTrigger=PropertyChanged}"
-                         Width="42" Margin="0,0,14,0" TextAlignment="Center" Padding="3,2"/>
+                         Width="52" Margin="0,0,14,0" TextAlignment="Center" Padding="3,2"/>
                 <TextBlock Text="Git 模式" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="#555"/>
                 <ComboBox ItemsSource="{Binding AvailableExecutionModes}" SelectedItem="{Binding GitExecutionMode}"
-                          Width="120" Margin="0,0,12,0" VerticalAlignment="Center">
+                          Width="140" Margin="0,0,12,0" VerticalAlignment="Center">
                     <ComboBox.ItemTemplate>
                         <DataTemplate><TextBlock Text="{Binding Converter={StaticResource ExecModeConverter}}"/></DataTemplate>
                     </ComboBox.ItemTemplate>
                 </ComboBox>
                 <TextBlock Text="Git 并发" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="#555"/>
                 <TextBox Text="{Binding GitMaxParallelism, UpdateSourceTrigger=PropertyChanged}"
-                         Width="42" Margin="0,0,14,0" TextAlignment="Center" Padding="3,2"/>
+                         Width="52" Margin="0,0,14,0" TextAlignment="Center" Padding="3,2"/>
                 <TextBlock Text="Git 超时(秒)" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="#555"/>
                 <TextBox Text="{Binding GitTimeoutSeconds, UpdateSourceTrigger=PropertyChanged}"
-                         Width="48" Margin="0,0,14,0" TextAlignment="Center" Padding="3,2"
+                         Width="64" Margin="0,0,14,0" TextAlignment="Center" Padding="3,2"
                          ToolTip="0 = 不超时"/>
                 <TextBlock Text="全局配置" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="#555"/>
                 <ComboBox ItemsSource="{Binding GlobalConfigurations}" SelectedItem="{Binding GlobalConfiguration}"
-                          Width="120" Margin="0,0,14,0" VerticalAlignment="Center"/>
+                          Width="140" Margin="0,0,14,0" VerticalAlignment="Center"/>
                 <CheckBox Content="运行前确认" IsChecked="{Binding ConfirmBeforeRun}"
                           VerticalAlignment="Center" ToolTip="打开后每次运行会先弹出确认表格"/>
             </WrapPanel>
@@ -546,7 +546,7 @@
             <!-- Splitter -->
             <GridSplitter Grid.Column="1"
                           HorizontalAlignment="Stretch"
-                          Background="#CCCCCC"/>
+                          Style="{StaticResource AppSplitterStyle}"/>
 
             <!-- Right: Summary + Output -->
             <Grid Grid.Column="2">
@@ -604,7 +604,7 @@
                             <TextBlock Text="配置" VerticalAlignment="Center" Foreground="#555555" Margin="0,0,4,0"/>
                             <ComboBox ItemsSource="{Binding AvailableConfigurations}"
                                       SelectedItem="{Binding SelectedConfiguration}"
-                                      Width="160" FontSize="11" Padding="3,1"/>
+                                      Width="180" FontSize="11" Padding="3,1"/>
                             <TextBlock Text="{Binding Scripts.Count, StringFormat=脚本 {0} 个}"
                                        VerticalAlignment="Center" Foreground="#555555" Margin="14,0,0,0"/>
                             <TextBlock Text="{Binding DependencyNames.Count, StringFormat=依赖 {0} 个}"
@@ -667,7 +667,7 @@
                           VerticalAlignment="Stretch"
                           Height="5"
                           ResizeDirection="Rows"
-                          Background="#CCCCCC"/>
+                          Style="{StaticResource AppSplitterStyle}"/>
 
             <!-- 底部面板开关：默认折叠，失败时自动展开 -->
             <Border Grid.Row="3" Background="{StaticResource SurfaceBrush}"
@@ -964,7 +964,8 @@
                                 </DockPanel>
 
                                 <GridSplitter Grid.Column="1" HorizontalAlignment="Center"
-                                              VerticalAlignment="Stretch" Width="5" Background="#CCCCCC"/>
+                                              VerticalAlignment="Stretch" Width="5"
+                                              Style="{StaticResource AppSplitterStyle}"/>
 
                                 <!-- Detail panel -->
                                 <DockPanel Grid.Column="2" Background="#FAFAFA">

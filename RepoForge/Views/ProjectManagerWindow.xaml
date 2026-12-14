@@ -136,7 +136,7 @@
             <!-- Splitter -->
             <GridSplitter Grid.Column="1"
                           HorizontalAlignment="Stretch"
-                          Background="#CCCCCC"/>
+                          Style="{StaticResource AppSplitterStyle}"/>
 
             <!-- Right: tab panel -->
             <TabControl Grid.Column="2">
@@ -181,7 +181,7 @@
                                         <TextBox Text="{Binding Name, Mode=OneWay}"
                                                  IsReadOnly="True"
                                                  Background="#F5F5F5"
-                                                 Height="26" VerticalContentAlignment="Center"
+                                                 Height="30" VerticalContentAlignment="Center"
                                                  Margin="0,0,0,10"/>
 
                                         <TextBlock FontWeight="SemiBold" Margin="0,0,0,3">
@@ -199,7 +199,7 @@
                                         <TextBox Text="{Binding FilePath, Mode=OneWay}"
                                                  IsReadOnly="True"
                                                  Background="#F5F5F5"
-                                                 Height="26" VerticalContentAlignment="Center"
+                                                 Height="30" VerticalContentAlignment="Center"
                                                  ToolTip="{Binding FilePath}"
                                                  Margin="0,0,0,10"/>
 
@@ -353,7 +353,7 @@
                                     <!-- Splitter -->
                                     <GridSplitter Grid.Column="1"
                                                   HorizontalAlignment="Stretch"
-                                                  Background="#CCCCCC"/>
+                                                  Style="{StaticResource AppSplitterStyle}"/>
 
                                     <!-- Right: script editor -->
                                     <ContentControl Grid.Column="2" Content="{Binding SelectedScript}">
@@ -364,7 +364,7 @@
 
                                                         <TextBlock Text="Name:" FontWeight="SemiBold" Margin="0,0,0,3"/>
                                                         <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
-                                                                 Height="26" VerticalContentAlignment="Center"
+                                                                 Height="30" VerticalContentAlignment="Center"
                                                                  Margin="0,0,0,10"/>
 
                                                         <TextBlock Text="Script File:" FontWeight="SemiBold" Margin="0,0,0,3"/>
@@ -374,7 +374,7 @@
                                                                 <ColumnDefinition Width="Auto"/>
                                                             </Grid.ColumnDefinitions>
                                                             <TextBox Text="{Binding ScriptPath, UpdateSourceTrigger=PropertyChanged}"
-                                                                     Height="26" VerticalContentAlignment="Center"
+                                                                     Height="30" VerticalContentAlignment="Center"
                                                                      ToolTip="Path to the script file (.ps1, .bat, .cmd)"/>
                                                             <Button Grid.Column="1"
                                                                     Content="Browse…"
@@ -478,7 +478,7 @@
                                                 <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
                                             <TextBox Text="{Binding TemplateFilePath, UpdateSourceTrigger=PropertyChanged}"
-                                                     FontFamily="Consolas" Height="26" VerticalContentAlignment="Center"/>
+                                                     FontFamily="Consolas" Height="30" VerticalContentAlignment="Center"/>
                                             <Button Grid.Column="1" Content="Browse…"
                                                     Width="72" Height="26" Margin="6,0,0,0"
                                                     Command="{Binding BrowseTemplateFileCommand}"/>
@@ -521,7 +521,7 @@
                                                 <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
                                             <TextBox Text="{Binding TemplateOutputFile, UpdateSourceTrigger=PropertyChanged}"
-                                                     FontFamily="Consolas" Height="26" VerticalContentAlignment="Center"/>
+                                                     FontFamily="Consolas" Height="30" VerticalContentAlignment="Center"/>
                                             <Button Grid.Column="1" Content="Browse…"
                                                     Width="72" Height="26" Margin="6,0,0,0"
                                                     Command="{Binding BrowseTemplateOutputCommand}"/>

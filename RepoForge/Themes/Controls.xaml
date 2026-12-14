@@ -95,6 +95,42 @@
         <Setter Property="Padding" Value="16,12"/>
     </Style>
 
+    <!-- 可拖动分隔条：透明命中区 + 1px 细线，悬停变蓝，去掉系统灰色粗条 -->
+    <Style x:Key="AppSplitterStyle" TargetType="GridSplitter">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="GridSplitter">
+                    <Border Background="Transparent">
+                        <Border x:Name="Line" Width="1" Height="Auto"
+                                HorizontalAlignment="Center" VerticalAlignment="Stretch"
+                                Background="{StaticResource BorderBrush}"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="ResizeDirection" Value="Rows">
+                            <Setter TargetName="Line" Property="Width" Value="Auto"/>
+                            <Setter TargetName="Line" Property="Height" Value="1"/>
+                            <Setter TargetName="Line" Property="HorizontalAlignment" Value="Stretch"/>
+                            <Setter TargetName="Line" Property="VerticalAlignment" Value="Center"/>
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Line" Property="Background" Value="{StaticResource AccentBrush}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="ResizeDirection" Value="Columns">
+                <Setter Property="Cursor" Value="SizeWE"/>
+            </Trigger>
+            <Trigger Property="ResizeDirection" Value="Rows">
+                <Setter Property="Cursor" Value="SizeNS"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
     <Style x:Key="TitleBarButtonStyle" TargetType="Button">
         <Setter Property="Width" Value="38"/>
         <Setter Property="Height" Value="28"/>
