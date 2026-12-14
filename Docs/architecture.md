@@ -335,9 +335,9 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 
 ## 9. 测试策略
 
-现状：67 个测试文件、**657 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
+现状：75 个测试文件、**747 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
 
-用例数怎么来的：624 个 `[TestMethod]` 方法 + 34 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 4 个 `[DataTestMethod]`。因此 `(624 − 1) + 34 = 657`。
+用例数怎么来的：714 个 `[TestMethod]` 方法 + 34 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 4 个 `[DataTestMethod]`。因此 `(714 − 1) + 34 = 747`。
 
 分类概览：
 
@@ -347,13 +347,13 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 | 构建规划 | `BuildPlannerTests`(8)：GitOnly 排除、仅脚本、构建+脚本、依赖波次、同名大小写、环异常、空选择 |
 | 运行生命周期 | `RunCoordinatorTests`(10)：成功/失败/取消、异常清理、重复 Cancel、Dispose、连续运行、MainViewModel 取消历史 |
 | 节点类型行为 | `GitNodeTypeTests`(38)、`VersionNodeTypeTests`(25)、`ScriptNodeTypeTests`(19)、`MSBuildNodeTypeTests`(16)、`GitBranchOptionsTests`(17)、`MSBuildParameterWiringTests`(9)、`DynamicParameterOptionsTests`(9) |
-| 画布与属性面板 | `PipelineCanvasViewModelTests`(26)（含节点颜色元数据绑定）、`ParameterPanelTests`(8)、`PanelRenderDiagnosticTests`(5)、`PanelSelectionTests`(3) |
+| 画布与属性面板 | `PipelineCanvasViewModelTests`(26)（含节点颜色元数据绑定）、`ParameterPanelTests`(8)、`PanelRenderDiagnosticTests`(7)、`PanelSelectionTests`(3) |
 | 契约 / 序列化 / 升级 | `PipelineNodeConfigTests`(12)、`LegacyNodeUpgraderTests`(11)、`NodeCreationContextTests`(7)、`NodeTypeCatalogTests`(6) |
-| 版本链与持久化 | `VersionServiceTests`(15)、`RobustnessTests`(12) |
-| 工作区 | `WorkspaceServiceTests`(12)：迁移、唯一目录名、重命名/删除约束、上次使用记忆、切换隔离、运行中拒绝切换 |
-| 模板运行 | `PipelineTemplateRunTests`(8)：执行设置往返、旧模板回退、主窗口运行模板端到端、成环拒绝、未知类型跳过、部分运行（含未选中时提示）、编辑器取消 |
+| 版本链与持久化 | `VersionServiceTests`(17)、`RobustnessTests`(13) |
+| 工作区 | `WorkspaceServiceTests`(15)：迁移、唯一目录名、重命名/删除约束、上次使用记忆、切换隔离、运行中拒绝切换 |
+| 模板运行 | `PipelineTemplateRunTests`(9)：执行设置往返、旧模板回退、主窗口运行模板端到端、成环拒绝、未知类型跳过、部分运行（含未选中时提示）、编辑器取消 |
 | 序列化兼容 | `SerializationCompatibilityTests`(6)：枚举字符串化、旧数字读入、数字模板保存升级、settings 兼容、执行设置往返、Git 超时默认值 |
-| 窗口级 UI | `WindowUiTests`(7)：真实窗口 + 临时数据根；工作区下拉绑定/标题、迁移落点、工作区按钮命令绑定、编辑器运行按钮绑定、旧数字模板载入并可保存、外部插件配置类型载入、Git 超时输入框绑定 |
+| 窗口级 UI | `WindowUiTests`(8)：真实窗口 + 临时数据根；工作区下拉绑定/标题、迁移落点、工作区按钮命令绑定、编辑器运行按钮绑定、旧数字模板载入并可保存、外部插件配置类型载入、Git 超时输入框绑定 |
 | 异步选项 | `AsyncOptionsTests`(7)：占位替换、过期结果丢弃、null 回退静态项、占位不清用户值、分组透传；`GitOptionsWindowTests`(1)：真实窗口 + 真实仓库，选中 Git 节点不阻塞且下拉异步填充 |
 | 运行历史 | `RunHistoryServiceTests`(10)：内存即时可见、Flush 落盘、200 条截断、并发 Append、防抖写盘、Flush 后重启循环、写失败重试、并发 Flush 与内存一致 |
 | Git 超时设置 | `GitTimeoutSettingTests`(2)：默认 0（不超时）、夹紧到 0..3600、按工作区持久化并在启动时恢复 |
@@ -362,7 +362,7 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 | 主界面编排 | `MainViewModelScriptRunTests`(3)：临时工作区 + 只跑脚本的项目，验证确认框脚本列、脚本真实执行/失败回写、运行历史按工作区落盘、同名工程不崩溃 |
 | 持久化回归 | `PersistenceRegressionTests`(6)：同仓库多工程模板编辑不被跳过、无改动不写 profile、新增脚本默认空路径、勾选/单工程配置跨重启保留、空闲退出等待、新增工程/仓库唯一命名 |
 | 旧数据迁移 | `DuplicateNameMigrationTests`(12)：重名后缀、大小写、后缀冲突、同目录/最长前缀选择、未知依赖/自依赖、幂等、备份、开关关闭、MainViewModel 集成 |
-| 服务与模型覆盖 | `CoverageServicesTests`(36)：ConfigurationReader、TemplateProfile、VersionService 渲染/保存、RunHistory/ProjectDetail/ScriptEntry VM、Workspace/NodeCreationContext/ProjectItem/OutputLine |
+| 服务与模型覆盖 | `CoverageServicesTests`(38)：ConfigurationReader、TemplateProfile、VersionService 渲染/保存、RunHistory/ProjectDetail/ScriptEntry VM、Workspace/NodeCreationContext/ProjectItem/OutputLine |
 | 执行内核覆盖 | `CoveragePipelineTests`(24)：并行上限/阶段串行/Summary 顺序、拓扑/序列化、旧模板升级、配置注册表、目录/插件卸载、节点克隆 |
 | UI 覆盖 | `CoverageUiTests`(15)：命令 CanExecute/启用态、工作区切换、批量勾选落盘、输出染色、编辑器渲染/快捷键、工程管理器与历史窗口 |
 | Summary 投影 | `PipelineProjectorTests`(9)：主窗口/编辑器同序列结果一致、画布状态映射、Pending/Running 结算、Clear/共享集合 |
@@ -380,13 +380,20 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 | 内联详情 | `ProjectInspectorTests`(8)：空态、配置/三态构建方式/脚本勾选回写、依赖渲染、GitOnly |
 | 命令面板 | `CommandPaletteTests`(14)：过滤、排序、上下选择、Enter 执行、禁用命令、窗口渲染 |
 | 任务栏进度 | `TaskbarProgressServiceTests`(14)：Attach/复用/Detach、运行/错误/完成状态、跨线程 |
-| 主窗口集成 | `MainWindowIntegrationTests`(4)：Inspector 开关、任务栏随运行状态、命令目录手势、工作区名称显示 |
+| 主窗口集成 | `MainWindowIntegrationTests`(8)：Inspector 开关、任务栏运行/成功/失败/取消/连续运行、命令目录手势、工作区名称显示 |
+| 内联完整编辑 | `ProjectInspectorEditorTests`(18)：依赖增删/循环、脚本/参数、模板脏/保存/取消、脏切换保护 |
+| 运行历史管理 | `RunHistoryManagementTests`(15)：Clear/Export/搜索/筛选/窗口控件 |
+| 系统通知 | `RunNotificationServiceTests`(15)：成功/失败/取消文案、关闭/前台不弹、设置持久化 |
+| 主窗口可访问性 | `MainWindowAccessibilityTests`(8)：命名扫描、Tab 顺序、焦点进入/返回 |
+| 其他窗口可访问性 | `AccessibilityTests`(9)：10 窗口命名/焦点/空态 |
+| 主题 | `ThemeModeTests`(15)：三字典一致、运行时切换、对比度、持久化 |
+| Golden 视觉 | `GoldenImageTests`(5)：Light/Dark 主窗口、Inspector、RunHistory、CommandPalette 基线 |
 | 版本页批量 | `VersionManagerViewModelTests`(7)：Save→Commit→Tag→Push 顺序、DoSave=false、非 git 仓库、提交中取消不再打 tag、异常不逃出 async void、确认取消不执行、无改动提交不谎报 |
 | 子进程兜底 | `ChildProcessRegistryTests`(3)：登记后 KillAll 终止、Untrack 后不被误杀、已退出进程安全忽略 |
-| 插件扩展 | `NodeConfigRegistryTests`(15)：内置判别符解析、幂等/冲突注册、插件自动登记配置类型、外部配置往返、未知/缺失 `$type` 报错 |
+| 插件扩展 | `NodeConfigRegistryTests`(16)：内置判别符解析、幂等/冲突注册、插件自动登记配置类型、外部配置往返、未知/缺失 `$type` 报错 |
 | 组合根 | `PluginHostTests`(2)：共享宿主单例与内置类型齐全、主窗口与编辑器引用同一份类型目录 |
 | 插件宿主 | `PluginHostingTests`(6) |
-| 回归审计 | `AuditRound2Tests`(29)、`AuditFixTests`(14)、`AsyncRelayCommandTests`(6) |
+| 回归审计 | `AuditRound2Tests`(28)、`AuditFixTests`(14)、`AsyncRelayCommandTests`(6) |
 
 四个值得注意的做法：
 

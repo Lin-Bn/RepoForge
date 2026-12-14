@@ -1,6 +1,6 @@
 # 已知缺陷清单
 
-基线：**2026-12-14**，`develop` 分支，提交 `eb152b1`（测试总数 657）。
+基线：**2026-12-14**，`develop` 分支，提交 `11dd479`（测试总数 747）。
 
 文中位置写成 `文件:行号`，代码改动后会漂移，请以符号名称为准。
 
@@ -70,12 +70,18 @@
 | S4 | Build/Template/Git 三条路径重复 CTS/状态/计时/清理 | `Services/RunCoordinator.cs` 统一生命周期；MainViewModel 使用 `_runCoordinator.RunAsync`，删除 `_cts`/状态字段/计时方法 | `MainViewModel` 约 1851 行；Template 现在也有每秒状态计时；取消/异常仍保证清理 |
 | S5 | 外部插件依赖 DLL 放子目录时无法解析 | 新增 `Plugins/PluginLoadContext.cs`，插件主 DLL 仍只扫顶层，依赖在插件目录及子目录确定性探测；宿主/框架共享、路径穿越防护 | 带依赖的外部插件可加载；同依赖多版本仍只留一个（文档化限制） |
 | S6 | 第二实例只提示，不激活已有窗口 | 命名管道 server/client；第二实例先 `TryActivate`，成功静默退出，失败才提示；第一实例恢复/前置窗口 | 最小化恢复 + 抢前台；管道未就绪/旧版本回退提示 |
-| S7 | 编辑工程必须打开模态工程管理器 | 新增 `Views/ProjectInspectorView`，主窗口「详情」右侧内联显示配置、三态构建方式、脚本勾选与依赖；完整模板编辑仍走工程管理器 | 常用编辑不阻塞主窗口；关闭按钮/详情开关收起 |
+| S7 | 编辑工程必须打开模态工程管理器 | 新增 `Views/ProjectInspectorEditorView` + `ProjectInspectorViewModel`，主窗口「详情」右侧内联支持依赖增删、脚本增删/路径/参数、模板编辑、Save/Cancel/脏保护 | 常用编辑不阻塞主窗口；切工程/关窗/工作区切换有未保存确认；模态工程管理器保留为高级入口 |
 | S8 | 命令与快捷键不可发现 | 新增 `CommandPaletteWindow` / `CommandPaletteViewModel` / `ShortcutHelpWindow`；Ctrl+K 命令面板、F1 快捷键帮助，复用现有 ICommand | 搜索/上下/Enter/Esc；不可执行命令置灰但不隐藏 |
-| S9 | 运行状态只在窗口内可见 | `TaskbarProgressService` 接入 MainWindow；`IsOperationRunning` 驱动 Indeterminate/None | 最小化时任务栏仍可见运行状态；不改变 RunCoordinator 语义 |
+| S9 | 运行状态只在窗口内可见 | `TaskbarProgressService` 接入 MainWindow；运行中 Indeterminate，RunFinished 成功 Normal/失败 Error/取消 None，2s 复位 | 最小化时任务栏仍可见运行状态；连续运行不残留；不改变 RunCoordinator 语义 |
 | S10 | 工作区下拉显示 `RepoForge.Services.WorkspaceInfo` 类型名 | 自定义 ComboBox 模板下 `DisplayMemberPath` 没有生成选择框模板，改为显式 `ItemTemplate` 绑定 `Name` | 工作区显示名称；主窗口集成测试锁定不出现类型名 |
+| S11 | 运行历史只能看，不能管理 | `RunHistoryService.Clear/Export`；VM 搜索/状态筛选/Clear/Export；窗口搜索框/筛选/按钮/无匹配空态 | 清空确认、导出 JSON/CSV、过滤后导出所见即所得 |
+| S12 | 运行结束只有运行中任务栏，无成功/失败结果 | `MainViewModel.RunFinished/LastRunResult`；MainWindow 成功/失败/取消三态 + 2s 复位，连续运行令牌防旧回调 | 成功 Normal、失败 Error、取消 None；8 个主窗口集成测试 |
+| S13 | 无系统通知 | `RunNotificationService` + WinForms NotifyIcon sink，默认关闭；`NotifyOnRunComplete` 按工作区持久化；仅窗口非活动/最小化通知 | 设置抽屉开关；成功/失败/取消文案；托盘资源退出释放 |
+| S14 | 无深色/高对比度主题 | `Tokens.Light/Dark/HighContrast` 同键字典 + `ThemeService` 运行时切换；`AppSettings.ThemeMode`；关键对比度 ≥4.5:1 | 不重启切换、已有/新窗口生效；设置抽屉主题下拉 |
+| S15 | 无系统化可访问性 | 10 个非主窗口 + MainWindow/命令面板/帮助/Inspector 补 AutomationProperties、TabNavigation、FocusVisualStyle；主窗口 96 Name/81 Id | 扫描无未命名交互控件；焦点进入 Inspector/对话框并可返回 |
+| S16 | 无 golden 视觉回归 | 5 张基线（MainWindow Light/Dark、Inspector、RunHistory、CommandPalette），0.5% 像素差阈值 + 单像素上限；`REPOFORGE_UPDATE_GOLDEN` 更新 | 固定 96 DPI/数据/字体渲染；基线随仓库评审 |
 
-回归：`PipelineEmptyCanvasTests`(3)、`SingleInstanceGuardTests`(7)、`BuildPlannerTests`(8)、`RunCoordinatorTests`(10)、`PluginLoadContextTests`(10)、`SingleInstanceActivationTests`(8)、`ProjectInspectorTests`(8)、`CommandPaletteTests`(14)、`TaskbarProgressServiceTests`(14)、`MainWindowIntegrationTests`(3)，以及更新后的 `BuildWavesTests` / `RobustnessTests` / `CoverageUiTests`。
+回归：`PipelineEmptyCanvasTests`(3)、`SingleInstanceGuardTests`(7)、`BuildPlannerTests`(8)、`RunCoordinatorTests`(10)、`PluginLoadContextTests`(10)、`SingleInstanceActivationTests`(8)、`ProjectInspectorTests`(8)、`CommandPaletteTests`(14)、`TaskbarProgressServiceTests`(14)、`MainWindowIntegrationTests`(8)、`ProjectInspectorEditorTests`(18)、`RunHistoryManagementTests`(15)、`RunNotificationServiceTests`(15)、`ThemeModeTests`(15)、`MainWindowAccessibilityTests`(8)、`AccessibilityTests`(9)、`GoldenImageTests`(5)，以及更新后的 `BuildWavesTests` / `RobustnessTests` / `CoverageUiTests`。
 
 ---
 
@@ -147,11 +153,10 @@
 
 ## 验证状态
 
-- **基线**：`develop` 分支，提交 `eb152b1`（2026-12-14）。
-- **构建与测试**：本清单编写后由主代理运行确认：`dotnet build` 0 警告 0 错误，`dotnet test` **657 通过 / 0 失败**（2026-12-14）。静态统计与之吻合（67 个测试文件，624 个 `[TestMethod]` + 34 个 `[DataRow]`，其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`，故用例数 = (624 − 1) + 34 = 657）。
+- **基线**：`develop` 分支，提交 `11dd479`（2026-12-14；后续文档提交以 HEAD 为准）。
+- **构建与测试**：本清单编写后由主代理运行确认：`dotnet build` 0 警告 0 错误，`dotnet test` **747 通过 / 0 失败**（2026-12-14）。静态统计与之吻合（75 个测试文件，714 个 `[TestMethod]` + 34 个 `[DataRow]`，其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`，故用例数 = (714 − 1) + 34 = 747）。
 - **核实方式**：P0/P1/P2 与两节设计隐患的每一条都通过阅读上述 `文件:行号` 处的源码确认；没有一条来自运行期观察或日志。P2-9/P2-10/P2-11 已在本轮修复并补回归。
 - **明确标注「待复核」的项**：
   1. 外部插件的自定义 `NodeConfig` 子类在反序列化时的具体异常类型与消息（D1）。
-  2. 外部插件依赖 DLL 放在子目录时，`AssemblyLoadContext` 的解析行为（未实现 `Resolving`，实际表现未测）。
-  3. `Version` 系列节点类型是否也有"参数 Key ↔ 配置属性"的反射元测试（只在 MSBuild / Git / Script 三处确认到）。
+  2. `Version` 系列节点类型是否也有"参数 Key ↔ 配置属性"的反射元测试（只在 MSBuild / Git / Script 三处确认到）。
 - **未列入本清单但可留意**：`PipelineExecutor` 会在任何节点执行前预建 Summary 树并调用 `OnNodeBegin`（`PipelineExecutor.cs:31-43`），因此编辑器里"运行一开始所有节点都显示执行中"。这是设计选择而非缺陷，但会影响用户对进度的判断。

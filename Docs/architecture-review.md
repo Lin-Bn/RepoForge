@@ -3,7 +3,7 @@
 > 范围：`develop` @ `33b6b0d`，137 个 C# 文件（约 23k 行）、12 个 XAML（约 2.7k 行）、42 个测试文件 / 439 用例。
 > 方式：独立只读评审 + 结构度量；结论按「先修什么」排序，而不是罗列所有可改点。
 
-> **2026-12-14 后续进展**：`BuildPlanner` 已从 `MainViewModel` 抽出（`Services/BuildPlanner.cs`），`RunCoordinator` 统一了 Build/Template/Git 生命周期（`Services/RunCoordinator.cs`），`MainViewModel` 约 1851 行；编辑器生产路径默认空画布；单实例保护已含窗口激活；外部插件依赖可由 `PluginLoadContext` 解析；主窗口已加内联 Inspector、命令面板与任务栏进度。本文下方的 1796 行、示例节点行为等度量保留为当时评审快照。
+> **2026-12-14 后续进展**：`BuildPlanner` 已从 `MainViewModel` 抽出（`Services/BuildPlanner.cs`），`RunCoordinator` 统一了 Build/Template/Git 生命周期（`Services/RunCoordinator.cs`），`MainViewModel` 约 1851 行；编辑器生产路径默认空画布；单实例保护已含窗口激活；外部插件依赖可由 `PluginLoadContext` 解析；主窗口已加内联完整 Inspector、命令面板、任务栏结果/系统通知、深色/高对比主题、可访问性与 golden 回归。本文下方的 1796 行、示例节点行为等度量保留为当时评审快照。
 
 ## 1. 总体判断
 
