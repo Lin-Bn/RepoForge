@@ -3,7 +3,7 @@
 > 范围：`develop` @ `33b6b0d`，137 个 C# 文件（约 23k 行）、12 个 XAML（约 2.7k 行）、42 个测试文件 / 439 用例。
 > 方式：独立只读评审 + 结构度量；结论按「先修什么」排序，而不是罗列所有可改点。
 
-> **2026-12-14 后续进展**：`BuildPlanner` 已从 `MainViewModel` 抽出（`Services/BuildPlanner.cs`），`MainViewModel` 约 1906 行；编辑器生产路径默认空画布（示例节点仅测试 opt-in）；已加单实例保护。本文下方的 1796 行、示例节点行为等度量保留为当时评审快照。
+> **2026-12-14 后续进展**：`BuildPlanner` 已从 `MainViewModel` 抽出（`Services/BuildPlanner.cs`），`RunCoordinator` 统一了 Build/Template/Git 生命周期（`Services/RunCoordinator.cs`），`MainViewModel` 约 1851 行；编辑器生产路径默认空画布；单实例保护已含窗口激活；外部插件依赖可由 `PluginLoadContext` 解析。本文下方的 1796 行、示例节点行为等度量保留为当时评审快照。
 
 ## 1. 总体判断
 
@@ -71,7 +71,7 @@
 ## 5. 后续路线（建议顺序）
 
 1. ~~**`PipelineRunProjector`**（H2）~~ ✅ 已完成：新增 209 行投影器，两宿主各删约 100 行；`PipelineProjectorTests` 锁定同序列结果一致与画布状态映射。
-2. **`RunCoordinator`**（H1）第一步（Git）✅ 已完成；下一步只在需要改 Build 运行语义时再搬 Build，保留 `WaitForIdle`/`ChildProcessRegistry.KillAll` 的退出语义。
+2. ~~**`RunCoordinator`**（H1）~~ ✅ 已完成：Build/Template/Git 共用 CTS、状态条、计时器与清理；`WaitForIdle`/`ChildProcessRegistry.KillAll` 退出语义保持不变。
 3. **资源层剩余部分**（H3）：状态色/`StatusDot`/窗口图标集中到 `Themes/`。
 4. **`BuildPlanner`**（H1）：`BuildWaves`/`ScriptProjectsFor`/`ApplyBuildStatus` 移到服务层，宿主只做 I/O 与状态绑定。
 

@@ -1,6 +1,6 @@
 # 已知缺陷清单
 
-基线：**2026-12-14**，`develop` 分支，提交 `f0c86b1`（测试总数 589）。
+基线：**2026-12-14**，`develop` 分支，提交 `be60e82`（测试总数 617）。
 
 文中位置写成 `文件:行号`，代码改动后会漂移，请以符号名称为准。
 
@@ -66,9 +66,12 @@
 | --- | --- | --- | --- |
 | S1 | 真实用户打开编辑器会看到 3 个示例节点 | `PipelineWindowViewModel` 的 `addDemoNodes` 默认改为 `false`；测试显式 opt-in；`PipelineWindow.xaml` 增加不拦截命中的空态引导 | 生产打开是空画布，空态提示从左侧工具箱拖入或右键添加；示例节点只用于测试 |
 | S2 | 两个实例同时写同一工作区，后保存覆盖 | 新增 `Services/SingleInstanceGuard.cs`；`App` 启动先占 `Local\RepoForge.SingleInstance`，第二实例用 Fluent 对话框提示后 `Shutdown(0)`；`App.xaml` 移除 `StartupUri`，持锁后手动创建主窗口 | 同一 Windows 登录会话只允许一个实例；不同会话（RDP）可各一个；第二实例不会闪主窗口，但也不会前置已有窗口 |
-| S3 | `MainViewModel` 内重复构建规划，难以单测 | 新增 `Services/BuildPlanner.cs`（`BuildPlan`/`Create`/`SelectForBuild`/`ScriptsOnlyFor`/`ScriptProjectsFor`/`OrderForBuild`/`BuildWaves`/`ApplyBuildStatus`）；`BuildAsync` 只保留确认、建节点、执行、收尾 | 纯规划可独立测试；`MainViewModel` 约 1906 行，执行语义/确认文本/wave 名称保持不变 |
+| S3 | `MainViewModel` 内重复构建规划，难以单测 | 新增 `Services/BuildPlanner.cs`（`BuildPlan`/`Create`/`SelectForBuild`/`ScriptsOnlyFor`/`ScriptProjectsFor`/`OrderForBuild`/`BuildWaves`/`ApplyBuildStatus`）；`BuildAsync` 只保留确认、建节点、执行、收尾 | 纯规划可独立测试；`MainViewModel` 约 1851 行（S4 后），执行语义/确认文本/wave 名称保持不变 |
+| S4 | Build/Template/Git 三条路径重复 CTS/状态/计时/清理 | `Services/RunCoordinator.cs` 统一生命周期；MainViewModel 使用 `_runCoordinator.RunAsync`，删除 `_cts`/状态字段/计时方法 | `MainViewModel` 约 1851 行；Template 现在也有每秒状态计时；取消/异常仍保证清理 |
+| S5 | 外部插件依赖 DLL 放子目录时无法解析 | 新增 `Plugins/PluginLoadContext.cs`，插件主 DLL 仍只扫顶层，依赖在插件目录及子目录确定性探测；宿主/框架共享、路径穿越防护 | 带依赖的外部插件可加载；同依赖多版本仍只留一个（文档化限制） |
+| S6 | 第二实例只提示，不激活已有窗口 | 命名管道 server/client；第二实例先 `TryActivate`，成功静默退出，失败才提示；第一实例恢复/前置窗口 | 最小化恢复 + 抢前台；管道未就绪/旧版本回退提示 |
 
-回归：`PipelineEmptyCanvasTests`(3)、`SingleInstanceGuardTests`(7)、`BuildPlannerTests`(8)、更新后的 `BuildWavesTests` / `RobustnessTests` / `CoverageUiTests`。
+回归：`PipelineEmptyCanvasTests`(3)、`SingleInstanceGuardTests`(7)、`BuildPlannerTests`(8)、`RunCoordinatorTests`(10)、`PluginLoadContextTests`(10)、`SingleInstanceActivationTests`(8)，以及更新后的 `BuildWavesTests` / `RobustnessTests` / `CoverageUiTests`。
 
 ---
 
@@ -140,8 +143,8 @@
 
 ## 验证状态
 
-- **基线**：`develop` 分支，提交 `f0c86b1`（2026-12-14）。
-- **构建与测试**：本清单编写后由主代理运行确认：`dotnet build` 0 警告 0 错误，`dotnet test` **589 通过 / 0 失败**（2026-12-14）。静态统计与之吻合（60 个测试文件，556 个 `[TestMethod]` + 34 个 `[DataRow]`，其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`，故用例数 = (556 − 1) + 34 = 589）。
+- **基线**：`develop` 分支，提交 `be60e82`（2026-12-14）。
+- **构建与测试**：本清单编写后由主代理运行确认：`dotnet build` 0 警告 0 错误，`dotnet test` **617 通过 / 0 失败**（2026-12-14）。静态统计与之吻合（63 个测试文件，584 个 `[TestMethod]` + 34 个 `[DataRow]`，其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`，故用例数 = (584 − 1) + 34 = 617）。
 - **核实方式**：P0/P1/P2 与两节设计隐患的每一条都通过阅读上述 `文件:行号` 处的源码确认；没有一条来自运行期观察或日志。P2-9/P2-10/P2-11 已在本轮修复并补回归。
 - **明确标注「待复核」的项**：
   1. 外部插件的自定义 `NodeConfig` 子类在反序列化时的具体异常类型与消息（D1）。
