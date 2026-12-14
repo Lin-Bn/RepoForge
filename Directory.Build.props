@@ -14,9 +14,9 @@
     Deterministic 让相同的源码/输入产生字节相同的程序集，便于比对与复现构建。
   -->
   <PropertyGroup>
-    <Version>1.0.0</Version>
-    <AssemblyVersion>1.0.0.0</AssemblyVersion>
-    <FileVersion>1.0.0.0</FileVersion>
+    <Version>1.0.1</Version>
+    <AssemblyVersion>1.0.1.0</AssemblyVersion>
+    <FileVersion>1.0.1.0</FileVersion>
     <Company>Jelly Jelly</Company>
     <Authors>Lin</Authors>
     <Copyright>Copyright © Jelly Jelly 2025</Copyright>

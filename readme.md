@@ -2,8 +2,8 @@
 
 RepoForge 是一个 Windows 桌面工具（.NET 10 / WPF），把「多个工程批量编译 + Git 同步 + 版本号写入 + 构建后脚本」编排成一条可重复执行的流水线。
 
-`net10.0-windows` · WPF · MSTest ｜ 版本 1.0.0（Directory.Build.props）
-现状：构建 0 警告、749 个测试通过（2026-12-14，develop 分支）
+`net10.0-windows` · WPF · MSTest ｜ 版本 1.0.1（Directory.Build.props）
+现状：构建 0 警告、751 个测试通过（2026-12-14，develop 分支）
 
 > 定位：个人 / 小团队自用的 Windows 桌面工具；发布流程、产物校验与已知限制见 `Docs/release.md`、`Docs/known-issues.md`。
 
@@ -38,12 +38,12 @@ dotnet test  RepoForge.slnx
 ```powershell
 dotnet build RepoForge.slnx -c Release -warnaserror
 dotnet test  RepoForge.slnx -c Release
-pwsh scripts/verify-version.ps1 -Tag v1.0.0 -AssemblyPath RepoForge\bin\Release\net10.0-windows\RepoForge.dll
+pwsh scripts/verify-version.ps1 -Tag v1.0.1 -AssemblyPath RepoForge\bin\Release\net10.0-windows\RepoForge.dll
 ```
 
 完整的发布前检查、打包、可选签名、SHA256、上传与回滚步骤见 [`Docs/release.md`](Docs/release.md)；版本摘要见 [`CHANGELOG.md`](CHANGELOG.md)；许可证见 [`LICENSE`](LICENSE)（专有软件，保留所有权利，未获开源授权，不得再分发）。
 
-默认发布物是自包含目录 ZIP；如果只需要一个文件，可运行 `pwsh scripts/publish-single.ps1 -Version 1.0.0` 生成单文件 EXE（约 72–76 MB，首次启动稍慢，外部文档/插件仍需放在同目录）。
+默认发布物是自包含目录 ZIP；如果只需要一个文件，可运行 `pwsh scripts/publish-single.ps1 -Version 1.0.1` 生成单文件 EXE（约 72–76 MB，首次启动稍慢，外部文档/插件仍需放在同目录）。
 
 ## 主要能力
 
@@ -104,7 +104,7 @@ RepoForge/                 主程序（WPF，net10.0-windows）
   Services/                无 UI 依赖的服务：MSBuild、Git、脚本、版本、配置与历史读写
   ViewModels/              MVVM 视图模型（主窗口、项目管理、版本管理、画布、属性面板）
   Views/                   XAML 窗口与控件
-RepoForge.Tests/           MSTest 测试（75 个文件，749 个用例；含真实窗口、真实进程、真实 git、旧数据迁移、主界面重设计、DPI、golden 视觉回归与发布元数据的用例）
+RepoForge.Tests/           MSTest 测试（76 个文件，751 个用例；含真实窗口、真实进程、真实 git、旧数据迁移、主界面重设计、DPI、golden 视觉回归与发布元数据的用例）
 CI/                        目标仓库的 CI 目录样例（projects.json / version.h.j2），不是本程序的配置
 Docs/                      架构、缺陷与发布文档
 CHANGELOG.md               版本变更记录

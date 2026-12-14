@@ -1,6 +1,6 @@
 # RepoForge 架构说明
 
-适用版本：1.0.0（版本唯一来源 `Directory.Build.props`）。本文所有位置引用都写成 `文件:行号`，代码改动后行号会漂移，请以符号名称为准。
+适用版本：1.0.1（版本唯一来源 `Directory.Build.props`）。本文所有位置引用都写成 `文件:行号`，代码改动后行号会漂移，请以符号名称为准。
 
 本文只描述**当前代码实际行为**。凡是尚未核实的地方会显式标注「待复核」。
 
@@ -335,9 +335,9 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 
 ## 9. 测试策略
 
-现状：75 个测试文件、**749 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
+现状：76 个测试文件、**751 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
 
-用例数怎么来的：716 个 `[TestMethod]` 方法 + 34 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 4 个 `[DataTestMethod]`。因此 `(716 − 1) + 34 = 749`。
+用例数怎么来的：718 个 `[TestMethod]` 方法 + 34 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 4 个 `[DataTestMethod]`。因此 `(718 − 1) + 34 = 751`。
 
 分类概览：
 

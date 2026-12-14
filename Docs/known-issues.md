@@ -1,6 +1,6 @@
 # 已知缺陷清单
 
-基线：**2026-12-14**，`develop` 分支，提交 `760e749`（发布版本 0.2.2；测试总数 749）。
+基线：**2026-12-14**，`develop` 分支，提交 `aa74e2c`（发布版本 1.0.1；测试总数 751）。
 
 文中位置写成 `文件:行号`，代码改动后会漂移，请以符号名称为准。
 
@@ -80,8 +80,9 @@
 | S14 | 无深色/高对比度主题 | `Tokens.Light/Dark/HighContrast` 同键字典 + `ThemeService` 运行时切换；`AppSettings.ThemeMode`；关键对比度 ≥4.5:1 | 不重启切换、已有/新窗口生效；设置抽屉主题下拉 |
 | S15 | 无系统化可访问性 | 10 个非主窗口 + MainWindow/命令面板/帮助/Inspector 补 AutomationProperties、TabNavigation、FocusVisualStyle；主窗口 96 Name/81 Id；打开 Inspector 真实 `Keyboard.Focus` 进入面板，关闭回工程列表 | 扫描无未命名交互控件；真实键盘焦点进入/返回测试 |
 | S16 | 无 golden 视觉回归 | 5 张基线（MainWindow Light/Dark、Inspector、RunHistory、CommandPalette），0.5% 像素差阈值 + 单像素上限；`REPOFORGE_UPDATE_GOLDEN` 更新 | 固定 96 DPI/`C:\RepoForgeGolden` 显示路径，不含用户名/%TEMP%；字体版本仍为机器相关已知代价 |
+| S17 | 构建 300 秒被硬超时误杀 | 主窗口 `BuildTimeoutSeconds`（默认 0 = 不超时，0..3600，按工作区持久化）；`BuildConfigFor` 传入；MSBuild 节点默认也改为 0（可设 10..3600） | 设置抽屉「构建超时(秒)」；0 = 不超时；旧模板显式 300 保留 |
 
-回归：`PipelineEmptyCanvasTests`(3)、`SingleInstanceGuardTests`(7)、`BuildPlannerTests`(8)、`RunCoordinatorTests`(10)、`PluginLoadContextTests`(10)、`SingleInstanceActivationTests`(8)、`CommandPaletteTests`(14)、`TaskbarProgressServiceTests`(14)、`MainWindowIntegrationTests`(8)、`ProjectInspectorEditorTests`(18)、`RunHistoryManagementTests`(15)、`RunNotificationServiceTests`(15)、`ThemeModeTests`(17)、`MainWindowAccessibilityTests`(7)、`AccessibilityTests`(9)、`GoldenImageTests`(6)，以及更新后的 `BuildWavesTests` / `RobustnessTests` / `CoverageUiTests`。
+回归：`PipelineEmptyCanvasTests`(3)、`SingleInstanceGuardTests`(7)、`BuildPlannerTests`(8)、`RunCoordinatorTests`(10)、`PluginLoadContextTests`(10)、`SingleInstanceActivationTests`(8)、`CommandPaletteTests`(14)、`TaskbarProgressServiceTests`(14)、`MainWindowIntegrationTests`(8)、`ProjectInspectorEditorTests`(18)、`RunHistoryManagementTests`(15)、`RunNotificationServiceTests`(15)、`ThemeModeTests`(17)、`MainWindowAccessibilityTests`(7)、`AccessibilityTests`(9)、`GoldenImageTests`(6)、`BuildTimeoutSettingTests`(2)，以及更新后的 `BuildWavesTests` / `RobustnessTests` / `CoverageUiTests`。
 
 ---
 
@@ -151,8 +152,8 @@
 
 ## 验证状态
 
-- **基线**：`develop` 分支，提交 `760e749`（2026-12-14；发布版本 0.2.2）。
-- **构建与测试**：本清单编写后由主代理运行确认：`dotnet build` 0 警告 0 错误，`dotnet test` **749 通过 / 0 失败**（2026-12-14）。静态统计与之吻合（75 个测试文件，716 个 `[TestMethod]` + 34 个 `[DataRow]`，其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`，故用例数 = (716 − 1) + 34 = 749）。
+- **基线**：`develop` 分支，提交 `aa74e2c`（2026-12-14；发布版本 1.0.1）。
+- **构建与测试**：本清单编写后由主代理运行确认：`dotnet build` 0 警告 0 错误，`dotnet test` **751 通过 / 0 失败**（2026-12-14）。静态统计与之吻合（76 个测试文件，718 个 `[TestMethod]` + 34 个 `[DataRow]`，其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`，故用例数 = (718 − 1) + 34 = 751）。
 - **核实方式**：P0/P1/P2 与两节设计隐患的每一条都通过阅读上述 `文件:行号` 处的源码确认；没有一条来自运行期观察或日志。P2-9/P2-10/P2-11 已在本轮修复并补回归。
 - **明确标注「待复核」的项**：
   1. 外部插件的自定义 `NodeConfig` 子类在反序列化时的具体异常类型与消息（D1）。

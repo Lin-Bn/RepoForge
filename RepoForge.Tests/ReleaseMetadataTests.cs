@@ -19,7 +19,7 @@ namespace RepoForge.Tests;
 public class ReleaseMetadataTests
 {
     /// <summary>本版本发布线；与 Directory.Build.props 的 Version 保持一致。</summary>
-    private const string ExpectedVersion = "1.0.0";
+    private const string ExpectedVersion = "1.0.1";
 
     private static readonly Regex ThreePartVersion = new(@"^\d+\.\d+\.\d+$");
     private static readonly Regex FourPartVersion = new(@"^\d+\.\d+\.\d+\.\d+$");
