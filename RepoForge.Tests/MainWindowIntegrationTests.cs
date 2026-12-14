@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Shell;
 using System.Windows.Media;
 using RepoForge.Models;
@@ -109,6 +110,40 @@ public class MainWindowIntegrationTests
                 Assert.AreEqual("F1", commands.Single(c => c.Title == "快捷键帮助").Gesture);
                 Assert.IsNotNull(commands.SingleOrDefault(c => c.Title == "切换工程详情侧栏"),
                     "命令面板应能切换内联工程详情。");
+            }
+            finally
+            {
+                if (window?.IsLoaded == true) window.Close();
+                Cleanup(root, legacy);
+            }
+        });
+    }
+
+    [TestMethod]
+    public void MainWindow_WorkspaceCombo_ShowsWorkspaceName_NotTypeName()
+    {
+        RunOnSta(() =>
+        {
+            var root = NewTempDir();
+            var legacy = NewTempDir();
+            MainWindow? window = null;
+            try
+            {
+                var vm = new MainViewModel(new WorkspaceService(root, legacy));
+                window = new MainWindow(vm) { ShowActivated = false };
+                window.Show();
+                window.UpdateLayout();
+
+                var combo = Descendants(window).OfType<ComboBox>()
+                    .First(c => ReferenceEquals(c.ItemsSource, vm.Workspaces));
+                var expected = vm.CurrentWorkspace?.Name;
+                Assert.IsFalse(string.IsNullOrWhiteSpace(expected));
+                Assert.IsTrue(Descendants(combo).OfType<TextBlock>()
+                        .Any(t => t.Text == expected),
+                    "工作区下拉应显示名称，而不是 WorkspaceInfo 类型名。");
+                Assert.IsFalse(Descendants(combo).OfType<TextBlock>()
+                        .Any(t => t.Text.Contains("WorkspaceInfo", StringComparison.Ordinal)),
+                    "工作区下拉不应显示类型名。");
             }
             finally
             {

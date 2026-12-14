@@ -44,9 +44,14 @@
                                Foreground="{DynamicResource TextSecondaryBrush}"/>
                     <ComboBox ItemsSource="{Binding Workspaces}"
                               SelectedItem="{Binding CurrentWorkspace}"
-                              DisplayMemberPath="Name"
                               Width="230" VerticalAlignment="Center"
-                              ToolTip="切换工作区（运行中不可切换）"/>
+                              ToolTip="切换工作区（运行中不可切换）">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Name}"/>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
                     <Menu Background="Transparent" Padding="0" VerticalAlignment="Center">
                         <MenuItem Padding="8,2" Height="30" ToolTip="新建 / 重命名 / 打开目录 / 删除工作区">
                             <MenuItem.Header>
