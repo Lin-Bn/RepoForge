@@ -86,7 +86,15 @@
 - ComboBox / TextBox 使用自定义圆角模板（含下拉浮层、焦点边框、勾选方框），不再混用系统 3D 外观；ListViewItem/ListBoxItem 也统一为柔和悬停/选中底。
 - Project Manager / Pipeline Editor / Run History / About / Project Detail / 确认对话框都合并同一个主题字典，并补齐窗口图标；确认类窗口的 Apply/Confirm/OK/确定 统一为主按钮。
 - Pipeline Editor 的 WPF `ToolBar`（系统灰底/抓手）替换为与主窗口一致的自定义命令栏。
-- 回归：`UnifiedThemeTests` 验证窗口背景/字体/图标、主按钮样式、Pipeline 无系统 ToolBar，以及 ComboBox/TextBox/CheckBox 的模板标记。
+- 回归：`UnifiedThemeTests` 验证窗口背景/字体/图标、自绘标题栏位于窗口顶部且不可缩放对话框隐藏最大化、主按钮样式、Pipeline 无系统 ToolBar，以及 ComboBox/TextBox/CheckBox 的模板标记。
+
+### 自绘标题栏与 Fluent 图标
+
+- `AppWindowStyle` 设置 `WindowStyle=None` + `WindowChrome`（Caption 36、ResizeBorder 6），所有窗口顶部改用 `Controls/WindowTitleBar`：
+  应用图标 + 标题 + 最小化/最大化(还原)/关闭；不可缩放对话框自动隐藏前两个按钮。
+- 标题栏按钮使用 Segoe MDL2 图标（E921/E922/E923/E8BB），关闭按钮悬停红色；拖动/双击/边缘缩放仍由 WindowChrome 处理。
+- 顶栏运行/停止/设置/搜索/更多，Pipeline 运行/保存/载入/清空，底部面板箭头等改用 Fluent 图标字体，不再混用 emoji。
+- 页签标题纯文字，不再依赖 emoji 做图标。
 
 ## 4. 代码落点
 
