@@ -1094,13 +1094,9 @@
                                             </TextBlock>
                                             <Button Command="{Binding SetVersionToCheckedCommand}"
                                                     HorizontalAlignment="Stretch" Padding="6,4" Margin="0,6,0,0"
-                                                    ToolTip="把当前版本号应用到所有勾选仓库">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="&#xE8C8;" FontFamily="{StaticResource IconFontFamily}"
-                                                               FontSize="11" Margin="0,0,5,0"/>
-                                                    <TextBlock Text="应用到所有所选"/>
-                                                </StackPanel>
-                                            </Button>
+                                                    HorizontalContentAlignment="Center"
+                                                    ToolTip="把当前版本号应用到所有勾选仓库"
+                                                    Content="应用到所有所选"/>
                                             <Separator Margin="0,10"/>
                                             <!-- Non-git notice -->
                                             <Border Margin="0,0,0,4" Padding="6,5" Background="#FFF7ED"
@@ -1123,41 +1119,24 @@
                                             <!-- Per-step buttons -->
                                             <Button Command="{Binding SaveVersionCommand}"
                                                     HorizontalAlignment="Stretch" Padding="6,4" Margin="0,2"
-                                                    ToolTip="把版本号写入版本文件">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="&#xE74E;" FontFamily="{StaticResource IconFontFamily}"
-                                                               FontSize="11" Margin="0,0,5,0"/>
-                                                    <TextBlock Text="保存版本文件"/>
-                                                </StackPanel>
-                                            </Button>
+                                                    HorizontalContentAlignment="Center"
+                                                    ToolTip="把版本号写入版本文件"
+                                                    Content="保存版本文件"/>
                                             <Button Command="{Binding CommitVersionCommand}"
                                                     HorizontalAlignment="Stretch" Padding="6,4" Margin="0,2"
-                                                    ToolTip="暂存并提交版本文件">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="&#xE70F;" FontFamily="{StaticResource IconFontFamily}"
-                                                               FontSize="11" Margin="0,0,5,0"/>
-                                                    <TextBlock Text="提交"/>
-                                                </StackPanel>
-                                            </Button>
+                                                    HorizontalContentAlignment="Center"
+                                                    ToolTip="暂存并提交版本文件"
+                                                    Content="提交"/>
                                             <Button Command="{Binding CreateTagCommand}"
                                                     HorizontalAlignment="Stretch" Padding="6,4" Margin="0,2"
-                                                    ToolTip="使用当前版本号创建 annotated git tag">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="&#xE8EC;" FontFamily="{StaticResource IconFontFamily}"
-                                                               FontSize="11" Margin="0,0,5,0"/>
-                                                    <TextBlock Text="创建 Tag"/>
-                                                </StackPanel>
-                                            </Button>
+                                                    HorizontalContentAlignment="Center"
+                                                    ToolTip="使用当前版本号创建 annotated git tag"
+                                                    Content="创建 Tag"/>
                                             <Button Command="{Binding PushTagCommand}"
                                                     HorizontalAlignment="Stretch" Padding="6,4" Margin="0,2"
-                                                    ToolTip="把 Tag 推送到 origin">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="&#xE74A;" FontFamily="{StaticResource IconFontFamily}"
-                                                               FontSize="11" Foreground="{StaticResource AccentBrush}"
-                                                               Margin="0,0,5,0"/>
-                                                    <TextBlock Text="推送 Tag"/>
-                                                </StackPanel>
-                                            </Button>
+                                                    HorizontalContentAlignment="Center"
+                                                    ToolTip="把 Tag 推送到 origin"
+                                                    Content="推送 Tag"/>
                                         </StackPanel>
                                     </ScrollViewer>
                                 </DockPanel>
@@ -1181,13 +1160,9 @@
                                         <Button Click="OnOpenReleaseWizard"
                                                 Style="{StaticResource PrimaryButtonStyle}"
                                                 Padding="10,5" Margin="0,0,8,0"
-                                                ToolTip="打开发布向导：预览 → 保存/提交/Tag → 单独确认 Push">
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="&#xE8A7;" FontFamily="{StaticResource IconFontFamily}"
-                                                           FontSize="11" Margin="0,0,5,0"/>
-                                                <TextBlock Text="发布向导…"/>
-                                            </StackPanel>
-                                        </Button>
+                                                HorizontalContentAlignment="Center"
+                                                ToolTip="打开发布向导：预览 → 保存/提交/Tag → 单独确认 Push"
+                                                Content="发布向导…"/>
                                         <Button Command="{Binding ApplySelectedCommand}"
                                                 Style="{StaticResource SecondaryButtonStyle}"
                                                 Padding="10,5" Margin="0,0,8,0"
