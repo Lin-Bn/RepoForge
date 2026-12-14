@@ -333,9 +333,9 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 
 ## 9. 测试策略
 
-现状：52 个测试文件、**549 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
+现状：56 个测试文件、**570 个用例**。`RepoForge.Tests/RepoForge.Tests.csproj:8` 启用了 `UseMSTestRunner`。
 
-用例数怎么来的：516 个 `[TestMethod]` 方法 + 34 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 4 个 `[DataTestMethod]`。因此 `(516 − 1) + 34 = 549`。
+用例数怎么来的：537 个 `[TestMethod]` 方法 + 34 个 `[DataRow]`；其中 1 个 `[TestMethod]` 自带 4 个 `[DataRow]`（`VersionServiceTests.cs:57-62`，等价于跑 4 次而不是 1 次），另有 4 个 `[DataTestMethod]`。因此 `(537 − 1) + 34 = 570`。
 
 分类概览：
 
@@ -365,6 +365,10 @@ Summary 侧的分级聚合规则在 `Models/SummaryEntry.cs`：`PhaseSummary.Com
 | 主界面重设计 | `RedesignUiTests`(5)：命令栏/设置抽屉/四页签/范围摘要/固定状态栏；筛选只影响可见行；详情卡与紧凑摘要/明细展开；「下一步」空态→就绪态与底部面板默认折叠。`PipelineEditorDirtyTests`(3)：编辑器脏状态与载入复位 |
 | 全局主题 | `UnifiedThemeTests`(3)：所有窗口共享背景/字体/图标；对话框主操作使用 PrimaryButtonStyle；Pipeline 去掉系统 ToolBar；ComboBox/TextBox/CheckBox 使用统一模板 |
 | 控件契约 | `ThemeContractTests`(3)：视图禁止 3–8 位颜色/字体字面量/ControlTemplate；局部基础控件 Style 必须 BasedOn；公共控件键齐全；所有窗口使用 AppWindowStyle |
+| 统一消息框 | `FluentMessageDialogTests`(9)：窗口壳、语义色、按钮组合/返回值、YesNoCancel、长文本滚动、无 Application 安全回退 |
+| 状态样式 | `StatusStyleTests`(5)：公共 StatusDot/BuildStatusDot/RunStatusBadge/RunStatusTemplate；六种 BuildStatus 与四种历史状态颜色 |
+| 运行历史显示 | `RunHistoryDisplayTests`(2)：旧英文操作/状态到中文的转换与未知值透传 |
+| DPI/视觉回归 | `VisualDpiTests`(5)：MainWindow/ReleaseWizard/Pipeline/Apply/Operation 在 96/120/144 DPI 渲染、像素尺寸缩放、关键控件边界 |
 | 版本页批量 | `VersionManagerViewModelTests`(7)：Save→Commit→Tag→Push 顺序、DoSave=false、非 git 仓库、提交中取消不再打 tag、异常不逃出 async void、确认取消不执行、无改动提交不谎报 |
 | 子进程兜底 | `ChildProcessRegistryTests`(3)：登记后 KillAll 终止、Untrack 后不被误杀、已退出进程安全忽略 |
 | 插件扩展 | `NodeConfigRegistryTests`(15)：内置判别符解析、幂等/冲突注册、插件自动登记配置类型、外部配置往返、未知/缺失 `$type` 报错 |

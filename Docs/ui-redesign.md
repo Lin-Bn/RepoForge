@@ -1,7 +1,7 @@
 # 主界面 UI 重设计 v1
 
 > 目标：让 80% 的操作路径（选范围 → 运行 → 看结果 / 定位失败）更短、更可读；不改数据模型与执行内核。
-> 本轮是**交互骨架的第一版**，Release 向导、全量中文化、主题资源等仍在后续阶段。
+> UI 已进入稳定阶段：交互骨架、Release 向导、中文化、公共控件层、统一消息框和 DPI 回归都已落地。
 
 ## 1. 之前的问题（用户视角）
 
@@ -129,6 +129,17 @@
 - Pipeline 工具栏图标按钮统一迁移到公共 `IconTextButton`（含 `IconBrush`），颜色守卫覆盖 3–8 位十六进制字面量。
 - CheckBox 模板改为两列 Grid，方框与文本都显式垂直居中；`UnifiedThemeTests` 校验中心误差 ≤1.5px。
 
+### 统一消息框与状态样式
+
+- 新增 `AppMessageDialog` / `AppMessageBox`：AppTheme 窗口壳、自绘标题栏、信息/警告/错误语义徽标、主/次/取消按钮、YesNoCancel、长消息滚动；替换全部业务 MessageBox，启动致命异常保留系统兜底。
+- 新增公共 `StatusDotStyle`、`BuildStatusDotStyle`、`RunStatusBadgeStyle`、`RunStatusTemplate`；MainWindow/ProjectDetail/RunHistory 不再各自维护状态尺寸与颜色。
+- 运行历史旧英文操作/状态在展示层转换为中文（原始数据保留，兼容旧历史文件）。
+
+### DPI/视觉回归
+
+- `VisualDpiTests` 对 MainWindow、ReleaseWizard、Pipeline、Apply/Operation 在 96/120/144 DPI 做真实 STA 渲染，校验位图像素缩放、关键控件边界与不塌缩。
+- 当前 570 个测试全绿，构建 0 警告。
+
 ## 4. 代码落点
 
 | 改动 | 位置 |
@@ -151,13 +162,13 @@
 - `MainViewModelScriptRunTests`：运行后 Toast、失败输出进入问题列表、问题清空。
 - `ReleaseWizardViewModelTests`(6)：预览不改文件/不调 git；Start 只做 Save/Commit/Tag；Push 必须确认；跳过 Push 不碰远端；无 Push 直达完成；非 Git/保存失败。
 - `ReleaseWizardWindowTests`(1)：窗口四步壳、预览首屏、Push 确认页与步骤指示器。
-- 现有用例全部保留并通过；总计 **549**。
+- 现有用例全部保留并通过；总计 **570**。
 
 ## 6. 本轮**没有**做（下一阶段）
 
 1. ~~**Release 向导**~~ ✅ 已完成：见「Release 向导」一节。
-2. **全量中文化**：版本页与 Apply 确认框已中文化；ProjectManager、部分对话框和日志仍混英文。
-3. **主题资源层剩余部分**：状态色、窗口图标、`StatusDot` 仍在各窗口重复。
+2. ~~**全量中文化**~~ ✅ 已完成主要窗口/按钮/列头/状态/文件选择框；节点类型显示名与原始执行日志保留技术英文。
+3. ~~**主题资源层剩余部分**~~ ✅ 状态点/徽标已提取；窗口图标与状态色已统一。
 4. **工程管理器内联/侧滑**：仍是模态窗口。
 5. **快捷键帮助/命令面板**：目前只有 Ctrl+F、F5、Ctrl+Shift+G、编辑器 Ctrl+S。
 6. **任务栏进度/系统通知**：当前是窗口内 Toast。
@@ -166,4 +177,4 @@
 
 - 启动 `RepoForge.exe`，主窗口应呈现上述骨架：命令栏一行、设置抽屉默认收起、范围摘要可见、底部四个页签、选中工程详情卡。
 - 新建/切换工作区、筛选工程、运行脚本、清空问题、打开编辑器并关闭（有改动）逐项走查。
-- `dotnet test` 全绿（549）。
+- `dotnet test` 全绿（570）。
