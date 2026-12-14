@@ -35,6 +35,7 @@
 
     <FontFamily x:Key="AppFontFamily">Segoe UI Variable Text, Segoe UI</FontFamily>
     <FontFamily x:Key="IconFontFamily">Segoe MDL2 Assets</FontFamily>
+    <FontFamily x:Key="MonospaceFontFamily">Consolas</FontFamily>
 
     <CornerRadius x:Key="CardCornerRadius">10</CornerRadius>
     <CornerRadius x:Key="ControlCornerRadius">8</CornerRadius>

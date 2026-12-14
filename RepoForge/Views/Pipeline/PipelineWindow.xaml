@@ -157,7 +157,7 @@
                 <TabItem Header="输出">
                     <ListView ItemsSource="{Binding OutputLines}"
                               Background="{DynamicResource ConsoleBackgroundBrush}" BorderThickness="0"
-                              Foreground="{DynamicResource ConsoleTextBrush}" FontFamily="Consolas" FontSize="12"
+                              Foreground="{DynamicResource ConsoleTextBrush}" FontFamily="{StaticResource MonospaceFontFamily}" FontSize="12"
                               VirtualizingPanel.ScrollUnit="Pixel">
                         <ListView.ItemTemplate>
                             <DataTemplate DataType="{x:Type model:OutputLine}">

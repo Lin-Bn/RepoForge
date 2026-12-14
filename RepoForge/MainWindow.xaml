@@ -749,7 +749,7 @@
                         </Border>
                         <Grid>
                             <ListBox ItemsSource="{Binding Problems}" BorderThickness="0"
-                                     FontFamily="Consolas" FontSize="11" Background="{DynamicResource SurfaceAltBrush}"
+                                     FontFamily="{StaticResource MonospaceFontFamily}" FontSize="11" Background="{DynamicResource SurfaceAltBrush}"
                                      ScrollViewer.HorizontalScrollBarVisibility="Auto">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
@@ -882,7 +882,7 @@
                                          CaretBrush="{DynamicResource ConsoleTextBrush}"
                                          Padding="4,2"
                                          VerticalContentAlignment="Center"
-                                         FontFamily="Consolas"
+                                         FontFamily="{StaticResource MonospaceFontFamily}"
                                          FontSize="12"/>
                                 <TextBlock x:Name="SearchStatus"
                                            Foreground="{DynamicResource TextSecondaryBrush}"
@@ -904,7 +904,7 @@
                             <ListBox x:Name="OutputListBox"
                                      ItemsSource="{Binding OutputLines}"
                                      Background="{DynamicResource ConsoleBackgroundBrush}"
-                                     FontFamily="Consolas"
+                                     FontFamily="{StaticResource MonospaceFontFamily}"
                                      FontSize="12"
                                      BorderThickness="0"
                                      VirtualizingPanel.IsVirtualizing="True"
@@ -990,7 +990,7 @@
                                     </Border>
                                     <ListBox x:Name="VersionOutputListBox"
                                              ItemsSource="{Binding OutputLines}"
-                                             Background="{DynamicResource ConsoleBackgroundBrush}" FontFamily="Consolas" FontSize="11"
+                                             Background="{DynamicResource ConsoleBackgroundBrush}" FontFamily="{StaticResource MonospaceFontFamily}" FontSize="11"
                                              BorderThickness="0"
                                              VirtualizingPanel.IsVirtualizing="True"
                                              ScrollViewer.HorizontalScrollBarVisibility="Auto"

@@ -34,6 +34,7 @@ public class ThemeContractTests
     {
         var colorLiteral = new Regex(@"#[0-9A-Fa-f]{3,8}\b");
         var controlTemplate = new Regex(@"<ControlTemplate\b", RegexOptions.IgnoreCase);
+        var fontLiteral = new Regex(@"FontFamily=""(?!\{)");
         var localBaseStyle = new Regex(
             @"<Style\b[^>]*TargetType=""(Button|TextBox|ComboBox|CheckBox|ToggleButton|TabItem)""[^>]*>",
             RegexOptions.IgnoreCase);
@@ -47,6 +48,8 @@ public class ThemeContractTests
                 violations.Add($"{relative}: 颜色字面量 {match.Value}");
             if (controlTemplate.IsMatch(text))
                 violations.Add($"{relative}: 本地 ControlTemplate");
+            if (fontLiteral.IsMatch(text))
+                violations.Add($"{relative}: 字体字面量 FontFamily");
             foreach (Match match in localBaseStyle.Matches(text))
                 if (!match.Value.Contains("BasedOn=", StringComparison.Ordinal))
                     violations.Add($"{relative}: 局部基础控件 Style 缺少 BasedOn -> {match.Value.Trim()}");

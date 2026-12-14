@@ -432,10 +432,10 @@
                                                                                 </Grid.ColumnDefinitions>
                                                                                 <TextBlock Text="{Binding Configuration}"
                                                                                            VerticalAlignment="Center"
-                                                                                           FontFamily="Consolas" FontSize="11"/>
+                                                                                           FontFamily="{StaticResource MonospaceFontFamily}" FontSize="11"/>
                                                                                 <TextBox Grid.Column="1"
                                                                                          Text="{Binding Arguments, UpdateSourceTrigger=PropertyChanged}"
-                                                                                         FontFamily="Consolas" FontSize="11"
+                                                                                         FontFamily="{StaticResource MonospaceFontFamily}" FontSize="11"
                                                                                          VerticalContentAlignment="Center"
                                                                                          Padding="3,2"/>
                                                                             </Grid>
@@ -478,7 +478,7 @@
                                                 <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
                                             <TextBox Text="{Binding TemplateFilePath, UpdateSourceTrigger=PropertyChanged}"
-                                                     FontFamily="Consolas" Height="30" VerticalContentAlignment="Center"/>
+                                                     FontFamily="{StaticResource MonospaceFontFamily}" Height="30" VerticalContentAlignment="Center"/>
                                             <Button Grid.Column="1" Content="Browse…"
                                                     Width="72" Height="26" Margin="6,0,0,0"
                                                     Command="{Binding BrowseTemplateFileCommand}"/>
@@ -493,13 +493,13 @@
                                         <TextBlock FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}"
                                                    TextWrapping="Wrap" Margin="0,0,0,4">
                                             <Run Text="Write the template here. Use "/>
-                                            <Run Text="{}{{ version }}" FontFamily="Consolas" Foreground="{DynamicResource AccentBrush}"/>
+                                            <Run Text="{}{{ version }}" FontFamily="{StaticResource MonospaceFontFamily}" Foreground="{DynamicResource AccentBrush}"/>
                                             <Run Text=" as the version placeholder. Saved to the template file when you click OK."/>
                                         </TextBlock>
                                         <TextBox Text="{Binding TemplateContent, UpdateSourceTrigger=PropertyChanged}"
                                                  AcceptsReturn="True" AcceptsTab="True"
                                                  TextWrapping="NoWrap"
-                                                 FontFamily="Consolas" FontSize="11"
+                                                 FontFamily="{StaticResource MonospaceFontFamily}" FontSize="11"
                                                  Height="130"
                                                  VerticalScrollBarVisibility="Auto"
                                                  HorizontalScrollBarVisibility="Auto"
@@ -521,7 +521,7 @@
                                                 <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
                                             <TextBox Text="{Binding TemplateOutputFile, UpdateSourceTrigger=PropertyChanged}"
-                                                     FontFamily="Consolas" Height="30" VerticalContentAlignment="Center"/>
+                                                     FontFamily="{StaticResource MonospaceFontFamily}" Height="30" VerticalContentAlignment="Center"/>
                                             <Button Grid.Column="1" Content="Browse…"
                                                     Width="72" Height="26" Margin="6,0,0,0"
                                                     Command="{Binding BrowseTemplateOutputCommand}"/>
