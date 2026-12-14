@@ -4,8 +4,17 @@
         Title="工作区"
         Height="160" Width="400"
         WindowStartupLocation="CenterOwner"
+        Icon="pack://application:,,,/RepoForge;component/Assets/AppIcon.ico"
         ResizeMode="NoResize"
-        ShowInTaskbar="False">
+        ShowInTaskbar="False"
+        Style="{DynamicResource AppWindowStyle}">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/RepoForge;component/Themes/AppTheme.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
     <Grid Margin="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -20,7 +29,8 @@
 
         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right"
                     VerticalAlignment="Bottom" Margin="0,16,0,0">
-            <Button Content="确定" Width="80" Margin="0,0,8,0" IsDefault="True" Click="OnOk"/>
+            <Button Content="确定" Width="80" Margin="0,0,8,0" IsDefault="True" Click="OnOk"
+                    Style="{StaticResource PrimaryButtonStyle}"/>
             <Button Content="取消" Width="80" IsCancel="True"/>
         </StackPanel>
     </Grid>

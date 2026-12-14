@@ -5,7 +5,16 @@
         MaxHeight="560"
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False"
-        ResizeMode="NoResize">
+        Icon="pack://application:,,,/RepoForge;component/Assets/AppIcon.ico"
+        ResizeMode="NoResize"
+        Style="{DynamicResource AppWindowStyle}">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/RepoForge;component/Themes/AppTheme.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
     <DockPanel Margin="14">
 
         <!-- Buttons -->
@@ -14,6 +23,7 @@
                     HorizontalAlignment="Right"
                     Margin="0,14,0,0">
             <Button Content="Confirm"
+                    Style="{StaticResource PrimaryButtonStyle}"
                     Width="80" Height="28"
                     Margin="0,0,8,0"
                     IsDefault="True"

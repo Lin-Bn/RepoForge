@@ -19,8 +19,7 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/RepoForge;component/Themes/OutputPanel.xaml"/>
-                <ResourceDictionary Source="/RepoForge;component/Themes/Tokens.xaml"/>
-                <ResourceDictionary Source="/RepoForge;component/Themes/Controls.xaml"/>
+                <ResourceDictionary Source="/RepoForge;component/Themes/AppTheme.xaml"/>
             </ResourceDictionary.MergedDictionaries>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
         <Style x:Key="StatusDot" TargetType="Ellipse">

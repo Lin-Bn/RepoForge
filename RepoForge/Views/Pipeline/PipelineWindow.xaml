@@ -10,9 +10,14 @@
         Width="1100" Height="700"
         MinWidth="800" MinHeight="500"
         WindowStartupLocation="CenterOwner"
-        Icon="pack://application:,,,/RepoForge;component/Assets/AppIcon.ico">
+        Icon="pack://application:,,,/RepoForge;component/Assets/AppIcon.ico"
+        Style="{DynamicResource AppWindowStyle}">
 
     <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/RepoForge;component/Themes/AppTheme.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
         <SolidColorBrush x:Key="ToolboxBuild" Color="#C8E6C9"/>
         <SolidColorBrush x:Key="ToolboxGitPull" Color="#BBDEFB"/>
         <SolidColorBrush x:Key="ToolboxGitFetch" Color="#90CAF9"/>
@@ -20,12 +25,17 @@
         <SolidColorBrush x:Key="ToolboxVersion" Color="#E1BEE7"/>
         <rootvm:StageExecutionModeConverter x:Key="ExecModeConverter"/>
         <rootvm:ParallelBoundedVisibilityConverter x:Key="ParallelBoundedVisibility"/>
+        </ResourceDictionary>
     </Window.Resources>
 
     <DockPanel>
         <!-- Toolbar -->
-        <ToolBar DockPanel.Dock="Top" Padding="4,2">
-            <Button Command="{Binding ExecuteCommand}" Padding="8,3">
+        <Border DockPanel.Dock="Top" Background="{StaticResource SurfaceBrush}"
+                BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1"
+                Padding="8,6">
+        <StackPanel Orientation="Horizontal">
+            <Button Command="{Binding ExecuteCommand}" Style="{StaticResource PrimaryButtonStyle}"
+                    Padding="10,5" Margin="0,0,4,0">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="▶" Margin="0,0,4,0" Foreground="#4CAF50"/>
                     <TextBlock Text="Run Pipeline"/>
@@ -46,10 +56,10 @@
                 </StackPanel>
             </Button>
             <Separator/>
-            <Button Command="{Binding SaveCommand}" Padding="8,3">
+            <Button Command="{Binding SaveCommand}" Padding="8,3" Margin="0,0,4,0">
                 <TextBlock Text="💾 Save"/>
             </Button>
-            <Button Command="{Binding LoadCommand}" Padding="8,3">
+            <Button Command="{Binding LoadCommand}" Padding="8,3" Margin="0,0,12,0">
                 <TextBlock Text="📂 Load"/>
             </Button>
             <Separator/>
@@ -77,13 +87,14 @@
                       VerticalAlignment="Center" Margin="8,0,0,0"
                       ToolTip="某节点失败后是否继续执行同层其余节点（无界 Parallel 下只能拦住尚未启动的节点）"/>
             <Separator/>
-            <Button Command="{Binding ClearOutputCommand}" Padding="8,3">
+            <Button Command="{Binding ClearOutputCommand}" Padding="8,3" Margin="8,0,0,0">
                 <TextBlock Text="🗑 Clear Log"/>
             </Button>
             <Separator/>
             <TextBlock Text="{Binding StatusText}" Foreground="#555" VerticalAlignment="Center"
                        Margin="8,0,0,0" FontSize="12"/>
-        </ToolBar>
+        </StackPanel>
+        </Border>
 
         <!-- Main content -->
         <Grid>

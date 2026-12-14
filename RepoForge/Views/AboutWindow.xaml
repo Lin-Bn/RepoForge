@@ -6,7 +6,15 @@
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False"
         Icon="pack://application:,,,/RepoForge;component/Assets/AppIcon.ico"
-        ResizeMode="NoResize">
+        ResizeMode="NoResize"
+        Style="{DynamicResource AppWindowStyle}">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/RepoForge;component/Themes/AppTheme.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
     <StackPanel Margin="28,24,28,20">
 
         <!-- Logo + name -->

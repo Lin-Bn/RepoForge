@@ -6,9 +6,14 @@
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False"
         Icon="pack://application:,,,/RepoForge;component/Assets/AppIcon.ico"
-        ResizeMode="CanResize">
+        ResizeMode="CanResize"
+        Style="{DynamicResource AppWindowStyle}">
 
     <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/RepoForge;component/Themes/AppTheme.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
         <Style x:Key="StatusBadge" TargetType="TextBlock">
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="FontSize" Value="11"/>
@@ -40,6 +45,7 @@
                            Foreground="#333333"/>
             </Border>
         </DataTemplate>
+        </ResourceDictionary>
     </Window.Resources>
 
     <DockPanel Margin="20">

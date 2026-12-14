@@ -8,12 +8,14 @@
         d:DataContext="{d:DesignInstance Type=vm:ProjectDetailViewModel}"
         Title="{Binding Name, StringFormat='{}{0} — RepoForge Detail'}"
         Height="500" Width="750" MinHeight="300" MinWidth="400"
-        WindowStartupLocation="CenterScreen">
+        WindowStartupLocation="CenterScreen"
+        Style="{DynamicResource AppWindowStyle}">
 
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/RepoForge;component/Themes/OutputPanel.xaml"/>
+                <ResourceDictionary Source="/RepoForge;component/Themes/AppTheme.xaml"/>
             </ResourceDictionary.MergedDictionaries>
 
             <!-- Status dot style -->
